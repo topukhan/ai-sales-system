@@ -1,0 +1,108 @@
+<!doctype html><html lang="bn"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Sales — Test Shop</title>
+<script defer src="/ui/alpine.min.js"></script>
+<style>*{box-sizing:border-box}body{font-family:system-ui;margin:0;background:#f4f4f5}
+#box{max-width:640px;margin:0 auto;padding:16px}
+#log{display:flex;flex-direction:column;gap:8px;min-height:45vh}
+.m{padding:10px 14px;border-radius:16px;max-width:80%}
+.me{align-self:flex-end;background:#2563eb;color:#fff}.bot{align-self:flex-start;background:#fff}
+form{display:flex;gap:8px}input{flex:1;padding:12px;border-radius:12px;border:1px solid #ccc;font-size:16px}
+button{padding:12px 16px;border-radius:12px;border:0;background:#2563eb;color:#fff;cursor:pointer}
+.chip{background:#e5e7eb;color:#111;padding:8px 12px}.chip.on{background:#2563eb;color:#fff}
+.card{background:#fff;border-radius:14px;padding:12px;flex:1;min-width:140px}
+@media(max-width:600px){#box{padding:10px}form{flex-direction:column}
+button{width:100%}.chip{width:auto}.m{max-width:92%}.card{min-width:100%}}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);
+padding:12px 20px;border-radius:12px;color:#fff;z-index:99;
+box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:90%;text-align:center}
+button{transition:.15s}button:hover{filter:brightness(1.1)}
+button:active{transform:scale(.97)}button:disabled{opacity:.5;cursor:wait}
+.card{transition:.15s}.card:hover{transform:translateY(-2px);
+box-shadow:0 6px 18px rgba(0,0,0,.08)}
+.m{animation:pop .2s ease}@keyframes pop{from{opacity:0;transform:translateY(6px)}}
+.typing{opacity:.6;font-style:italic}</style>
+<div id="box" x-data="shop()" x-init="init()">
+<h3>Test Shop — customer chat</h3>
+<div class="toast" x-show="toast" x-transition
+  :style="toastOk?'background:#16a34a':'background:#dc2626'" x-text="toast"></div>
+<template x-if="!token"><div>
+  <form @submit.prevent="login()">
+    <input x-model="u" placeholder="Username" required>
+    <input x-model="p" type="password" placeholder="Password" required>
+    <button>Login</button></form>
+  <p style="color:red" x-text="err"></p></div></template>
+<template x-if="token"><div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+    <template x-for="prod in products" :key="prod.id"><div class="card">
+      <b x-text="prod.name"></b><br>
+      <span x-text="(prod.price ?? '') + ' taka'"></span><br>
+      <small x-text="prod.attributes?.stock==='out_of_stock'?'Stock nei':'Stock ache'"></small><br>
+      <button @click="order(prod)">Order</button></div></template></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">
+    <template x-for="c in chats" :key="c.id"><span style="display:inline-flex;gap:2px">
+      <button class="chip" :class="{on:c.id===chatId}" @click="openChat(c.id)"
+        x-text="'Chat '+c.id"></button>
+      <button class="chip" style="color:#dc2626" :disabled="busy"
+        @click="deleteChat(c.id)" title="Delete chat">✕</button></span></template>
+    <button class="chip" @click="newChat()">+ New chat</button>
+    <button class="chip" @click="logout()">Logout</button></div>
+  <div id="log">
+    <template x-for="(m,i) in msgs" :key="i">
+      <div class="m" :class="m.c" x-text="m.t"></div></template></div>
+  <form @submit.prevent="send()">
+    <input x-model="text" placeholder="Message লিখুন…" autocomplete="off">
+    <button :disabled="busy" x-text="busy?'Sending…':'Send'"></button></form>
+</div></template></div>
+<script>
+function shop(){return{
+  token:localStorage.getItem('token'),u:'',p:'',err:'',text:'',toast:'',toastOk:true,busy:false,
+  products:[],chats:[],chatId:null,msgs:[],
+  async api(path,opts={}){opts.headers={'Content-Type':'application/json','X-Token':this.token||''};
+    const r=await fetch(path,opts);return[r.status,await r.json()]},
+  async init(){this.products=await(await fetch('/api/products')).json();
+    if(this.token)this.loadChats()},
+  async login(){const r=await fetch('/api/login',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({username:this.u,password:this.p})});
+    const j=await r.json();
+    if(r.status!==200){this.err=j.error;return}
+    this.token=j.token;localStorage.setItem('token',this.token);
+    this.u='';this.p='';this.err='';this.showToast('Login successful');this.loadChats()},
+  logout(){this.token=null;this.chatId=null;this.msgs=[];
+    localStorage.removeItem('token')},
+  async loadChats(){const[s,chats]=await this.api('/api/chats');
+    if(s!==200){this.logout();return}
+    this.chats=chats;
+    if(!this.chatId&&chats.length)this.openChat(chats[0].id)},
+  async newChat(){const[,j]=await this.api('/api/chats',{method:'POST',body:'{}'});
+    await this.loadChats();this.openChat(j.id)},
+  async openChat(id){this.chatId=id;this.msgs=[];
+    const[,rows]=await this.api('/history?chat_id='+id);
+    if(Array.isArray(rows))rows.forEach(x=>{
+      this.msgs.push({t:x.customer,c:'me'},{t:x.reply,c:'bot'})})},
+  async deleteChat(id){
+    if(!confirm('Chat '+id+' delete korba? Messages chole jabe, order thakbe.'))return;
+    this.busy=true;
+    const[s,j]=await this.api('/api/chats/delete',{method:'POST',
+      body:JSON.stringify({chat_id:id})});
+    this.busy=false;
+    if(s!==200){this.showToast(j.error||'Delete failed',false);return}
+    this.showToast('Chat '+id+' deleted');
+    const wasActive=this.chatId===id;
+    if(wasActive){this.chatId=null;this.msgs=[]}
+    await this.loadChats();
+    if(wasActive&&this.chats.length)this.openChat(this.chats[0].id)},
+  order(prod){this.text=prod.name+' order korbo';this.send()},
+  showToast(t,ok=true){this.toast=t;this.toastOk=ok;
+    setTimeout(()=>this.toast='',3000)},
+  async send(){const t=this.text.trim();if(!t||!this.chatId||this.busy)return;
+    this.msgs.push({t,c:'me'});this.text='';this.busy=true;
+    this.msgs.push({t:'typing…',c:'bot typing'});
+    const[,j]=await this.api('/chat',{method:'POST',
+      body:JSON.stringify({text:t,chat_id:this.chatId})});
+    this.msgs.pop();this.busy=false;
+    this.msgs.push({t:j.text||j.error,c:'bot'});
+    if((j.text||'').includes('confirmed'))this.showToast(j.text)}
+}}
+</script></html>

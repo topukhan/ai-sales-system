@@ -1,0 +1,112 @@
+<!doctype html><html lang="bn"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Sales — Admin</title>
+<script defer src="/ui/alpine.min.js"></script>
+<style>*{box-sizing:border-box}body{font-family:system-ui;margin:0;background:#f4f4f5}
+#box{max-width:640px;margin:0 auto;padding:16px}
+input,textarea,select{width:100%;padding:10px;border-radius:10px;border:1px solid #ccc;margin:4px 0;font-size:16px}
+button{padding:10px 16px;border-radius:10px;border:0;background:#2563eb;color:#fff;cursor:pointer}
+.card{background:#fff;border-radius:14px;padding:14px;margin:12px 0}
+pre{white-space:pre-wrap;font-size:13px}
+@media(max-width:600px){#box{padding:10px}button{width:100%;margin:4px 0}}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);
+padding:12px 20px;border-radius:12px;color:#fff;z-index:99;
+box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:90%;text-align:center}
+button{transition:.15s}button:hover{filter:brightness(1.1)}
+button:active{transform:scale(.97)}button:disabled{opacity:.5;cursor:wait}
+.card{transition:.15s}.card:hover{transform:translateY(-2px);
+box-shadow:0 6px 18px rgba(0,0,0,.08)}
+.m{animation:pop .2s ease}@keyframes pop{from{opacity:0;transform:translateY(6px)}}
+.typing{opacity:.6;font-style:italic}</style>
+<div id="box" x-data="admin()" x-init="if(key)loadAll()">
+<h3>Admin</h3>
+<div class="toast" x-show="toast" x-transition
+  :style="toastOk?'background:#16a34a':'background:#dc2626'" x-text="toast"></div>
+<p x-text="msg" :style="ok?'color:green':'color:red'"></p>
+<div class="card"><b>Admin key</b>
+<input x-model="key" type="password" placeholder="ADMIN_KEY">
+<button @click="loadAll()">Load</button></div>
+<div class="card"><b>Create customer user</b>
+<form @submit.prevent="createUser()">
+<input x-model="u" placeholder="Username" required>
+<input x-model="p" placeholder="Password" required>
+<button>Create</button></form><pre x-text="users"></pre></div>
+<div class="card"><b>Add product</b>
+<form @submit.prevent="addProduct()">
+<input x-model="pn" placeholder="Product name" required>
+<input x-model="pp" placeholder="Price (taka)" inputmode="decimal">
+<input x-model="pd" placeholder="Description">
+<select x-model="ps"><option value="in_stock">In stock</option>
+<option value="out_of_stock">Out of stock</option></select>
+<button>Add product</button></form></div>
+<div class="card"><b>System config</b>
+<form @submit.prevent="saveConfig()">
+<input x-model="shop" placeholder="Shop name">
+<input x-model="tone" placeholder="Tone (e.g. friendly, short)">
+<button>Save config</button></form></div>
+<div class="card"><b>Catalog file</b><br>
+<button @click="demo()">Download demo CSV</button>
+<input type="file" x-ref="cf" accept=".csv,.json">
+<button @click="uploadCat()">Upload (same product skip)</button></div>
+<div class="card"><b>Catalog API sync</b>
+<form @submit.prevent="fetchCat()">
+<input x-model="curl" placeholder="https://site.example/api/products" required>
+<button>Fetch + merge (same skip)</button></form></div>
+<div class="card"><b>Catalog (JSON)</b>
+<textarea x-model="cat" rows="10"></textarea>
+<button @click="saveCat()">Save catalog</button></div>
+<div class="card"><b>Orders</b><pre x-text="orders"></pre></div>
+</div>
+<script>
+function admin(){return{
+  key:localStorage.getItem('adminKey')||'',msg:'',ok:true,toast:'',toastOk:true,
+  u:'',p:'',users:'',pn:'',pp:'',pd:'',ps:'in_stock',
+  shop:'',tone:'',curl:'',cat:'',orders:'',
+  H(){return{'Content-Type':'application/json','X-Admin-Key':this.key}},
+  say(t,ok=true){this.msg=t;this.ok=ok;this.toast=t;this.toastOk=ok;setTimeout(()=>this.toast='',3000)},
+  async loadAll(){const r=await fetch('/api/admin/users',{headers:this.H()});
+    if(r.status!==200){this.say('Wrong key',false);return}
+    localStorage.setItem('adminKey',this.key);this.say('Loaded');
+    this.users=JSON.stringify(await r.json(),null,1);
+    this.orders=JSON.stringify(await(await fetch('/api/admin/orders',{headers:this.H()})).json(),null,1);
+    this.cat=JSON.stringify(await(await fetch('/api/admin/catalog',{headers:this.H()})).json(),null,1)},
+  async createUser(){const r=await fetch('/api/admin/users',{method:'POST',headers:this.H(),
+      body:JSON.stringify({username:this.u,password:this.p})});
+    const j=await r.json();
+    if(r.status!==200){this.say(j.error,false);return}
+    this.say('User created: '+this.u);this.u='';this.p='';this.loadAll()},
+  async addProduct(){
+    if(this.pp&&isNaN(this.pp)){this.say('Price must be a number',false);return}
+    const r=await fetch('/api/admin/product',{method:'POST',headers:this.H(),
+      body:JSON.stringify({name:this.pn,price:this.pp,description:this.pd,stock:this.ps})});
+    const j=await r.json();
+    if(r.status!==200){this.say(j.error,false);return}
+    this.say('Product added: '+this.pn);
+    this.pn='';this.pp='';this.pd='';this.ps='in_stock';this.loadAll()},
+  async saveConfig(){const r=await fetch('/api/admin/config',{method:'POST',headers:this.H(),
+      body:JSON.stringify({shop_name:this.shop,tone:this.tone})});
+    this.say(r.status===200?'Config saved':'Error',r.status===200)},
+  async demo(){const r=await fetch('/api/admin/catalog/demo.csv',{headers:this.H()});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(await r.blob());
+    a.download='catalog-demo.csv';a.click()},
+  async uploadCat(){const f=this.$refs.cf.files[0];
+    if(!f){this.say('File select koro',false);return}
+    const text=await f.text();
+    const body=f.name.endsWith('.json')?text:JSON.stringify({csv:text});
+    const r=await fetch('/api/admin/catalog/upload',{method:'POST',headers:this.H(),body});
+    const j=await r.json();
+    this.say(r.status===200?`Added ${j.added}, skipped same ${j.skipped_same}`:j.error,r.status===200);
+    if(r.status===200){this.$refs.cf.value='';this.loadAll()}},
+  async fetchCat(){const r=await fetch('/api/admin/catalog/fetch',{method:'POST',headers:this.H(),
+      body:JSON.stringify({url:this.curl})});
+    const j=await r.json();
+    this.say(r.status===200?`Added ${j.added}, skipped same ${j.skipped_same}`:(j.error||'Fetch failed'),r.status===200);
+    if(r.status===200)this.loadAll()},
+  async saveCat(){let parsed;
+    try{parsed=JSON.parse(this.cat)}catch(e){this.say('Invalid JSON',false);return}
+    const r=await fetch('/api/admin/catalog',{method:'POST',headers:this.H(),body:this.cat});
+    const j=await r.json();
+    this.say(r.status===200?'Catalog saved':j.error,r.status===200)}
+}}
+</script></html>

@@ -1,0 +1,6 @@
+log.jsonl
+__pycache__/
+.env
+data.db
+catalog.json
+config.json

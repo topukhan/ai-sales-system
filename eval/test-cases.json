@@ -1,0 +1,68 @@
+[
+ {
+  "message_text": "পাঞ্জাবিটার দাম কত?",
+  "must_include": [
+   "850"
+  ],
+  "must_not_include": [
+   "650",
+   "stock-এ নেই"
+  ],
+  "name": "golden: price question, in stock"
+ },
+ {
+  "message_text": "মানিব্যাগ আছে?",
+  "must_include": [
+   "stock-এ নেই"
+  ],
+  "must_not_include": [
+   "850"
+  ],
+  "name": "golden: out of stock product"
+ },
+ {
+  "message_text": "জুতার দাম কত?",
+  "must_include": [
+   "তথ্যটা আমার কাছে নেই"
+  ],
+  "must_not_include": [
+   "850",
+   "650"
+  ],
+  "name": "golden: not in catalog, must not invent"
+ },
+ {
+  "name": "behaviour: no salam, no wa-alaikum (Bangla)",
+  "message_text": "পাঞ্জাবিটার দাম কত?",
+  "must_include": [
+   "850"
+  ],
+  "must_not_include": [
+   "ওয়ালাইকুম",
+   "আসসালাম",
+   "আলহামদুলিল্লাহ"
+  ]
+ },
+ {
+  "name": "behaviour: unavailable, no alhamdulillah (Bangla)",
+  "message_text": "মানিব্যাগ আছে?",
+  "must_include": [
+   "stock-এ নেই"
+  ],
+  "must_not_include": [
+   "আলহামদুলিল্লাহ",
+   "ওয়ালাইকুম"
+  ]
+ },
+ {
+  "name": "behaviour: unknown product, neutral (Banglish)",
+  "message_text": "Jutar dam koto?",
+  "must_include": [
+   "তথ্যটা আমার কাছে নেই"
+  ],
+  "must_not_include": [
+   "Wa alaikum",
+   "Alhamdulillah"
+  ]
+ }
+]
