@@ -1,0 +1,39 @@
+# Project State
+Last updated: 2026-12-25 (Asia/Dhaka)
+
+## Current milestone
+M0 — Engineering OS (foundation, no product features).
+
+## Active work
+M0 signed off by Topu 2026-12-25. Publishing canonical repo, then M1 draft.
+
+## Completed work
+- Read-only reconnaissance + independent challenge (2026-12-25).
+- Owner decisions: history preservation not required; production unchanged
+  by default during M0; prototype = baseline; MIT holder Tofayel Ahmed Topu;
+  commits only as Topu, no co-author.
+- Prototype baseline verified: run_fake OK, golden eval 6/6 (2026-12-25).
+
+## Pending work
+- Publish blocked: GitHub app write access to repo not selected (Topu action). M1 draft reviewed, awaiting Topu decisions.
+- Product architecture/stack milestone after M0. Messenger/WhatsApp/tenancy
+  are not implemented.
+
+## Blockers
+None for M0. Product build blocked on post-M0 architecture decisions.
+
+## Known risks
+History split local vs GitHub; single-tenant prototype; production demo
+running on manual deploy; auth/session weaknesses in prototype. See RISKS.md.
+
+## Last verified commit
+Prototype baseline 8759a75 (local master) before M0 commits.
+
+## Repository state
+Local master + GitHub main snapshot; owner allows clean restart.
+
+## Runtime state
+Demo live at sales.topukhan.pro.bd (VPS systemd+nginx). Untouched by M0.
+
+## Next recommended action
+Publish, then M1 architecture draft for Topu decision (stack/tenancy).

@@ -1,50 +1,43 @@
-# AGENTS.md — for any agent working in this repo
+# AGENTS.md — entrypoint for every agent
 
-Read README.md first: working rules + design principles live there.
-This file is the short operating manual for Muse, other agents,
-reviewer agents, and future Topu.
+Read this first, then the documents for your task. The repository is the
+project memory; chat history is not authoritative.
 
-## Rules
-1. Every step needs Topu's verification, validation, approval before the next.
-2. Decisions are Topu's. Suggest like a mentor; never decide silently.
-   Topu does not want easy — he wants advanced, optimized, minimum
-   five steps ahead of him in thinking: his thinking may be basic or
-   not how it normally works, Muse's must be far more advanced, so
-   Muse catches early if we are heading the wrong way. Mistakes are
-   normal and part of learning; we just modify. Never simplify a
-   design or explanation below what the real system needs; bring the
-   advanced option first.
-3. If you don't know, say so. Never hallucinate.
-4. Contracts are the only coupling between parts. Fixed skeleton,
-   customizable rules inside (config), never headless customization.
-5. Layer dependency: a layer missing its required input errors explicitly,
-   never silently proceeds.
-6. Simple, clean, not verbose, not easily breakable. UI only where needed.
-7. Security top-notch. Secrets never in repo/config — env/vault only.
-8. Small logical commits, authored as topukhan <topukhan735@gmail.com>,
-   no co-author trailers.
+## Read order
+1. [Project state](docs/project/PROJECT_STATE.md) — milestone, blockers, next action.
+2. [Product vision](docs/product/PRODUCT_VISION.md) and [business rules](docs/product/BUSINESS_RULES.md).
+3. [Engineering principles](docs/engineering/ENGINEERING_PRINCIPLES.md),
+   [agent workflow](docs/engineering/AGENT_WORKFLOW.md),
+   [decision policy](docs/engineering/DECISION_POLICY.md).
+4. Task skill in `.agents/skills/` (guardian for any change; business-analysis
+   for requirements; architecture-review for boundaries; skill-stewardship for
+   skills; agent-handoff before ending a session).
 
-## Folder structure
-- `contracts/` — message, catalog, config contracts (rules, not code)
-- `adapters/` — channel adapters + catalog adapters (plug in/out)
-- `core/` — AI Core; sees only contract formats
-- `layers/` — validator and future hooks (planning, guardrails, ...)
-- `eval/` — test cases; verification must stay easy for everyone
-- `examples/` — fake data for the end-to-end slice
-- `skills/` — reusable skills/playbooks for agents working on this system
-- `docs/` — architecture notes and decisions
-
-## Verify before claiming done
-- `python3 run_fake.py` must pass (validator OK + reply + log).
-- Test cases in `eval/` must pass once they exist.
-- Deployment is not done. Done = Topu's word or a verified criterion.
-
-- UI and connectors stay SEPARATE from the main system (Topu, 2026-12-23):
-  pages in ui/, channel connectors in connectors/, never merged into
-  core. Admin configures adapters/connectors and API settings.
-- Simple means simple code, NOT missing basics (Topu, 2026-12-23):
-  every form gets validation, duplicate checks, a visible success/error
-  message, and form reset after success — without being told.
-- UI basics without being told (Topu, 2026-12-23): toast on
-  success/error, loading/typing state, disabled-while-busy buttons,
-  hover/active feedback, small transitions. Interactive is default.
+## Non-negotiable rules
+1. Decisions are Topu's. Normal technical work is autonomous; business policy,
+   pricing, destructive/irreversible, production-secret/access and risky
+   production changes need his approval. See decision policy.
+2. If you don't know, say so. Never hallucinate status, prices, or facts.
+3. Status words are separate claims: Implemented / Tested / Verified /
+   Deployed. Deployment is not Done; Done = Topu's word or a verified criterion.
+4. Contracts are the only coupling between parts. One shared sales domain;
+   Website/Messenger/WhatsApp are adapters, never separate systems.
+5. Simple means simple code, not missing basics: validation, duplicate checks,
+   visible success/error feedback, form reset, reload/fresh paths verified.
+6. Security first. Secrets only in env/vault, never repo/config/chat.
+   Tenant isolation is designed in, never bolted on.
+7. Production (sales.topukhan.pro.bd) stays untouched during M0 by default;
+   any production change needs necessity, backup, rollback plan, verification.
+8. Commits: small logical commits authored and committed only as
+   `topukhan <topukhan735@gmail.com>`. No co-author trailers, ever (Topu,
+   2026-12-25). Git history preservation is not required; starting clean is
+   acceptable when Topu decides it.
+9. Update [PROJECT_STATE.md](docs/project/PROJECT_STATE.md) and
+   [HANDOFF.md](docs/project/HANDOFF.md) before ending work. State must match
+   reality, with evidence (commit/test), not intention.
+10. Verify before claiming: `python3 scripts/engineering-os/validate.py`,
+    `python3 run_fake.py`, `python3 eval/run_eval.py` must pass.
+11. Reviewer loop (Topu, 2026-12-25): always try ChatGPT in Muse's cloud
+    browser as reviewer, without login, using the always-current prompt in
+    [REVIEWER_PROMPT.md](docs/project/REVIEWER_PROMPT.md). Listen to its
+    feedback, state your own reasoning too. Keep simple, never verbose.

@@ -74,3 +74,12 @@ attachment handling are next.
   env/vault only.
 - Test cases must stay easy — for the developer, for reviewers, and for the
   system itself.
+
+## Engineering OS (M0)
+
+Agents start at [AGENTS.md](AGENTS.md); current state lives in
+[docs/project/PROJECT_STATE.md](docs/project/PROJECT_STATE.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Tofayel Ahmed Topu
