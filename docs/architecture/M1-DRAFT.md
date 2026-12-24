@@ -36,3 +36,10 @@ shared schema, no DB-per-merchant. Meta assets own test setup before Meta
 integration, not blocking website slice. VPS-compatible staging, production
 untouched. Before code: ADR + domain boundaries + DB ownership model +
 vertical-slice acceptance criteria, Topu approval, then incremental build.
+
+## Owner decisions (Topu, 2026-12-25)
+Laravel latest (13.x; 13.49.0 on 2026-12-22) + Vue + embed widget, MySQL,
+filesystem disk abstraction (local first, S3-compatible driver switchable
+without code change) for catalog/media files, website vertical slice first,
+own Meta test assets, deploy to production sales.topukhan.pro.bd (backup +
+rollback of current Python demo before cutover).

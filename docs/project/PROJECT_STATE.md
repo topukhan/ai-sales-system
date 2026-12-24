@@ -15,7 +15,7 @@ M0 signed off by Topu 2026-12-25. Publishing canonical repo, then M1 draft.
 - Prototype baseline verified: run_fake OK, golden eval 6/6 (2026-12-25).
 
 ## Pending work
-- Publish blocked: GitHub app write access to repo not selected (Topu action). M1 draft reviewed, awaiting Topu decisions.
+- Published to GitHub main (4b8c480) except .github/workflows file (app lacks workflows permission; add manually). M1 decisions made: Laravel 13 + Vue, MySQL, switchable filesystem disk, website slice, own Meta assets, production sales.topukhan.pro.bd with backup/rollback.
 - Product architecture/stack milestone after M0. Messenger/WhatsApp/tenancy
   are not implemented.
 
