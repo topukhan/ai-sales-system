@@ -8,12 +8,14 @@ const products = ref([]); const loading = ref(true); const saving = ref(false);
 const form = reactive({ name: '', price: '' });
 const editing = reactive({ id: null, name: '', price: '' });
 const error = ref(''); const notice = ref('');
+const search = ref(''); const importing = ref(false); const importErrors = ref([]);
 const csrf = document.querySelector('meta[name=csrf-token]').content;
 const headers = { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf };
 async function load() {
   loading.value = true;
   try {
-    const res = await fetch('/products', { headers: { Accept: 'application/json' } });
+    const qs = search.value.trim() ? '?q=' + encodeURIComponent(search.value.trim()) : '';
+    const res = await fetch('/products' + qs, { headers: { Accept: 'application/json' } });
     if (!res.ok) throw new Error();
     products.value = await res.json();
   } catch { error.value = 'Could not load products.'; }
@@ -36,10 +38,27 @@ async function saveEdit() {
   if (!res.ok) { error.value = 'Could not save changes. Check name and price.'; return; }
   editing.id = null; notice.value = 'Product updated.'; load();
 }
+async function importCsv(event) {
+  const file = event.target.files[0]; if (!file) return;
+  error.value = ''; notice.value = ''; importErrors.value = []; importing.value = true;
+  const body = new FormData(); body.append('file', file);
+  const res = await fetch('/products/import', { method: 'POST',
+    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf }, body });
+  importing.value = false; event.target.value = '';
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { error.value = data.message || 'Import failed. Use a CSV with header name,price.'; return; }
+  importErrors.value = data.errors || [];
+  notice.value = 'Imported ' + data.imported + ' product(s)' +
+    (importErrors.value.length ? ', ' + importErrors.value.length + ' row(s) rejected:' : '.');
+  load();
+}
 async function remove(p) {
   if (!confirm('Delete ' + p.name + '?')) return;
-  const res = await fetch('/products/' + p.id, { method: 'DELETE', headers: { 'X-CSRF-TOKEN': csrf } });
-  if (!res.ok) { error.value = 'Could not delete product.'; return; }
+  error.value = ''; notice.value = '';
+  const res = await fetch('/products/' + p.id, { method: 'DELETE',
+    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf } });
+  if (!res.ok) { const d = await res.json().catch(() => ({}));
+    error.value = d.message || 'Could not delete product.'; return; }
   notice.value = 'Product deleted.'; load();
 }
 async function logout() { await fetch('/logout', { method: 'POST', headers: { 'X-CSRF-TOKEN': csrf } }); location.href = '/login'; }
@@ -72,8 +91,25 @@ onMounted(load);
     </form>
     <p v-if="error" role="alert" class="mt-2 text-red-600">{{ error }}</p>
     <p v-if="notice" aria-live="polite" class="mt-2 text-green-700">{{ notice }}</p>
+    <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+      <div class="min-w-0 flex-1">
+        <label for="product-search" class="text-sm font-medium">Search products</label>
+        <input id="product-search" v-model="search" name="search" type="search" autocomplete="off"
+          placeholder="Search by name…" @input="load"
+          class="mt-1 w-full min-w-0 rounded border px-3 py-2 focus-visible:outline-2">
+      </div>
+      <div class="min-w-0">
+        <label for="catalog-import" class="text-sm font-medium">Import CSV (name,price)</label>
+        <input id="catalog-import" type="file" accept=".csv,text/csv" :disabled="importing" @change="importCsv"
+          class="mt-1 block w-full min-w-0 text-sm focus-visible:outline-2">
+        <p v-if="importing" aria-live="polite" class="mt-1 text-sm text-gray-500">Importing…</p>
+      </div>
+    </div>
+    <ul v-if="importErrors.length" class="mt-2 list-disc pl-5 text-sm text-red-600">
+      <li v-for="e in importErrors" :key="e.row" class="break-words">Row {{ e.row }}: {{ e.message }}</li>
+    </ul>
     <p v-if="loading" class="mt-4 text-gray-500">Loading…</p>
-    <p v-else-if="!products.length" class="mt-4 text-gray-500">No products yet. Add your first product above.</p>
+    <p v-else-if="!products.length" class="mt-4 text-gray-500">{{ search ? 'No products match your search.' : 'No products yet. Add your first product above.' }}</p>
     <ul v-else class="mt-4 space-y-2">
       <li v-for="p in products" :key="p.id" class="min-w-0 rounded border px-4 py-3">
         <form v-if="editing.id === p.id" class="flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="saveEdit">

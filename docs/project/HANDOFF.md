@@ -94,3 +94,13 @@ tenant resolution, hub verify + X-Hub-Signature-256 raw-body HMAC,
 mid-based dedup, PSID conversation mapping, 24h window policy,
 failure/token handling, security build gate. No Messenger code until
 Topu provides own Meta test assets + approves node.
+
+2026-12-25 catalog completeness node: product search (?q= tenant-scoped,
+LIKE-escaped), CSV import POST /products/import (header name,price, 512KB/
+500-row caps, per-row error report, duplicate names in file/existing catalog
+rejected case-insensitively, audit catalog.imported), ordered-product delete
+409 + UI message, dashboard search/import UI mobile-first. CatalogTest 4
+tests (search isolation, import errors/duplicates, bad header/non-csv,
+delete policy + 409). php unavailable locally: tests + visual-check
+unverified here, parent verifies VPS/CI (expected 56/56). npm build,
+validator, run_fake, eval 6/6 OK. Not pushed/deployed, production untouched.

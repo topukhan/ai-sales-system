@@ -22,6 +22,7 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
  Route::get('/',function () { return view('dashboard',['merchant'=>auth()->user()->currentMerchant()]); });
  Route::post('/logout',[LoginController::class,'destroy']);
+ Route::post('/products/import',[ProductController::class,'import']);
  Route::resource('products',ProductController::class)->except(['create','edit']);
  Route::get('/widgets',[WidgetController::class,'index']);
  Route::post('/widgets',[WidgetController::class,'store']);

@@ -1,11 +1,20 @@
 <?php
 namespace App\Http\Controllers;
+use App\Models\AuditLog;
 use App\Models\Product;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 class ProductController extends Controller {
  public function index(Request $r) {
   $this->authorize('viewAny',Product::class);
-  return Product::forMerchant($r->user()->currentMerchant())->latest()->get();
+  $data = $r->validate(['q'=>'nullable|string|max:100']);
+  $q = Product::forMerchant($r->user()->currentMerchant())->latest();
+  if (!empty($data['q'])) {
+   $term = '%'.addcslashes(trim($data['q']),'%_\\').'%';
+   $q->where('name','like',$term);
+  }
+  return $q->limit(500)->get();
  }
  public function store(Request $r) {
   $this->authorize('create',Product::class);
@@ -19,5 +28,52 @@ class ProductController extends Controller {
   $product->update($r->validate(['name'=>'required|string|max:255','price'=>'required|numeric|min:0|max:100000000']));
   return $product;
  }
- public function destroy(Product $product) { $this->authorize('delete',$product); $product->delete(); return response()->noContent(); }
+ public function destroy(Product $product) {
+  $this->authorize('delete',$product);
+  try { $product->delete(); }
+  catch (QueryException) {
+   return response()->json(['message'=>'This product has orders and cannot be deleted.'],409);
+  }
+  return response()->noContent();
+ }
+ // CSV import: header "name,price". Valid rows import, every bad row is
+ // reported by line number; duplicates (existing catalog or same file,
+ // case-insensitive name) are rejected, never silently merged/overwritten.
+ public function import(Request $r) {
+  $this->authorize('create',Product::class);
+  $r->validate(['file'=>'required|file|max:512|mimes:csv,txt']);
+  $merchant = $r->user()->currentMerchant();
+  $handle = fopen($r->file('file')->getRealPath(),'r');
+  $header = fgetcsv($handle);
+  $header = array_map(fn ($h) => strtolower(trim((string) $h)), $header ?: []);
+  if ($header !== ['name','price']) {
+   fclose($handle);
+   return response()->json(['message'=>'CSV must start with header: name,price'],422);
+  }
+  $existing = Product::forMerchant($merchant)->pluck('name')
+   ->map(fn ($n) => mb_strtolower(trim($n)))->flip();
+  $seen = []; $rows = []; $errors = []; $line = 1;
+  while (($row = fgetcsv($handle)) !== false) {
+   $line++;
+   if ($line > 501) { $errors[] = ['row'=>$line,'message'=>'Import limit is 500 rows; remaining rows skipped.']; break; }
+   if ($row === [null] || trim(implode('',$row)) === '') continue;
+   if (count($row) !== 2) { $errors[] = ['row'=>$line,'message'=>'Expected exactly 2 columns: name,price']; continue; }
+   [$name,$price] = [trim($row[0]),trim($row[1])];
+   if ($name === '' || mb_strlen($name) > 255) { $errors[] = ['row'=>$line,'message'=>'Name is required (max 255 characters).']; continue; }
+   if (!is_numeric($price) || $price < 0 || $price > 100000000) { $errors[] = ['row'=>$line,'message'=>'Price must be a number between 0 and 100000000.']; continue; }
+   $key = mb_strtolower($name);
+   if (isset($seen[$key])) { $errors[] = ['row'=>$line,'message'=>'Duplicate name in file: '.$name]; continue; }
+   if ($existing->has($key)) { $errors[] = ['row'=>$line,'message'=>'Already in catalog: '.$name]; continue; }
+   $seen[$key] = true; $rows[] = ['name'=>$name,'price'=>number_format((float) $price,2,'.','')];
+  }
+  fclose($handle);
+  DB::transaction(function () use ($rows,$merchant) {
+   foreach ($rows as $row) {
+    $p = new Product($row); $p->tenant_id = $merchant->id; $p->save();
+   }
+  });
+  AuditLog::record($merchant->id,'catalog.imported',null,
+   ['user_id'=>$r->user()->id,'imported'=>count($rows),'rejected'=>count($errors)]);
+  return response()->json(['imported'=>count($rows),'errors'=>$errors]);
+ }
 }
