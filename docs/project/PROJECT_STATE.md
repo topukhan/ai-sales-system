@@ -35,6 +35,8 @@ Local master + GitHub main snapshot; owner allows clean restart.
 ## Runtime state
 Demo live at sales.topukhan.pro.bd (VPS systemd+nginx). Untouched by M0.
 
+Availability design 2026-12-25 (Topu decision, docs only): two source types normalized to one model — count-based site-DB sync + status-based manual in/low/out for Messenger/semi-online; AI never invents availability, order creation revalidates, full inventory non-goal. docs/architecture/AVAILABILITY.md; implementation pending.
+
 Decision-free advance 2026-12-25: LoadAbuseTest, SecurityHeaders middleware, staging-smoke script, queue design doc, M1_RC_CHECKLIST (all remaining gates BLOCKED-OWNER). Tests unverified locally (no php), parent VPS verify expected 66/66.
 
 ## Next recommended action

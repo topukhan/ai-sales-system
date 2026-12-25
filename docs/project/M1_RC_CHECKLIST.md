@@ -21,7 +21,8 @@ decision/input needed; PENDING = agent work remaining.
 | SMTP configured + mail tested | BLOCKED-OWNER | SMTP provider/credentials decision |
 | Gemini key + live provider test | BLOCKED-OWNER | API key (env only) |
 | Meta test assets (Messenger) | BLOCKED-OWNER | Own app/page; design ready |
-| Order policy COD/delivery/stock | BLOCKED-OWNER | Business policy decision |
+| Order policy COD/delivery | BLOCKED-OWNER | Business policy decision |
+| Stock/availability model | PASS (design) | Topu 2026-12-25: count-based (site DB sync) + status-based manual (in/low/out), one normalized model, order revalidates; inventory non-goal. docs/architecture/AVAILABILITY.md; implementation pending |
 | Backup frequency/retention | BLOCKED-OWNER | Retention decision |
 | Cutover window + approval | BLOCKED-OWNER | Explicit approval to switch traffic |
 | Async AI queue worker | BLOCKED-OWNER | Design ready; worker operation decision |

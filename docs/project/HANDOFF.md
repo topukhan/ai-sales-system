@@ -130,3 +130,13 @@ is owner/cutover decision), docs/project/M1_RC_CHECKLIST.md (gates mapped
 PASS vs BLOCKED-OWNER). php unavailable locally: tests unverified here,
 parent VPS verify (expected 66/66). npm build, validator, run_fake,
 eval 6/6 OK. Not pushed/deployed, production untouched.
+
+2026-12-25 availability design (docs only, no code): Topu decision —
+availability has two source types normalized to one internal model:
+count-based synced from merchant site DB, status-based manual
+(in_stock/low_stock/out_of_stock) for Messenger/semi-online sellers.
+AI must know availability, never invents it; order creation revalidates;
+full inventory management remains non-goal. docs/architecture/
+AVAILABILITY.md + BUSINESS_RULES + M1_RC_CHECKLIST updated (stock gate
+resolved as design, implementation pending). Not pushed/deployed,
+production untouched.
