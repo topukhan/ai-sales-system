@@ -88,3 +88,18 @@ Gaps: Meta app review/advanced access + Live mode + webhook subscription,
 per-page encrypted tokens (v1 one env token), queue/backoff, postbacks/
 attachments/outside-24h tags, Messenger order capture node, real Graph
 untested. docs/architecture/MESSENGER_ADAPTER.md.
+
+Multi-merchant secrets refactor 2026-12-25 (Topu correction: merchants never
+touch env): ENV keeps platform secrets only (Meta app secret, verify token,
+SMTP, platform Gemini fallback, APP_KEY). Per-merchant secrets in DB
+encrypted (Laravel Crypt): messenger_pages.page_access_token per page +
+merchants.gemini_api_key BYOK overriding platform. Dashboard write-only
+masked inputs, status only (has_token/has_key), rotate/remove, never
+returned/serialized/logged. Messenger send decrypts page token, env token
+only as first-page migration fallback; AI resolves merchant key first.
+Migration 000009. MerchantSecretsTest 4 tests (encryption at rest, never
+returned, cross-tenant, rotate/remove, Graph token + env fallback, BYOK
+override + fallback). npm build + validator + run_fake + eval 6/6 OK.
+php unavailable in agent env (apt lock held by system process) so artisan
+tests + visual-check unverified here — parent verifies on VPS/CI before
+deploy. Not pushed/deployed. docs/architecture/SECRETS_AND_TENANCY.md.

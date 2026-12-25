@@ -7,6 +7,7 @@ use App\Http\Controllers\PublicWidgetController;
 use App\Http\Controllers\InboxController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PricingController;
+use App\Http\Controllers\AiKeyController;
 use App\Http\Controllers\MessengerPageController;
 use App\Http\Controllers\MessengerWebhookController;
 use App\Http\Controllers\WidgetController;
@@ -41,6 +42,9 @@ Route::middleware('auth')->group(function () {
  Route::post('/messenger/pages',[MessengerPageController::class,'store']);
  Route::patch('/messenger/pages/{page}',[MessengerPageController::class,'update']);
  Route::delete('/messenger/pages/{page}',[MessengerPageController::class,'destroy']);
+ Route::get('/ai/key',[AiKeyController::class,'show']);
+ Route::put('/ai/key',[AiKeyController::class,'update']);
+ Route::delete('/ai/key',[AiKeyController::class,'destroy']);
  Route::get('/pricing',[PricingController::class,'show']);
  Route::put('/pricing',[PricingController::class,'update']);
  Route::get('/pricing/zones',[PricingController::class,'zones']);

@@ -3,8 +3,9 @@ namespace App\Messenger;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 class GraphMessengerClient implements MessengerClient {
- public function sendText(string $pageId, string $psid, string $text): array {
-  $token = (string) config('messenger.page_access_token');
+ public function sendText(string $pageId, string $psid, string $text,
+  ?string $pageToken = null): array {
+  $token = (string) ($pageToken ?: config('messenger.page_access_token'));
   if ($token === '') throw new RuntimeException('Messenger page token is not configured.');
   $url = rtrim((string) config('messenger.graph_base_url'), '/').'/'
    .trim((string) config('messenger.graph_version'), '/').'/'

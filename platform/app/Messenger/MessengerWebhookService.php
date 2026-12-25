@@ -124,7 +124,8 @@ class MessengerWebhookService {
  }
  private function deliver(MessengerPage $page, Conversation $conversation, string $psid, Message $reply): void {
   try {
-   $result = $this->client->sendText($page->page_id, $psid, $reply->body);
+   $result = $this->client->sendText($page->page_id, $psid, $reply->body,
+    $page->page_access_token);
   } catch (Throwable $e) {
    $reply->update(['delivery_status' => 'failed']);
    $conversation->update(['status' => 'waiting_merchant']);

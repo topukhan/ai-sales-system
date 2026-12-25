@@ -74,7 +74,8 @@ class InboxController extends Controller {
     $page = $c->messengerPage;
     if (!$page || !$page->is_active) throw new \RuntimeException('Page disconnected.');
     $result = app(MessengerClient::class)
-     ->sendText($page->page_id, (string) $c->channel_customer_id, $message->body);
+     ->sendText($page->page_id, (string) $c->channel_customer_id, $message->body,
+      $page->page_access_token);
     $message->update(['delivery_status'=>'sent',
      'channel_message_id'=>$result['message_id'] ?? null]);
     AuditLog::record($c->tenant_id,'messenger.sent',$message);

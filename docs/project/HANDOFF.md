@@ -176,3 +176,13 @@ echo/receipt ignore, PSID shared-domain conversations, Graph client faked
 in tests, manual inbox reply send + 24h guard. Parent: publish, staging
 deploy + migrate 000008, set MESSENGER_* env on server from vault secrets,
 subscribe Page webhook in Meta app, app review for real customers.
+
+2026-12-25 multi-merchant secrets node Implemented locally (not
+pushed/deployed): platform secrets env-only; per-merchant page token +
+optional Gemini BYOK encrypted in DB (migration 000009), dashboard
+write-only masked + status + rotate/remove, send/AI resolution merchant
+first with env fallback. MerchantSecretsTest written (4 tests); php
+unavailable locally so artisan + visual-check unverified — parent: run
+tests, visual-check, publish, staging+prod deploy + migrate 000009, then
+merchant pastes page token + Gemini key in dashboard (no env editing for
+merchant secrets; env keeps app secret/verify/SMTP/platform key only).

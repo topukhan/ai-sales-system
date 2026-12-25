@@ -11,7 +11,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 class FakeMessengerClient implements MessengerClient {
  public array $sent = [];
- public function sendText(string $pageId, string $psid, string $text): array {
+ public function sendText(string $pageId, string $psid, string $text,
+  ?string $pageToken = null): array {
   $this->sent[] = [$pageId, $psid, $text];
   return ['message_id' => 'graph.'.count($this->sent)];
  }

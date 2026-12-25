@@ -1,6 +1,8 @@
 <?php
-// Messenger secrets live only in server env/vault, never DB/dashboard/repo.
-// One app/page token pair in v1; per-merchant encrypted tokens are a gap.
+// Platform-level only: one Meta app (secret + verify token) in env.
+// Per-merchant page tokens live encrypted in DB; page_access_token here is
+// only a migration fallback for the first single page. See
+// docs/architecture/SECRETS_AND_TENANCY.md.
 return [
  'verify_token' => env('MESSENGER_VERIFY_TOKEN'),
  'app_secret' => env('MESSENGER_APP_SECRET'),
