@@ -12,7 +12,7 @@ return new class extends Migration {
    $t->unique(['merchant_id','user_id']);
   });
   Schema::create('products', function (Blueprint $t) {
-   $t->id(); $t->foreignId('tenant_id')->constrained('merchants')->cascadeOnDelete()->index();
+   $t->id(); $t->foreignId('tenant_id')->constrained('merchants')->cascadeOnDelete();
    $t->string('name'); $t->decimal('price',12,2); $t->timestamps();
   });
  }
