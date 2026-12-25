@@ -1,34 +1,51 @@
 <script setup>
-import { reactive, ref } from 'vue';
-const props = defineProps({ mode: String });
-const form = reactive({ name:'', merchant_name:'', email:'', password:'', password_confirmation:'' });
+import { computed, reactive, ref } from 'vue';
+const props = defineProps({ mode: String, token: String, email: String });
+const form = reactive({ name:'', merchant_name:'', email: props.email ?? '', password:'', password_confirmation:'', token: props.token ?? '' });
 const errors = ref({}); const busy = ref(false); const notice = ref('');
+const titles = { register:'Create merchant account', login:'Login', 'forgot-password':'Forgot Password', 'reset-password':'Reset Password' };
+const actions = { register:'Register', login:'Login', 'forgot-password':'Send Reset Link', 'reset-password':'Reset Password' };
+const endpoints = { register:'/register', login:'/login', 'forgot-password':'/forgot-password', 'reset-password':'/reset-password' };
+const title = computed(() => titles[props.mode] ?? 'Login');
 async function submit() {
-  busy.value = true; errors.value = {};
-  const res = await fetch(props.mode === 'register' ? '/register' : '/login', {
+  busy.value = true; errors.value = {}; notice.value = '';
+  const res = await fetch(endpoints[props.mode], {
     method:'POST', headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]').content},
     body: JSON.stringify(form) });
   if (res.redirected && new URL(res.url).pathname === '/login') { location.href='/login'; return; }
   if (res.ok) {
     const data = await res.clone().json().catch(() => null);
-    if (data?.redirect) { notice.value = data.message; busy.value = false; return; }
+    if (data?.message && props.mode !== 'login') {
+      notice.value = data.message; busy.value = false;
+      form.password = ''; form.password_confirmation = '';
+      if (data.redirect && props.mode === 'reset-password') setTimeout(() => location.href = data.redirect, 1200);
+      return;
+    }
     Object.keys(form).forEach(k=>form[k]=''); location.href='/'; return;
   }
-  errors.value = (await res.json()).errors ?? {}; busy.value = false;
+  errors.value = (await res.json().catch(() => ({}))).errors ?? {}; busy.value = false;
 }
 </script>
-<template><main class="mx-auto max-w-md px-6 py-16">
-<h1 class="text-2xl font-semibold">{{ mode==='register'?'Create merchant account':'Login' }}</h1>
-<p v-if="notice" role="status" aria-live="polite" class="mt-4 rounded border px-3 py-2">{{notice}} <a class="underline" href="/login">Login</a></p>
-<form class="mt-6 space-y-4" @submit.prevent="submit">
+<template><main class="mx-auto w-full max-w-md overflow-x-hidden px-4 py-16 sm:px-6">
+<h1 class="text-2xl font-semibold">{{ title }}</h1>
+<p v-if="notice" role="status" aria-live="polite" class="mt-4 rounded border px-3 py-2">{{notice}} <a class="underline focus-visible:outline-2" href="/login">Login</a></p>
+<form class="mt-6 space-y-4" @submit.prevent="submit" novalidate>
 <template v-if="mode==='register'">
-<input v-model="form.name" placeholder="Your name" class="w-full rounded border px-3 py-2"><p v-if="errors.name" class="text-red-600">{{errors.name[0]}}</p>
-<input v-model="form.merchant_name" placeholder="Shop / merchant name" class="w-full rounded border px-3 py-2"><p v-if="errors.merchant_name" class="text-red-600">{{errors.merchant_name[0]}}</p>
+<div><label for="name" class="mb-1 block text-sm font-medium">Your name</label>
+<input id="name" name="name" autocomplete="name" v-model="form.name" placeholder="Your name" class="w-full min-w-0 rounded border px-3 py-2 focus-visible:outline-2"><p v-if="errors.name" role="alert" class="mt-1 text-sm text-red-600">{{errors.name[0]}}</p></div>
+<div><label for="merchant_name" class="mb-1 block text-sm font-medium">Shop / merchant name</label>
+<input id="merchant_name" name="merchant_name" autocomplete="organization" v-model="form.merchant_name" placeholder="Shop / merchant name" class="w-full min-w-0 rounded border px-3 py-2 focus-visible:outline-2"><p v-if="errors.merchant_name" role="alert" class="mt-1 text-sm text-red-600">{{errors.merchant_name[0]}}</p></div>
 </template>
-<input v-model="form.email" type="email" placeholder="Email" class="w-full rounded border px-3 py-2"><p v-if="errors.email" class="text-red-600">{{errors.email[0]}}</p>
-<input v-model="form.password" type="password" placeholder="Password" class="w-full rounded border px-3 py-2"><p v-if="errors.password" class="text-red-600">{{errors.password[0]}}</p>
-<input v-if="mode==='register'" v-model="form.password_confirmation" type="password" placeholder="Confirm password" class="w-full rounded border px-3 py-2">
-<button :disabled="busy" class="rounded bg-black px-4 py-2 text-white">{{busy?'Please wait…':(mode==='register'?'Register':'Login')}}</button>
+<div><label for="email" class="mb-1 block text-sm font-medium">Email</label>
+<input id="email" name="email" type="email" inputmode="email" autocomplete="email" v-model="form.email" placeholder="Email" class="w-full min-w-0 rounded border px-3 py-2 focus-visible:outline-2"><p v-if="errors.email" role="alert" class="mt-1 text-sm text-red-600">{{errors.email[0]}}</p></div>
+<template v-if="mode!=='forgot-password'">
+<div><label for="password" class="mb-1 block text-sm font-medium">{{ mode==='login' ? 'Password' : 'New password' }}</label>
+<input id="password" name="password" type="password" :autocomplete="mode==='login' ? 'current-password' : 'new-password'" v-model="form.password" placeholder="Password" class="w-full min-w-0 rounded border px-3 py-2 focus-visible:outline-2"><p v-if="errors.password" role="alert" class="mt-1 text-sm text-red-600">{{errors.password[0]}}</p></div>
+<div v-if="mode==='register' || mode==='reset-password'"><label for="password_confirmation" class="mb-1 block text-sm font-medium">Confirm password</label>
+<input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" v-model="form.password_confirmation" placeholder="Confirm password" class="w-full min-w-0 rounded border px-3 py-2 focus-visible:outline-2"></div>
+</template>
+<button :disabled="busy" class="rounded bg-black px-4 py-2 text-white hover:bg-neutral-800 focus-visible:outline-2 disabled:opacity-60">{{busy?'Please wait…':actions[mode]}}</button>
 </form>
-<a class="mt-4 block underline" :href="mode==='register'?'/login':'/register'">{{mode==='register'?'Already have account? Login':'New? Register'}}</a>
+<a v-if="mode==='login'" class="mt-4 block underline focus-visible:outline-2" href="/forgot-password">Forgot password?</a>
+<a class="mt-4 block underline focus-visible:outline-2" :href="mode==='register'?'/login':'/register'">{{mode==='register'?'Already have account? Login':'New? Register'}}</a>
 </main></template>

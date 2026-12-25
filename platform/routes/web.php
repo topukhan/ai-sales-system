@@ -1,5 +1,6 @@
 <?php
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PublicWidgetController;
@@ -13,6 +14,10 @@ Route::middleware('guest')->group(function () {
  Route::post('/register',[RegisterController::class,'store'])->middleware('throttle:auth-register');
  Route::get('/login',[LoginController::class,'create'])->name('login');
  Route::post('/login',[LoginController::class,'store'])->middleware('throttle:auth-login');
+ Route::get('/forgot-password',[PasswordResetController::class,'create'])->name('password.request');
+ Route::post('/forgot-password',[PasswordResetController::class,'store'])->middleware('throttle:auth-forgot')->name('password.email');
+ Route::get('/reset-password/{token}',[PasswordResetController::class,'edit'])->name('password.reset');
+ Route::post('/reset-password',[PasswordResetController::class,'update'])->middleware('throttle:auth-reset')->name('password.update');
 });
 Route::middleware('auth')->group(function () {
  Route::get('/',function () { return view('dashboard',['merchant'=>auth()->user()->currentMerchant()]); });

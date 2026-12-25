@@ -69,3 +69,14 @@ global rate caps beside per-IP (600/100/300/1200 per min env-tunable);
 register existing-email generic response + AuthForm notice. npm build OK,
 validator OK, run_fake OK, eval 6/6. Visual-check not run (needs php serve).
 Parent: publish, CI, staging deploy + migrate 000006. Production untouched.
+
+2026-12-25 password reset node Implemented (tests written, unverified
+locally — no php in agent env; parent verifies on VPS, last 48/48):
+PasswordResetController forgot (generic, no enumeration, timing pad) +
+reset via Laravel broker (hashed token, 60-min expiry, single-use),
+invalid/expired/unknown same message, sessions deleted + remember_token
+rotated on reset, rate limits auth-forgot 5/min IP+email, auth-reset
+10/min IP, notification mail (log driver default; SMTP = owner decision),
+AuthForm forgot/reset modes + labels/autocomplete/focus-visible.
+PasswordResetTest 4 tests. npm build OK, validator OK. Not pushed/deployed,
+production untouched.

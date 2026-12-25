@@ -14,4 +14,6 @@ return [
  'widget_fetch_global' => (int) env('RATE_WIDGET_FETCH_GLOBAL_PER_MINUTE', 1200),
  'auth_login' => (int) env('RATE_AUTH_LOGIN_PER_MINUTE', 10),
  'auth_register' => (int) env('RATE_AUTH_REGISTER_PER_MINUTE', 5),
+ 'auth_forgot' => (int) env('RATE_AUTH_FORGOT_PER_MINUTE', 5),
+ 'auth_reset' => (int) env('RATE_AUTH_RESET_PER_MINUTE', 10),
 ];

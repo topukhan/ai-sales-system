@@ -43,5 +43,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('widget-fetch', $widgetLimits('fetch'));
         RateLimiter::for('auth-login', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_login'))->by($r->ip().'|'.Str::lower((string) $r->input('email'))));
         RateLimiter::for('auth-register', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_register'))->by($r->ip()));
+        RateLimiter::for('auth-forgot', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_forgot'))->by($r->ip().'|'.Str::lower((string) $r->input('email'))));
+        RateLimiter::for('auth-reset', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_reset'))->by($r->ip()));
     }
 }
