@@ -1,0 +1,100 @@
+<?php
+namespace Tests\Feature;
+use App\Models\Conversation;
+use App\Models\Merchant;
+use App\Models\Message;
+use App\Models\User;
+use App\Models\Widget;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+class InboxTest extends TestCase {
+ use RefreshDatabase;
+ private function shop(string $status='waiting_merchant'): array {
+  $user = User::factory()->create();
+  $merchant = Merchant::factory()->create();
+  $merchant->users()->attach($user->id,['role'=>'owner']);
+  $widget = new Widget(['allowed_origins'=>['https://shop.example']]);
+  $widget->tenant_id = $merchant->id; $widget->save();
+  $conversation = Conversation::create(['tenant_id'=>$merchant->id,'widget_id'=>$widget->id,
+   'visitor_token_hash'=>hash('sha256','secret-token'),'status'=>$status]);
+  Message::create(['tenant_id'=>$merchant->id,'conversation_id'=>$conversation->id,
+   'role'=>'visitor','body'=>'Jacket price?']);
+  return [$user,$merchant,$conversation];
+ }
+ public function test_list_is_tenant_scoped_with_unread_filter_and_pagination(): void {
+  $this->getJson('/inbox/conversations')->assertUnauthorized();
+  [$user,,$mine] = $this->shop();
+  $this->shop('open');
+  $this->actingAs($user)->getJson('/inbox/conversations')
+   ->assertOk()->assertJsonCount(1,'conversations.data')
+   ->assertJsonPath('conversations.data.0.id',$mine->id)
+   ->assertJsonPath('conversations.data.0.unread_count',1)
+   ->assertJsonPath('conversations.data.0.latest_message.body','Jacket price?')
+   ->assertJsonMissingPath('conversations.data.0.visitor_token_hash');
+  $this->actingAs($user)->getJson('/inbox/conversations?status=open')
+   ->assertOk()->assertJsonCount(0,'conversations.data');
+  $this->actingAs($user)->getJson('/inbox/conversations?status=bogus')->assertUnprocessable();
+ }
+ public function test_cross_tenant_detail_and_actions_are_404_without_leak(): void {
+  [$user] = $this->shop();
+  [,$otherMerchant,$other] = $this->shop();
+  $member = User::factory()->create();
+  $otherMerchant->users()->attach($member->id,['role'=>'member']);
+  $base = "/inbox/conversations/{$other->id}";
+  $this->actingAs($user)->getJson($base)->assertNotFound();
+  $this->actingAs($user)->postJson("$base/read")->assertNotFound();
+  $this->actingAs($user)->postJson("$base/reply",['body'=>'hi'])->assertNotFound();
+  $this->actingAs($user)->patchJson("$base/status",['status'=>'closed'])->assertNotFound();
+  $this->actingAs($user)->patchJson("$base/assign",['assigned_user_id'=>$member->id])->assertNotFound();
+  $this->assertSame('waiting_merchant',$other->fresh()->status);
+  $this->assertDatabaseCount('messages',2);
+ }
+ public function test_manual_reply_persisted_audited_and_marks_read(): void {
+  [$user,,$c] = $this->shop();
+  $this->actingAs($user)->postJson("/inbox/conversations/{$c->id}/reply",['body'=>'Price 1500, order korben?'])
+   ->assertCreated()->assertJsonPath('message.role','merchant')
+   ->assertJsonPath('status','waiting_customer');
+  $this->assertDatabaseHas('messages',['conversation_id'=>$c->id,'role'=>'merchant','body'=>'Price 1500, order korben?']);
+  $this->assertDatabaseHas('audit_logs',['event'=>'conversation.manual_reply','tenant_id'=>$c->tenant_id]);
+  $this->actingAs($user)->getJson('/inbox/conversations')
+   ->assertJsonPath('conversations.data.0.unread_count',0);
+  $this->actingAs($user)->postJson("/inbox/conversations/{$c->id}/reply",['body'=>''])
+   ->assertUnprocessable();
+ }
+ public function test_mark_read_then_new_visitor_message_is_unread_again(): void {
+  [$user,$merchant,$c] = $this->shop();
+  $this->actingAs($user)->postJson("/inbox/conversations/{$c->id}/read")
+   ->assertOk()->assertJsonPath('unread_count',0);
+  Message::create(['tenant_id'=>$merchant->id,'conversation_id'=>$c->id,
+   'role'=>'visitor','body'=>'Delivery charge?']);
+  $this->actingAs($user)->getJson("/inbox/conversations/{$c->id}")
+   ->assertOk()->assertJsonPath('unread_count',1)
+   ->assertJsonCount(2,'messages');
+ }
+ public function test_status_transitions_valid_invalid_and_audited(): void {
+  [$user,,$c] = $this->shop('closed');
+  $this->actingAs($user)->patchJson("/inbox/conversations/{$c->id}/status",['status'=>'waiting_merchant'])
+   ->assertUnprocessable();
+  $this->actingAs($user)->postJson("/inbox/conversations/{$c->id}/reply",['body'=>'hi'])
+   ->assertUnprocessable();
+  $this->actingAs($user)->patchJson("/inbox/conversations/{$c->id}/status",['status'=>'open'])
+   ->assertOk()->assertJsonPath('status','open');
+  $this->actingAs($user)->patchJson("/inbox/conversations/{$c->id}/status",['status'=>'bogus'])
+   ->assertUnprocessable();
+  $this->assertDatabaseHas('audit_logs',['event'=>'conversation.status_changed']);
+ }
+ public function test_assignment_only_to_own_merchant_members(): void {
+  [$user,$merchant,$c] = $this->shop();
+  $teammate = User::factory()->create();
+  $merchant->users()->attach($teammate->id,['role'=>'member']);
+  $outsider = User::factory()->create();
+  $this->actingAs($user)->patchJson("/inbox/conversations/{$c->id}/assign",
+   ['assigned_user_id'=>$outsider->id])->assertUnprocessable();
+  $this->actingAs($user)->patchJson("/inbox/conversations/{$c->id}/assign",
+   ['assigned_user_id'=>$teammate->id])->assertOk()
+   ->assertJsonPath('assignee.name',$teammate->name);
+  $this->assertDatabaseHas('audit_logs',['event'=>'conversation.assigned']);
+  $this->actingAs($user)->patchJson("/inbox/conversations/{$c->id}/assign",
+   ['assigned_user_id'=>null])->assertOk()->assertJsonPath('assigned_user_id',null);
+ }
+}

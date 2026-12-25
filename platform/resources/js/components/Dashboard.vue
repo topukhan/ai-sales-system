@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue';
+import Inbox from './Inbox.vue';
 const props = defineProps({ merchant: String });
 const products = ref([]); const form = reactive({name:'',price:''}); const error = ref('');
 const csrf = document.querySelector('meta[name=csrf-token]').content;
@@ -25,4 +26,4 @@ onMounted(load);
 <p v-if="error" class="mt-2 text-red-600">{{error}}</p>
 <ul class="mt-6 space-y-2"><li v-for="p in products" :key="p.id" class="flex justify-between rounded border px-4 py-3">
 <span>{{p.name}} — {{p.price}}</span><button class="underline" @click="remove(p.id)">Delete</button></li></ul>
-</main></template>
+<Inbox /></main></template>

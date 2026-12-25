@@ -18,7 +18,17 @@ audit log contains no visitor token/hash.
 Tests 23/23 (123 assertions); npm build OK; validator OK; run_fake OK;
 eval 6/6. CI green incl MySQL 8.4 migrate (51733967943) via deploy key.
 Not deployed, production untouched, not pushed (parent publishes).
-Gaps: no order flow/inbox yet; Gemini provider untested live; rate limit
+Gaps: no order flow yet; Gemini provider untested live; rate limit
 store is cache-backed (database cache in prod config — verify under load
-before cutover); no per-conversation limit. Next: order flow + inbox.
+before cutover); no per-conversation limit. Next: order flow.
 See PROJECT_STATE.md (authoritative).
+
+2026-12-25 inbox node Implemented+Tested: InboxController tenant-scoped
+list/detail/read/reply/status/assign + ConversationPolicy (current-merchant
+context), migration assigned_user_id + last_read_message_id, manual reply
+role=merchant distinct from visitor/assistant, closed reply rejected,
+invalid transitions 422, assignment own-members-only, audit
+conversation.manual_reply/status_changed/assigned, Vue Inbox.vue polling
+10s in dashboard (list/detail/reply/status/assign, error+notice, form reset).
+Cross-tenant every endpoint 404. Tests 30/30 (168 assertions), build OK.
+Not deployed, production untouched, not pushed (parent publishes).

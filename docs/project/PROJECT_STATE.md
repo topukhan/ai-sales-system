@@ -5,7 +5,7 @@ Last updated: 2026-12-25 (Asia/Dhaka)
 M1 — Laravel platform scaffold + website vertical slice.
 
 ## Active work
-M1 scaffold + merchant auth/tenancy + website widget slice + reliability node Implemented+Tested in platform/ (Laravel 13.49.0, Vue 3, Widget public_id + origin check, tenant-bound Conversation/Message, idempotent client_message_id, FakeProvider catalog-grounded replies, Gemini behind env, embed public/widget.js, audit log). Reliability: per-minute rate limits keyed IP+widget public_id (bootstrap 60, conversations 10, messages 30; login 10 IP+email, register 5 IP; env-tunable in config/rate_limits.php, 429 JSON), origin normalization exact-match (scheme/port/subdomain/userinfo/path confusion rejected), abuse + prompt-injection + audit-secret tests. Tests 23/23 (123 assertions), npm build OK, validator OK. Not Deployed; production untouched.
+M1 scaffold + merchant auth/tenancy + website widget slice + reliability node + merchant inbox Implemented+Tested in platform/ (Laravel 13.49.0, Vue 3, Widget public_id + origin check, tenant-bound Conversation/Message, idempotent client_message_id, FakeProvider catalog-grounded replies, Gemini behind env, embed public/widget.js, audit log). Reliability: per-minute rate limits keyed IP+widget public_id (bootstrap 60, conversations 10, messages 30; login 10 IP+email, register 5 IP; env-tunable in config/rate_limits.php, 429 JSON), origin normalization exact-match (scheme/port/subdomain/userinfo/path confusion rejected), abuse + prompt-injection + audit-secret tests. Inbox: tenant-scoped list (latest message, unread via last_read_message_id, status filter, pagination), detail, mark read, manual reply role=merchant (closed rejected), status transitions open/waiting_customer/waiting_merchant/closed, assignment to own members only, audit events, Vue polling inbox UI; cross-tenant detail/actions 404 no leak, visitor_token_hash hidden. Tests 30/30 (168 assertions), npm build OK, validator OK. Not Deployed; production untouched.
 
 ## Completed work
 - Read-only reconnaissance + independent challenge (2026-12-25).
@@ -36,4 +36,4 @@ Local master + GitHub main snapshot; owner allows clean restart.
 Demo live at sales.topukhan.pro.bd (VPS systemd+nginx). Untouched by M0.
 
 ## Next recommended action
-Order flow from conversation + merchant inbox; production cutover with backup/rollback. (CI green incl MySQL 8.4 migrate, run 51733967943, maintained via repo deploy key.)
+Order flow from conversation; production cutover with backup/rollback. (CI green incl MySQL 8.4 migrate, run 51733967943, maintained via repo deploy key.)
