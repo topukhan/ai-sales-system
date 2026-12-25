@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Ai\AiProvider;
 use App\Ai\FakeProvider;
 use App\Ai\GeminiProvider;
+use App\Messenger\GraphMessengerClient;
+use App\Messenger\MessengerClient;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -19,6 +21,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(AiProvider::class, fn () => config('ai.provider') === 'gemini' ? new GeminiProvider : new FakeProvider);
+        $this->app->bind(MessengerClient::class, GraphMessengerClient::class);
     }
 
     /**
@@ -41,6 +44,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('widget-conversations', $widgetLimits('conversations'));
         RateLimiter::for('widget-messages', $widgetLimits('messages'));
         RateLimiter::for('widget-fetch', $widgetLimits('fetch'));
+        RateLimiter::for('messenger-webhook', fn (Request $r) => Limit::perMinute(config('rate_limits.messenger_webhook'))->by($r->ip()));
         RateLimiter::for('auth-login', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_login'))->by($r->ip().'|'.Str::lower((string) $r->input('email'))));
         RateLimiter::for('auth-register', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_register'))->by($r->ip()));
         RateLimiter::for('auth-forgot', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_forgot'))->by($r->ip().'|'.Str::lower((string) $r->input('email'))));

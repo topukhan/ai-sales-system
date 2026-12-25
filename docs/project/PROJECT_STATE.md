@@ -73,3 +73,18 @@ desktop overflow 0, screenshots read. Not pushed/deployed by this node;
 production untouched. Gaps: partial advance collection/confirmation,
 quote invalidation, count sync contract, stale-availability handoff,
 Gemini live untested.
+
+Messenger adapter Implemented+Tested locally 2026-12-25 (not deployed, no
+real secrets): GET/POST /api/messenger/webhook (env verify token handshake,
+X-Hub-Signature-256 raw-body HMAC env app secret, 403 invalid/missing, rate
+limit 300/min), messenger_pages page_id->tenant mapping (dashboard page_id +
+active only, secrets env MESSENGER_*), PSID conversation mapping on shared
+domain (channel fields, PSID hidden, closed->fresh), mid dedup unique
+tenant+channel+mid, echo/receipt ignore, AI reply via shared provider +
+Graph MessengerClient (faked in tests, delivery pending/sent/failed, retry
+on duplicate delivery), inbox manual reply sends + 24h guard. Tests 82/82
+(579 assertions), npm build OK, validator OK, visual-check overflow 0.
+Gaps: Meta app review/advanced access + Live mode + webhook subscription,
+per-page encrypted tokens (v1 one env token), queue/backoff, postbacks/
+attachments/outside-24h tags, Messenger order capture node, real Graph
+untested. docs/architecture/MESSENGER_ADAPTER.md.

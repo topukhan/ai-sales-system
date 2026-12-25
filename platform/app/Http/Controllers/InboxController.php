@@ -2,6 +2,7 @@
 namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Conversation;
+use App\Messenger\MessengerClient;
 use App\Models\Message;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -52,13 +53,40 @@ class InboxController extends Controller {
   if ($c->status === 'closed') {
    throw ValidationException::withMessages(['body'=>'Conversation is closed; reopen it before replying.']);
   }
-  $message = DB::transaction(function () use ($r,$c,$data) {
+  $isMessenger = $c->channel === 'messenger';
+  if ($isMessenger && (!$c->last_customer_message_at
+   || $c->last_customer_message_at->lt(now()->subHours(24)))) {
+   // Outside Meta's 24h window: queue for merchant, send nothing.
+   throw ValidationException::withMessages(
+    ['body'=>'Outside the 24-hour Messenger window; reply not sent.']);
+  }
+  $message = DB::transaction(function () use ($r,$c,$data,$isMessenger) {
    $m = Message::create(['tenant_id'=>$c->tenant_id,'conversation_id'=>$c->id,
-    'role'=>'merchant','body'=>$data['body']]);
+    'role'=>'merchant','body'=>$data['body'],
+    'channel'=>$isMessenger ? 'messenger' : 'website',
+    'delivery_status'=>$isMessenger ? 'pending' : null]);
    $c->update(['status'=>'waiting_customer','last_read_message_id'=>$m->id]);
    AuditLog::record($c->tenant_id,'conversation.manual_reply',$m,['user_id'=>$r->user()->id]);
    return $m;
   });
+  if ($isMessenger) {
+   try {
+    $page = $c->messengerPage;
+    if (!$page || !$page->is_active) throw new \RuntimeException('Page disconnected.');
+    $result = app(MessengerClient::class)
+     ->sendText($page->page_id, (string) $c->channel_customer_id, $message->body);
+    $message->update(['delivery_status'=>'sent',
+     'channel_message_id'=>$result['message_id'] ?? null]);
+    AuditLog::record($c->tenant_id,'messenger.sent',$message);
+   } catch (\Throwable $e) {
+    $message->update(['delivery_status'=>'failed']);
+    $c->update(['status'=>'waiting_merchant']);
+    AuditLog::record($c->tenant_id,'messenger.send_failed',$message,
+     ['error_class'=>get_class($e)]);
+    return response()->json(['message'=>$message,'status'=>$c->status,
+     'error'=>'Messenger send failed; message saved in inbox.'],502);
+   }
+  }
   return response()->json(['message'=>$message,'status'=>$c->status],201);
  }
  public function status(Request $r, int $conversation) {

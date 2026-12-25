@@ -4,6 +4,7 @@ import Inbox from './Inbox.vue';
 import Orders from './Orders.vue';
 import Widgets from './Widgets.vue';
 import Pricing from './Pricing.vue';
+import Messenger from './Messenger.vue';
 const props = defineProps({ merchant: String });
 const products = ref([]); const loading = ref(true); const saving = ref(false);
 const form = reactive({ name: '', price: '', availability_status: 'in_stock' });
@@ -193,6 +194,7 @@ onMounted(load);
     </ul>
   </section>
   <Pricing />
+  <Messenger />
   <Widgets />
   <Orders />
   <Inbox />

@@ -167,3 +167,12 @@ COD disabled 422), Orders breakdown UI, Fake/Gemini availability grounding
 collection, quote invalidation, count sync, stale handoff, Gemini live.
 Not pushed/deployed, production untouched. Parent: publish, staging
 deploy + migrate 000007, CI.
+
+2026-12-25 Messenger adapter node Implemented+Tested locally (82/82, 579
+assertions; build/validator/visual-check overflow 0; not pushed/deployed,
+production untouched, no real secrets): webhook verify + signature HMAC,
+page_id tenant mapping + dashboard config (page_id only), mid dedup,
+echo/receipt ignore, PSID shared-domain conversations, Graph client faked
+in tests, manual inbox reply send + 24h guard. Parent: publish, staging
+deploy + migrate 000008, set MESSENGER_* env on server from vault secrets,
+subscribe Page webhook in Meta app, app review for real customers.

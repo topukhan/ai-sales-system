@@ -7,6 +7,8 @@ use App\Http\Controllers\PublicWidgetController;
 use App\Http\Controllers\InboxController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PricingController;
+use App\Http\Controllers\MessengerPageController;
+use App\Http\Controllers\MessengerWebhookController;
 use App\Http\Controllers\WidgetController;
 use App\Http\Middleware\WidgetCors;
 use Illuminate\Support\Facades\Route;
@@ -35,6 +37,10 @@ Route::middleware('auth')->group(function () {
  Route::post('/inbox/conversations/{conversation}/reply',[InboxController::class,'reply']);
  Route::patch('/inbox/conversations/{conversation}/status',[InboxController::class,'status']);
  Route::patch('/inbox/conversations/{conversation}/assign',[InboxController::class,'assign']);
+ Route::get('/messenger/pages',[MessengerPageController::class,'index']);
+ Route::post('/messenger/pages',[MessengerPageController::class,'store']);
+ Route::patch('/messenger/pages/{page}',[MessengerPageController::class,'update']);
+ Route::delete('/messenger/pages/{page}',[MessengerPageController::class,'destroy']);
  Route::get('/pricing',[PricingController::class,'show']);
  Route::put('/pricing',[PricingController::class,'update']);
  Route::get('/pricing/zones',[PricingController::class,'zones']);
@@ -53,3 +59,5 @@ Route::middleware(WidgetCors::class)->prefix('api/widget/{publicId}')->group(fun
  Route::post('/conversations/{conversation}/orders/{order}/confirm',[PublicWidgetController::class,'confirmOrder'])->middleware('throttle:widget-messages');
  Route::options('/{any}',fn () => response('',204))->where('any','.*');
 });
+Route::get('/api/messenger/webhook',[MessengerWebhookController::class,'verify'])->middleware('throttle:messenger-webhook');
+Route::post('/api/messenger/webhook',[MessengerWebhookController::class,'handle'])->middleware('throttle:messenger-webhook');

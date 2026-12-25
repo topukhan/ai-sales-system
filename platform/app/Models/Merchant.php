@@ -14,5 +14,6 @@ class Merchant extends Model {
  public function widgets() { return $this->hasMany(Widget::class,'tenant_id'); }
  public function conversations() { return $this->hasMany(Conversation::class,'tenant_id'); }
  public function products() { return $this->hasMany(Product::class,'tenant_id'); }
+ public function messengerPages() { return $this->hasMany(MessengerPage::class,'tenant_id'); }
  public function deliveryZones() { return $this->hasMany(DeliveryZone::class,'tenant_id'); }
 }

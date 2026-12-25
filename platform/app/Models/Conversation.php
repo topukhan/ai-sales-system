@@ -4,10 +4,10 @@ use Illuminate\Database\Eloquent\Model;
 class Conversation extends Model {
  protected $guarded = [];
  // Never expose the visitor credential hash to the merchant inbox.
- protected $hidden = ['visitor_token_hash'];
- protected $casts = ['visitor_token_expires_at' => 'datetime'];
+ protected $hidden = ['visitor_token_hash','channel_customer_id'];
+ protected $casts = ['visitor_token_expires_at' => 'datetime','last_customer_message_at' => 'datetime'];
  public function visitorTokenExpired(): bool {
-  return !$this->visitor_token_expires_at || $this->visitor_token_expires_at->isPast();
+  return !$this->visitor_token_hash || !$this->visitor_token_expires_at || $this->visitor_token_expires_at->isPast();
  }
  public const STATUSES = ['open','waiting_customer','waiting_merchant','closed'];
  public const TRANSITIONS = [
@@ -17,6 +17,7 @@ class Conversation extends Model {
   'closed' => ['open'],
  ];
  public function merchant() { return $this->belongsTo(Merchant::class,'tenant_id'); }
+ public function messengerPage() { return $this->belongsTo(MessengerPage::class); }
  public function widget() { return $this->belongsTo(Widget::class); }
  public function assignee() { return $this->belongsTo(User::class,'assigned_user_id'); }
  public function messages() { return $this->hasMany(Message::class)->orderBy('id'); }
