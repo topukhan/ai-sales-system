@@ -52,3 +52,10 @@ project memory; chat history is not authoritative.
     tested skill, vet it (source, license, scripts), add it via
     skill-stewardship, then use it. Working without the relevant skill is a
     rule violation, for Muse and any other AI agent.
+13. Self-verification gate (Topu, 2026-12-25): Topu focuses on system design
+    and architecture; testing is the agent's job, never his. Nothing is
+    handed to Topu unchecked. Before reporting any UI ready: run
+    tools/visual-check (mobile 390px + desktop, login/register/dashboard,
+    horizontal overflow must be 0), read the screenshots yourself, fix and
+    recheck. Before reporting any feature ready: tests + build + CI +
+    staging smoke. Report only what was actually checked.
