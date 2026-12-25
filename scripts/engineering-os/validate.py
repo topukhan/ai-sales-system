@@ -3,7 +3,7 @@
 import pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 REQUIRED = ["AGENTS.md","README.md","LICENSE","CONTRIBUTING.md","SECURITY.md",
- ".github/PULL_REQUEST_TEMPLATE.md",".github/workflows/engineering-os.yml",
+ ".github/PULL_REQUEST_TEMPLATE.md",".github/workflows/ci.yml",
  "docs/product/PRODUCT_VISION.md","docs/product/BUSINESS_MODEL.md",
  "docs/product/BUSINESS_RULES.md","docs/product/TENANCY_AND_ROLES.md",
  "docs/product/CHANNEL_SCOPE.md","docs/engineering/ENGINEERING_PRINCIPLES.md",
