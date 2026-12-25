@@ -35,5 +35,7 @@ Local master + GitHub main snapshot; owner allows clean restart.
 ## Runtime state
 Demo live at sales.topukhan.pro.bd (VPS systemd+nginx). Untouched by M0.
 
+Decision-free advance 2026-12-25: LoadAbuseTest, SecurityHeaders middleware, staging-smoke script, queue design doc, M1_RC_CHECKLIST (all remaining gates BLOCKED-OWNER). Tests unverified locally (no php), parent VPS verify expected 66/66.
+
 ## Next recommended action
 Topu decisions (cutover window, SMTP, Gemini key, Meta test assets, order policy, backup retention); then production cutover per docs/operations/PRODUCTION_CUTOVER.md and/or Messenger adapter per docs/architecture/MESSENGER_ADAPTER.md. (CI green incl MySQL 8.4 migrate, run 51733967943, maintained via repo deploy key.)

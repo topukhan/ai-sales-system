@@ -117,3 +117,16 @@ docs/operations/OBSERVABILITY.md (logging stack/single, daily available,
 failed_jobs table, /up; alert route + retention = owner decision).
 php unavailable locally: new tests unverified here, parent VPS/CI verify
 (expected 61/61). npm build + validator run this node.
+
+2026-12-25 decision-free advance node: LoadAbuseTest (5 tests: duplicate
+message/order burst collapse to 1, rate limit trips + writes nothing,
+polling volume cursor no dup/skip, security headers), SecurityHeaders
+middleware (nosniff, Referrer-Policy same-origin, X-Frame-Options DENY,
+frame-ancestors none, Permissions-Policy; widget script embed unaffected),
+tools/staging-smoke/smoke.sh (no secrets; run live: pages/widget/up OK,
+headers FAIL until this node deploys — expected), queue design
+docs/architecture/QUEUE_AND_ASYNC_AI.md (not implemented: worker operation
+is owner/cutover decision), docs/project/M1_RC_CHECKLIST.md (gates mapped
+PASS vs BLOCKED-OWNER). php unavailable locally: tests unverified here,
+parent VPS verify (expected 66/66). npm build, validator, run_fake,
+eval 6/6 OK. Not pushed/deployed, production untouched.
