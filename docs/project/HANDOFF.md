@@ -1,9 +1,18 @@
 # Handoff
-2026-12-25: M1 auth+tenancy node Implemented+Tested in platform/.
-Register creates user+merchant+owner membership (transaction); session
-login/logout; current merchant validated server-side from membership,
-client tenant_id never trusted; Product CRUD policy-scoped.
-Tests: php artisan test 9/9 (41 assertions) incl cross-tenant
-read/update/delete denial, tampering, unauthenticated; npm build OK.
-Not deployed, production untouched. Next: website widget slice.
+2026-12-25: M1 website widget slice Implemented+Tested in platform/.
+Widget (tenant_id, public_id, allowed_origins JSON); merchant creates via
+auth POST /widgets. Public /api/widget/{publicId}: bootstrap, start
+conversation (visitor token, stored hashed), send message. Origin checked
+against allowed_origins; tenant resolved server-side from widget, forged
+tenant_id ignored. Idempotency: unique (conversation_id, client_message_id),
+duplicate returns existing reply. AI plug: FakeProvider default grounded
+only in merchant Product catalog; GeminiProvider via AI_PROVIDER=gemini +
+GEMINI_API_KEY. AI failure: visitor message persisted, status
+waiting_merchant, 202, retry same client_message_id recovers, no duplicate.
+Embed: platform/public/widget.js (public_id only). Audit log table/events.
+Tests 15/15 (67 assertions) incl unapproved origin, cross-widget denial,
+grounded/unknown, duplicate, AI failure recovery; npm build OK; validator
+OK; run_fake OK; eval 6/6. Not deployed, production untouched.
+Gaps: no order flow/inbox yet, rate limiting not added, MySQL unexercised
+(sqlite tests), CI workflow still manual. Next: order flow + inbox.
 See PROJECT_STATE.md (authoritative).

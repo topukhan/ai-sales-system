@@ -7,5 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Merchant extends Model {
  use HasFactory;
  public function users() { return $this->belongsToMany(User::class)->withPivot('role')->withTimestamps(); }
+ public function widgets() { return $this->hasMany(Widget::class,'tenant_id'); }
+ public function conversations() { return $this->hasMany(Conversation::class,'tenant_id'); }
  public function products() { return $this->hasMany(Product::class,'tenant_id'); }
 }
