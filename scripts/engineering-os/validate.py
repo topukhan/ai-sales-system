@@ -18,7 +18,7 @@ REQUIRED = ["AGENTS.md","README.md","LICENSE","CONTRIBUTING.md","SECURITY.md",
  "docs/templates/RISK_ASSESSMENT_TEMPLATE.md",
  "docs/operations/DEPLOYMENT_RUNBOOK.md","docs/operations/BACKUP_AND_RECOVERY.md"]
 SKILLS = ["engineering-guardian","business-analysis","architecture-review",
-          "skill-stewardship","agent-handoff"]
+          "skill-stewardship","agent-handoff","frontend-ui","security-audit"]
 STATE_FIELDS = ["Current milestone","Active work","Completed work","Pending work",
  "Blockers","Known risks","Last verified commit","Next recommended action"]
 errors = []
