@@ -104,3 +104,16 @@ tests (search isolation, import errors/duplicates, bad header/non-csv,
 delete policy + 409). php unavailable locally: tests + visual-check
 unverified here, parent verifies VPS/CI (expected 56/56). npm build,
 validator, run_fake, eval 6/6 OK. Not pushed/deployed, production untouched.
+
+2026-12-25 independent retest node (reviewer gate, different agent than
+fixer): P1-1 CORS, P1-3 closed reopen, P1-4 policy context already had
+SecurityAuditTest coverage, code re-read confirmed. New
+IndependentRetestTest (5 tests): P1-2 Gemini key header-only via Http::fake
++ audit no-leak existing; P1-6 price cap 100000000 + inbox detail latest-200
+cap/order; AI outage (message persisted 202, manual reply during outage,
+duplicate order propose = 1 order, retry = exactly 1 AI reply); /up health.
+P1-5 idempotency duplicate already OrderFlowTest. Observability:
+docs/operations/OBSERVABILITY.md (logging stack/single, daily available,
+failed_jobs table, /up; alert route + retention = owner decision).
+php unavailable locally: new tests unverified here, parent VPS/CI verify
+(expected 61/61). npm build + validator run this node.
