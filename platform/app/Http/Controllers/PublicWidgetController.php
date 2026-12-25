@@ -11,6 +11,7 @@ use App\Models\Widget;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Database\QueryException;
 use Throwable;
 class PublicWidgetController extends Controller {
  private function widget(Request $r,string $publicId): Widget {
@@ -53,6 +54,8 @@ class PublicWidgetController extends Controller {
   $w = $this->widget($r,$publicId);
   $data = $r->validate(['visitor_token'=>'required|string','client_message_id'=>'required|string|max:128','body'=>'required|string|max:4000']);
   $c = $this->ownedConversation($w,$conversation,$data['visitor_token']);
+  if ($c->status === 'closed') throw ValidationException::withMessages(
+   ['body'=>'Conversation is closed.']);
   // Forged tenant_id in payload is ignored; tenant comes from widget mapping.
   $visitor = DB::transaction(function () use ($c,$w,$data) {
    $m = Message::firstOrCreate(
@@ -67,7 +70,7 @@ class PublicWidgetController extends Controller {
    $text = app(AiProvider::class)->reply($w->merchant,$visitor->body);
   } catch (Throwable $e) {
    $c->update(['status'=>'waiting_merchant']);
-   AuditLog::record($w->tenant_id,'ai.failed',$visitor,['error'=>$e->getMessage()]);
+   AuditLog::record($w->tenant_id,'ai.failed',$visitor,['error_class'=>get_class($e)]);
    return response()->json(['message'=>$visitor,'reply'=>null,'duplicate'=>false,
     'status'=>$c->status,'error'=>'AI unavailable; message saved, retry with same client_message_id'],202);
   }
@@ -93,6 +96,7 @@ class PublicWidgetController extends Controller {
    ->where('idempotency_key',$data['idempotency_key'])->with('items')->first();
   if ($existing) return ['order'=>$existing,'duplicate'=>true];
   // Server is price authority: client/AI-supplied prices are never read.
+  try {
   $order = DB::transaction(function () use ($w,$c,$data) {
    $total = '0.00'; $lines = [];
    foreach ($data['items'] as $item) {
@@ -112,19 +116,29 @@ class PublicWidgetController extends Controller {
    return $o->load('items');
   });
   return response()->json(['order'=>$order,'duplicate'=>false],201);
+  } catch (QueryException $e) {
+   $existing = Order::where('tenant_id',$w->tenant_id)->where('conversation_id',$c->id)
+    ->where('idempotency_key',$data['idempotency_key'])->with('items')->first();
+   if ($existing) return ['order'=>$existing,'duplicate'=>true];
+   throw $e;
+  }
  }
  public function confirmOrder(Request $r,string $publicId,int $conversation,int $order) {
   $w = $this->widget($r,$publicId);
   $data = $r->validate(['visitor_token'=>'required|string']);
   $c = $this->ownedConversation($w,$conversation,$data['visitor_token']);
-  $o = Order::where('tenant_id',$w->tenant_id)->where('conversation_id',$c->id)->find($order);
-  abort_if(!$o,404);
-  if ($o->status !== 'pending') throw ValidationException::withMessages(
-   ['order'=>'Order is no longer pending.']);
-  if (!$o->customer_confirmed_at) {
-   $o->update(['customer_confirmed_at'=>now()]);
-   AuditLog::record($w->tenant_id,'order.customer_confirmed',$o);
-  }
+  $o = DB::transaction(function () use ($w,$c,$order) {
+   $o = Order::where('tenant_id',$w->tenant_id)->where('conversation_id',$c->id)
+    ->lockForUpdate()->find($order);
+   abort_if(!$o,404);
+   if ($o->status !== 'pending') throw ValidationException::withMessages(
+    ['order'=>'Order is no longer pending.']);
+   if (!$o->customer_confirmed_at) {
+    $o->update(['customer_confirmed_at'=>now()]);
+    AuditLog::record($w->tenant_id,'order.customer_confirmed',$o);
+   }
+   return $o;
+  });
   return ['order'=>$o->load('items')];
  }
 }

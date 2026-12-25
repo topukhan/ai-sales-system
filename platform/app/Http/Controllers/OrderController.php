@@ -16,19 +16,21 @@ class OrderController extends Controller {
    ->with('items')->orderByDesc('id')->paginate($data['per_page'] ?? 20);
  }
  public function status(Request $r, int $order) {
-  $o = Order::where('tenant_id',$r->user()->currentMerchant()->id)->findOrFail($order);
-  $this->authorize('update',$o);
   $data = $r->validate(['status'=>['required',Rule::in(['confirmed','cancelled'])]]);
-  if (!in_array($data['status'], Order::TRANSITIONS[$o->status] ?? [], true)) {
-   throw ValidationException::withMessages(['status'=>"Cannot move from {$o->status} to {$data['status']}."]);
-  }
-  if ($data['status'] === 'confirmed' && !$o->customer_confirmed_at) {
-   throw ValidationException::withMessages(['status'=>'Customer has not confirmed this order yet.']);
-  }
-  DB::transaction(function () use ($r,$o,$data) {
+  $o = DB::transaction(function () use ($r,$order,$data) {
+   $o = Order::where('tenant_id',$r->user()->currentMerchant()->id)
+    ->lockForUpdate()->findOrFail($order);
+   $this->authorize('update',$o);
+   if (!in_array($data['status'], Order::TRANSITIONS[$o->status] ?? [], true)) {
+    throw ValidationException::withMessages(['status'=>"Cannot move from {$o->status} to {$data['status']}."]);
+   }
+   if ($data['status'] === 'confirmed' && !$o->customer_confirmed_at) {
+    throw ValidationException::withMessages(['status'=>'Customer has not confirmed this order yet.']);
+   }
    $from = $o->status; $o->update(['status'=>$data['status']]);
    AuditLog::record($o->tenant_id,'order.status_changed',$o,
     ['user_id'=>$r->user()->id,'from'=>$from,'to'=>$data['status']]);
+   return $o;
   });
   return ['order'=>$o->load('items')];
  }

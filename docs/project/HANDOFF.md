@@ -52,3 +52,12 @@ install snippet data-public-id only, no secret, enable/disable/delete with
 confirm, labels/focus/aria-live/empty/loading/error). Product edit inline
 UI (endpoint existed, policy-checked) + labels/states. Parent: publish,
 staging deploy + migrate (000005), CI.
+
+2026-12-25 security audit node: guidance-mode focused review per Cloudflare
+security-audit skill. Fixed P1s: CORS reflection + Laravel default CORS,
+Gemini key in URL, AI-failure audit secret leak, closed-conversation visitor
+message/reopen, ProductPolicy tenant-context inconsistency, order race
+500/transition check-then-act, unbounded price/inbox messages. Report:
+docs/project/SECURITY_AUDIT_2026-12-25.md. Tests 45/45, build/validator/
+visual-check overflow 0, composer audit clean, npm audit registry-blocked.
+Not pushed/deployed by this node; production untouched.
