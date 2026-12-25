@@ -20,6 +20,8 @@ Route::middleware('auth')->group(function () {
  Route::resource('products',ProductController::class)->except(['create','edit']);
  Route::get('/widgets',[WidgetController::class,'index']);
  Route::post('/widgets',[WidgetController::class,'store']);
+ Route::patch('/widgets/{widget}',[WidgetController::class,'update']);
+ Route::delete('/widgets/{widget}',[WidgetController::class,'destroy']);
  Route::get('/inbox/conversations',[InboxController::class,'index']);
  Route::get('/inbox/conversations/{conversation}',[InboxController::class,'show']);
  Route::post('/inbox/conversations/{conversation}/read',[InboxController::class,'read']);

@@ -16,6 +16,7 @@ class PublicWidgetController extends Controller {
  private function widget(Request $r,string $publicId): Widget {
   $w = Widget::where('public_id',$publicId)->first();
   abort_if(!$w,404);
+  abort_if($w->is_active === false,403,'Widget disabled');
   abort_if(!$w->originAllowed($r->header('Origin')),403,'Origin not allowed');
   return $w;
  }

@@ -42,3 +42,13 @@ price ignored, idempotent, customer confirmation required before merchant
 confirm, cross-tenant invisible. Gaps: no stock/availability, no payment,
 no delivery info collection, Gemini untested live. Parent: publish, staging
 deploy + migrate, CI check.
+
+2026-12-25 widget setup UI + catalog completeness Implemented+Tested
+(41/41, 252 assertions; build OK; validator OK; visual-check overflow 0
+mobile+desktop, screenshots read). Widgets: name + is_active migration,
+tenant-scoped CRUD (cross-tenant 404), disabled widget public 403, origin
+validation/normalization, dashboard Widgets section (create/list/copy
+install snippet data-public-id only, no secret, enable/disable/delete with
+confirm, labels/focus/aria-live/empty/loading/error). Product edit inline
+UI (endpoint existed, policy-checked) + labels/states. Parent: publish,
+staging deploy + migrate (000005), CI.

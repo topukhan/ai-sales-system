@@ -3,9 +3,9 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
-#[Fillable(['allowed_origins'])]
+#[Fillable(['name','allowed_origins','is_active'])]
 class Widget extends Model {
- protected function casts(): array { return ['allowed_origins'=>'array']; }
+ protected function casts(): array { return ['allowed_origins'=>'array','is_active'=>'boolean']; }
  protected static function booted(): void {
   static::creating(fn (Widget $w) => $w->public_id ??= 'wgt_'.Str::random(32));
  }
