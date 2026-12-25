@@ -11,7 +11,7 @@ one shared domain, channels as adapters; MIT).
 Rules: repo is source of truth; small verified steps; commits only as
 topukhan, no co-author; business/high-risk decisions need Topu approval;
 production untouched by default; Implemented/Tested/Verified/Deployed separate.
-Current state: <milestone, done with evidence, pending, blockers, next step>
-My reasoning: <why this step, alternatives rejected>
+Current state: M1 Laravel platform staging-live (test-sales.topukhan.pro.bd); widget+inbox+orders+widget setup+security audit P1 fixes+P2 hardening+password reset Implemented+Tested (52/52 on VPS); production Python demo untouched. Docs added: PRODUCTION_CUTOVER.md plan + MESSENGER_ADAPTER.md design (no code). Pending Topu decisions: cutover window, SMTP, Gemini key, Meta test assets, order policy COD/delivery, backup retention.
+My reasoning: plan/design before production touch; adapter reuses domain contract, page_id trusted tenant resolution, signature+mid dedup.
 Review this: gaps, wrong calls, what must change? Precise, less verbose.
 ---

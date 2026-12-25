@@ -80,3 +80,17 @@ rotated on reset, rate limits auth-forgot 5/min IP+email, auth-reset
 AuthForm forgot/reset modes + labels/autocomplete/focus-visible.
 PasswordResetTest 4 tests. npm build OK, validator OK. Not pushed/deployed,
 production untouched.
+
+2026-12-25 production readiness docs node (docs only, no code, production
+untouched, not pushed): docs/operations/PRODUCTION_CUTOVER.md — exact
+Python demo -> Laravel cutover plan (timestamped backup incl runtime
+data/.env/nginx/systemd + checksums, separate Laravel production
+dir/DB/php-fpm pool/env beside demo, pre-switch health checks, nginx-only
+switch with .bak rollback, verification checklist, rollback triggers,
+owner decisions: cutover window, SMTP, Gemini key, Meta assets, order
+policy COD/delivery, backup retention, Python data fate).
+docs/architecture/MESSENGER_ADAPTER.md — design only: page_id trusted
+tenant resolution, hub verify + X-Hub-Signature-256 raw-body HMAC,
+mid-based dedup, PSID conversation mapping, 24h window policy,
+failure/token handling, security build gate. No Messenger code until
+Topu provides own Meta test assets + approves node.
