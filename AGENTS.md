@@ -41,3 +41,14 @@ project memory; chat history is not authoritative.
     browser as reviewer, without login, using the always-current prompt in
     [REVIEWER_PROMPT.md](docs/project/REVIEWER_PROMPT.md). Listen to its
     feedback, state your own reasoning too. Keep simple, never verbose.
+12. Mandatory skills (Topu, 2026-12-25): every coding task MUST load and
+    follow the relevant skill in `.agents/skills/` before writing code —
+    UI/UX work: `web-design-guidelines` (Vercel) + `frontend-ui`, responsive
+    mobile-first, no horizontal scroll, screenshot-verified on staging at
+    phone width before calling UI ready. Security work/audits:
+    `security-audit` (Cloudflare official skill). Backend/architecture:
+    `architecture-review` + `engineering-guardian`. CI/CD and tests:
+    guardian + quality strategy. If no skill covers the task, find a popular
+    tested skill, vet it (source, license, scripts), add it via
+    skill-stewardship, then use it. Working without the relevant skill is a
+    rule violation, for Muse and any other AI agent.
