@@ -30,7 +30,7 @@ class PasswordResetController extends Controller {
    'password'=>'required|string|min:8|confirmed']);
   $status = Password::reset(
    ['email'=>Str::lower(trim($data['email'])),'password'=>$data['password'],
-    'password_confirmation'=>$data['password_confirmation'],'token'=>$data['token']],
+    'password_confirmation'=>$r->input('password_confirmation'),'token'=>$data['token']],
    function ($user, $password) {
     $user->forceFill(['password'=>$password,'remember_token'=>Str::random(60)])->save();
     // Invalidate every existing session: a reset must evict whoever held
