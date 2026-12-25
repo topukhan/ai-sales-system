@@ -38,6 +38,15 @@ onMounted(load);
 <span class="tabular-nums">Total {{ o.total }}</span></div>
 <ul class="mt-1 text-sm text-gray-600">
 <li v-for="i in o.items" :key="i.id" class="break-words">{{ i.name }} × {{ i.quantity }} — <span class="tabular-nums">{{ i.line_total }}</span></li></ul>
+<dl v-if="o.grand_total !== undefined && o.grand_total !== null" class="mt-2 space-y-0.5 text-sm text-gray-600">
+<div class="flex flex-wrap justify-between gap-2"><dt>Subtotal</dt><dd class="tabular-nums">{{ o.subtotal }}</dd></div>
+<div v-if="Number(o.discount) > 0" class="flex flex-wrap justify-between gap-2"><dt>Discount</dt><dd class="tabular-nums">-{{ o.discount }}</dd></div>
+<div class="flex flex-wrap justify-between gap-2"><dt class="min-w-0 break-words">Delivery{{ o.delivery_zone_name ? ' (' + o.delivery_zone_name + ')' : '' }}</dt><dd class="tabular-nums">{{ o.delivery_charge }}</dd></div>
+<div v-if="Number(o.cod_fee) > 0" class="flex flex-wrap justify-between gap-2"><dt>COD fee</dt><dd class="tabular-nums">{{ o.cod_fee }}</dd></div>
+<div class="flex flex-wrap justify-between gap-2 font-medium text-black"><dt>Grand total</dt><dd class="tabular-nums">{{ o.grand_total }}</dd></div>
+<div v-if="Number(o.advance_paid) > 0" class="flex flex-wrap justify-between gap-2"><dt>Advance paid</dt><dd class="tabular-nums">{{ o.advance_paid }}</dd></div>
+<div class="flex flex-wrap justify-between gap-2"><dt>Due{{ o.payment_method ? ' (' + o.payment_method.toUpperCase() + ')' : '' }}</dt><dd class="tabular-nums">{{ o.due_amount }}</dd></div>
+</dl>
 <p class="mt-1 text-xs text-gray-500">{{ o.customer_confirmed_at ? 'Customer confirmed' : 'Awaiting customer confirmation' }}</p>
 <div v-if="o.status==='pending'" class="mt-2 flex flex-wrap gap-2">
 <button type="button" class="rounded bg-black px-3 py-1 text-white focus-visible:outline-2" @click="setStatus(o,'confirmed')">Confirm</button>

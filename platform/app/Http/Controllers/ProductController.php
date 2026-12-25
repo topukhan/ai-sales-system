@@ -5,6 +5,8 @@ use App\Models\Product;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 class ProductController extends Controller {
  public function index(Request $r) {
   $this->authorize('viewAny',Product::class);
@@ -16,16 +18,46 @@ class ProductController extends Controller {
   }
   return $q->limit(500)->get();
  }
+ private function validatedProduct(Request $r, ?Product $existing = null): array {
+  $data = $r->validate([
+   'name'=>'required|string|max:255',
+   'price'=>'required|numeric|min:0|max:100000000',
+   'availability_status'=>['sometimes',Rule::in(Product::AVAILABILITY_STATUSES)],
+   'availability_source'=>['sometimes',Rule::in(Product::AVAILABILITY_SOURCES)],
+   'stock_count'=>'sometimes|nullable|integer|min:0|max:1000000',
+   'is_active'=>'sometimes|boolean',
+  ]);
+  // Normalized availability (AVAILABILITY.md): count source derives status
+  // from stock_count and ignores any sent status; status source never
+  // carries a count. Switching source without a count is rejected, not guessed.
+  $source = $data['availability_source'] ?? $existing?->availability_source ?? 'status';
+  $touched = array_intersect_key($data,array_flip(
+   ['availability_status','availability_source','stock_count','is_active']));
+  if ($source === 'count') {
+   $count = array_key_exists('stock_count',$data) ? $data['stock_count'] : $existing?->stock_count;
+   if ($count === null) throw ValidationException::withMessages(
+    ['stock_count'=>'Stock count is required for count-based availability.']);
+   $data['stock_count'] = (int) $count;
+   $data['availability_status'] = Product::deriveStatus((int) $count);
+  } else {
+   $data['stock_count'] = null;
+   $data['availability_status'] = $data['availability_status']
+    ?? $existing?->availability_status ?? 'in_stock';
+  }
+  $data['availability_source'] = $source;
+  if ($existing === null || $touched !== []) $data['availability_updated_at'] = now();
+  return $data;
+ }
  public function store(Request $r) {
   $this->authorize('create',Product::class);
-  $data = $r->validate(['name'=>'required|string|max:255','price'=>'required|numeric|min:0|max:100000000']);
-  $p = new Product($data); $p->tenant_id = $r->user()->currentMerchant()->id; $p->save();
+  $p = new Product($this->validatedProduct($r));
+  $p->tenant_id = $r->user()->currentMerchant()->id; $p->save();
   return response()->json($p,201);
  }
  public function show(Product $product) { $this->authorize('view',$product); return $product; }
  public function update(Request $r, Product $product) {
   $this->authorize('update',$product);
-  $product->update($r->validate(['name'=>'required|string|max:255','price'=>'required|numeric|min:0|max:100000000']));
+  $product->update($this->validatedProduct($r,$product));
   return $product;
  }
  public function destroy(Product $product) {

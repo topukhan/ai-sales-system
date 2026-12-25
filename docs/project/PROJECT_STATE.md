@@ -35,9 +35,41 @@ Local master + GitHub main snapshot; owner allows clean restart.
 ## Runtime state
 Demo live at sales.topukhan.pro.bd (VPS systemd+nginx). Untouched by M0.
 
-Availability design 2026-12-25 (Topu decision, docs only): two source types normalized to one model — count-based site-DB sync + status-based manual in/low/out for Messenger/semi-online; AI never invents availability, order creation revalidates, full inventory non-goal. docs/architecture/AVAILABILITY.md; implementation pending.
+Availability design 2026-12-25 (Topu decision, docs only): two source types normalized to one model — count-based site-DB sync + status-based manual in/low/out for Messenger/semi-online; AI never invents availability, order creation revalidates, full inventory non-goal. docs/architecture/AVAILABILITY.md; implemented same day (below).
 
 Decision-free advance 2026-12-25: LoadAbuseTest, SecurityHeaders middleware, staging-smoke script, queue design doc, M1_RC_CHECKLIST (all remaining gates BLOCKED-OWNER). Tests unverified locally (no php), parent VPS verify expected 66/66.
 
 ## Next recommended action
 Topu decisions (cutover window, SMTP, Gemini key, Meta test assets, order policy, backup retention); then production cutover per docs/operations/PRODUCTION_CUTOVER.md and/or Messenger adapter per docs/architecture/MESSENGER_ADAPTER.md. (CI green incl MySQL 8.4 migrate, run 51733967943, maintained via repo deploy key.)
+
+Pricing/COD design 2026-12-25 (Topu + reviewer agreed, docs only):
+merchant-configured delivery zones (not hardcoded), charges, free
+threshold, COD on/off+fee, partial advance (bKash/Nagad) + remaining COD;
+separate order amount fields, pricing service authoritative, snapshot at
+confirmation, never recalculate confirmed order, AI communicates only,
+quote invalidated on change. docs/architecture/PRICING_AND_COD.md;
+implemented same day (below).
+
+Availability + pricing/COD implemented 2026-12-25 (decisions resolved):
+migration 000007 (product availability_status/source/stock_count/is_active/
+availability_updated_at; merchant delivery_charge/free_delivery_threshold/
+cod_enabled/cod_fee; delivery_zones tenant FK cascade; order subtotal/
+discount/delivery_charge/cod_fee/grand_total/advance_paid/due_amount/
+delivery_zone_name/payment_method, total=grand_total, existing orders
+backfilled from total). Product API validates + normalizes (count derives
+status 0 out / <=5 low / else in, status source clears count); dashboard
+row availability select (count read-only) + active toggle. PricingController
+GET/PUT /pricing + zones CRUD tenant-scoped (cross-tenant 404), Pricing.vue
+dashboard section. proposeOrder takes optional delivery_zone_id +
+payment_method (cod/prepaid), rejects inactive/out-of-stock/count<qty 422,
+server-computes subtotal/delivery (zone else default, free at threshold)/
+cod_fee (cod+enabled only, cod while disabled 422)/grand/due, forged
+amounts ignored, snapshot on order; Orders.vue breakdown. FakeProvider
+states out/low stock, never a count, inactive not offered; Gemini prompt
+carries availability_status/is_active, never invent. AvailabilityPricingTest
+8 tests; full suite 74/74 (530 assertions) run locally with php, npm build
+OK, validator OK, run_fake + eval 6/6 OK, visual-check local mobile 390 +
+desktop overflow 0, screenshots read. Not pushed/deployed by this node;
+production untouched. Gaps: partial advance collection/confirmation,
+quote invalidation, count sync contract, stale-availability handoff,
+Gemini live untested.

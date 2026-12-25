@@ -140,3 +140,30 @@ full inventory management remains non-goal. docs/architecture/
 AVAILABILITY.md + BUSINESS_RULES + M1_RC_CHECKLIST updated (stock gate
 resolved as design, implementation pending). Not pushed/deployed,
 production untouched.
+
+2026-12-25 pricing/COD design (docs only, no code): Topu + reviewer
+agreed — delivery zones/charges/free threshold/COD on-off+fee/partial
+advance (bKash/Nagad, remainder COD) are merchant-configured, never
+hardcoded or AI-invented. One pricing service authoritative; order amount
+fields separate (subtotal/discount/delivery_charge/cod_fee/grand_total/
+advance_paid/due_amount/cod_collectible), snapshotted at customer
+confirmation, confirmed orders never recalculated; quote invalidates on
+item/zone/config change; AI communicates only.
+docs/architecture/PRICING_AND_COD.md + BUSINESS_RULES + M1_RC_CHECKLIST
+updated (order policy gate resolved as design, implementation pending).
+Not pushed/deployed, production untouched.
+
+2026-12-25 availability + pricing/COD Implemented+Tested (74/74, 530
+assertions, php run locally; build/validator/run_fake/eval OK; visual-check
+local mobile+desktop overflow 0, screenshots read): migration 000007,
+product availability normalization (count 0 out/<=5 low/else in, status
+clears count), dashboard availability select + active toggle, merchant
+pricing config + delivery zones CRUD (cross-tenant 404), proposeOrder
+revalidates availability (inactive/out/count<qty 422) and snapshots
+subtotal/discount/delivery/cod_fee/grand/advance/due/zone/payment
+(total=grand_total, forged amounts ignored, free threshold boundary,
+COD disabled 422), Orders breakdown UI, Fake/Gemini availability grounding
+(never a count). Decisions resolved; RC checklist rows PASS. Gaps: advance
+collection, quote invalidation, count sync, stale handoff, Gemini live.
+Not pushed/deployed, production untouched. Parent: publish, staging
+deploy + migrate 000007, CI.

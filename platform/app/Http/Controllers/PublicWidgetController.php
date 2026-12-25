@@ -3,9 +3,11 @@ namespace App\Http\Controllers;
 use App\Ai\AiProvider;
 use App\Models\AuditLog;
 use App\Models\Conversation;
+use App\Models\DeliveryZone;
 use App\Models\Message;
 use App\Models\Order;
 use App\Models\Product;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use App\Models\Widget;
 use Illuminate\Http\Request;
@@ -92,6 +94,8 @@ class PublicWidgetController extends Controller {
   $w = $this->widget($r,$publicId);
   $data = $r->validate(['visitor_token'=>'required|string',
    'idempotency_key'=>'required|string|max:128',
+   'delivery_zone_id'=>'nullable|integer',
+   'payment_method'=>['nullable',Rule::in(Order::PAYMENT_METHODS)],
    'items'=>'required|array|min:1|max:20',
    'items.*.product_id'=>'required|integer',
    'items.*.quantity'=>'required|integer|min:1|max:100']);
@@ -99,24 +103,60 @@ class PublicWidgetController extends Controller {
   $existing = Order::where('tenant_id',$w->tenant_id)->where('conversation_id',$c->id)
    ->where('idempotency_key',$data['idempotency_key'])->with('items')->first();
   if ($existing) return ['order'=>$existing,'duplicate'=>true];
-  // Server is price authority: client/AI-supplied prices are never read.
+  // Server is price authority: client/AI-supplied prices and amounts
+  // (total, delivery_charge, cod_fee, ...) are never read. Availability is
+  // revalidated against current catalog state at order time, and every
+  // amount component is computed from catalog + merchant pricing config
+  // and snapshotted on the order (PRICING_AND_COD.md).
   try {
   $order = DB::transaction(function () use ($w,$c,$data) {
-   $total = '0.00'; $lines = [];
+   $merchant = $w->merchant;
+   $payment = $data['payment_method'] ?? null;
+   if ($payment === 'cod' && !$merchant->cod_enabled) throw ValidationException::withMessages(
+    ['payment_method'=>'Cash on delivery is not available from this merchant.']);
+   $zone = null;
+   if (!empty($data['delivery_zone_id'])) {
+    $zone = DeliveryZone::where('tenant_id',$w->tenant_id)->find($data['delivery_zone_id']);
+    if (!$zone) throw ValidationException::withMessages(
+     ['delivery_zone_id'=>'Delivery zone not available from this merchant.']);
+   }
+   // Aggregate duplicate lines so count-based stock is checked on the
+   // total requested quantity, not per line.
+   $wanted = [];
+   foreach ($data['items'] as $item) {
+    $wanted[$item['product_id']] = ($wanted[$item['product_id']] ?? 0) + $item['quantity'];
+   }
+   $subtotal = '0.00'; $lines = [];
    foreach ($data['items'] as $item) {
     $product = Product::where('tenant_id',$w->tenant_id)->find($item['product_id']);
-    if (!$product) throw ValidationException::withMessages(
+    if (!$product || !$product->is_active) throw ValidationException::withMessages(
      ['items'=>'Product not available from this merchant.']);
+    if (!$product->isOrderable($wanted[$item['product_id']])) throw ValidationException::withMessages(
+     ['items'=>"{$product->name} is out of stock."]);
     $line = bcmul((string) $product->price,(string) $item['quantity'],2);
-    $total = bcadd($total,$line,2);
+    $subtotal = bcadd($subtotal,$line,2);
     $lines[] = ['tenant_id'=>$w->tenant_id,'product_id'=>$product->id,
      'name'=>$product->name,'unit_price'=>$product->price,
      'quantity'=>$item['quantity'],'line_total'=>$line];
    }
+   $discount = '0.00';
+   $delivery = $zone ? (string) $zone->charge : (string) $merchant->delivery_charge;
+   if ($merchant->free_delivery_threshold !== null
+    && bccomp($subtotal,(string) $merchant->free_delivery_threshold,2) >= 0) $delivery = '0.00';
+   $codFee = $payment === 'cod' ? (string) $merchant->cod_fee : '0.00';
+   $grand = bcadd(bcsub($subtotal,$discount,2),bcadd($delivery,$codFee,2),2);
+   $advance = '0.00';
+   $due = bcsub($grand,$advance,2);
    $o = Order::create(['tenant_id'=>$w->tenant_id,'conversation_id'=>$c->id,
-    'status'=>'pending','idempotency_key'=>$data['idempotency_key'],'total'=>$total]);
+    'status'=>'pending','idempotency_key'=>$data['idempotency_key'],
+    'total'=>$grand,'subtotal'=>$subtotal,'discount'=>$discount,
+    'delivery_charge'=>$delivery,'cod_fee'=>$codFee,'grand_total'=>$grand,
+    'advance_paid'=>$advance,'due_amount'=>$due,
+    'delivery_zone_name'=>$zone?->name,'payment_method'=>$payment]);
    $o->items()->createMany($lines);
-   AuditLog::record($w->tenant_id,'order.proposed',$o,['total'=>$total]);
+   AuditLog::record($w->tenant_id,'order.proposed',$o,
+    ['total'=>$grand,'subtotal'=>$subtotal,'delivery_charge'=>$delivery,
+     'cod_fee'=>$codFee,'payment_method'=>$payment]);
    return $o->load('items');
   });
   return response()->json(['order'=>$order,'duplicate'=>false],201);

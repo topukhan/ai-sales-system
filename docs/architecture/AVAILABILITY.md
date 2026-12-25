@@ -1,6 +1,9 @@
 # Availability Design
 
-Owner decision (Topu, 2026-12-25). Design only — not implemented yet.
+Owner decision (Topu, 2026-12-25). Implemented 2026-12-25 (migration
+000007, product API + dashboard, order revalidation, AI grounding;
+AvailabilityPricingTest). Count sync contract + stale-data handoff remain
+future work; count is set via product API for now.
 Full inventory management (warehouses, stock-in/out, purchase/supplier,
 quantity ledger) remains an explicit non-goal. What the system needs is
 **availability**: can the merchant accept an order for this product now?
