@@ -34,7 +34,7 @@ class InboxController extends Controller {
  }
  public function show(Request $r, int $conversation) {
   $c = $this->scoped($r,$conversation);
-  $c->setRelation('messages',$c->messages()->orderByDesc('id')->limit(200)->get()->reverse()->values());
+  $c->setRelation('messages',$c->messages()->reorder('id','desc')->limit(200)->get()->reverse()->values());
   $c->load('assignee:id,name');
   $c->unread_count = $c->unreadMessages()->count();
   return $c;
