@@ -1,12 +1,17 @@
 <?php
-// Per-minute limits. Widget limits are keyed by IP + widget public_id, so one
-// merchant's widget being hammered does not block another merchant's widget
-// from the same IP. Login is keyed by IP + email; register by IP.
+// Per-minute limits. Widget limits are two-layer: per IP + widget public_id,
+// plus a per-widget global cap (all IPs) so a distributed flood against one
+// merchant is bounded without blocking other merchants. Login is keyed by
+// IP + email; register by IP.
 return [
  'widget_bootstrap' => (int) env('RATE_WIDGET_BOOTSTRAP_PER_MINUTE', 60),
  'widget_conversations' => (int) env('RATE_WIDGET_CONVERSATIONS_PER_MINUTE', 10),
  'widget_messages' => (int) env('RATE_WIDGET_MESSAGES_PER_MINUTE', 30),
  'widget_fetch' => (int) env('RATE_WIDGET_FETCH_PER_MINUTE', 120),
+ 'widget_bootstrap_global' => (int) env('RATE_WIDGET_BOOTSTRAP_GLOBAL_PER_MINUTE', 600),
+ 'widget_conversations_global' => (int) env('RATE_WIDGET_CONVERSATIONS_GLOBAL_PER_MINUTE', 100),
+ 'widget_messages_global' => (int) env('RATE_WIDGET_MESSAGES_GLOBAL_PER_MINUTE', 300),
+ 'widget_fetch_global' => (int) env('RATE_WIDGET_FETCH_GLOBAL_PER_MINUTE', 1200),
  'auth_login' => (int) env('RATE_AUTH_LOGIN_PER_MINUTE', 10),
  'auth_register' => (int) env('RATE_AUTH_REGISTER_PER_MINUTE', 5),
 ];

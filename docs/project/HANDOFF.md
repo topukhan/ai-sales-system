@@ -61,3 +61,11 @@ message/reopen, ProductPolicy tenant-context inconsistency, order race
 docs/project/SECURITY_AUDIT_2026-12-25.md. Tests 45/45, build/validator/
 visual-check overflow 0, composer audit clean, npm audit registry-blocked.
 Not pushed/deployed by this node; production untouched.
+
+2026-12-25 P2 hardening Implemented (tests written, NOT run locally — php
+missing in agent environment; parent/CI must verify): visitor token expiry
+migration 000006 + config/security.php TTL 30d, expired 404; per-widget
+global rate caps beside per-IP (600/100/300/1200 per min env-tunable);
+register existing-email generic response + AuthForm notice. npm build OK,
+validator OK, run_fake OK, eval 6/6. Visual-check not run (needs php serve).
+Parent: publish, CI, staging deploy + migrate 000006. Production untouched.

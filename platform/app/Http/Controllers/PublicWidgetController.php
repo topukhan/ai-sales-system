@@ -28,14 +28,18 @@ class PublicWidgetController extends Controller {
  public function start(Request $r,string $publicId) {
   $w = $this->widget($r,$publicId);
   $token = Str::random(48);
+  $expires = now()->addDays(max(1,(int) config('security.visitor_token_ttl_days',30)));
   $c = Conversation::create(['tenant_id'=>$w->tenant_id,'widget_id'=>$w->id,
-   'visitor_token_hash'=>hash('sha256',$token),'status'=>'open']);
+   'visitor_token_hash'=>hash('sha256',$token),'status'=>'open',
+   'visitor_token_expires_at'=>$expires]);
   AuditLog::record($w->tenant_id,'conversation.started',$c);
-  return response()->json(['conversation_id'=>$c->id,'visitor_token'=>$token,'status'=>$c->status],201);
+  return response()->json(['conversation_id'=>$c->id,'visitor_token'=>$token,'status'=>$c->status,
+   'visitor_token_expires_at'=>$expires->toIso8601String()],201);
  }
  private function ownedConversation(Widget $w,int $conversation,string $token): Conversation {
   $c = Conversation::where('id',$conversation)->where('widget_id',$w->id)->where('tenant_id',$w->tenant_id)->first();
-  abort_if(!$c || !hash_equals($c->visitor_token_hash,hash('sha256',$token)),404);
+  abort_if(!$c || !hash_equals($c->visitor_token_hash,hash('sha256',$token))
+   || $c->visitorTokenExpired(),404);
   return $c;
  }
  public function fetch(Request $r,string $publicId,int $conversation) {

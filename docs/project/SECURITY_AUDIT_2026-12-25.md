@@ -30,11 +30,22 @@ per IP+widget, auth throttle. CSRF on merchant routes, widget API token-auth
 server-side only. Secrets: none in repo (scan clean), .env not tracked.
 Audit logs: no tokens/secrets after fix 2.
 
+## P2 fixed 2026-12-25 (same day, P2 hardening node)
+- Visitor token expiry: visitor_token_expires_at, 30-day TTL
+  (VISITOR_TOKEN_TTL_DAYS), legacy rows backfilled created_at+30d, expired
+  denied 404 same as wrong token. Test: P2HardeningTest.
+- Register enumeration: unique rule removed; existing email (case-insensitive)
+  gets a generic response, no account/merchant created, no session, timing
+  padded with a hash; registration race on unique index returns same generic.
+- Per-widget global rate cap (all IPs) added beside per-IP cap:
+  bootstrap 600, conversations 100, messages 300, fetch 1200 per minute,
+  env-tunable. Test: third distinct IP blocked, other widget unaffected.
+- Verification this node: php not available in the agent environment, so
+  artisan tests + visual-check could NOT run — Implemented, tests written
+  but unverified locally; CI/staging must confirm. npm build OK, validator
+  OK, run_fake OK, golden eval 6/6.
+
 ## Accepted / remaining (P2)
-- Visitor token has no expiry (48-char random, hashed). Add expiry before
-  production if conversations become long-lived.
-- Register email-uniqueness reveals account existence (standard Laravel).
-- No per-widget global rate cap (distributed IPs); per IP+widget only.
 - Gemini provider untested live; prompt-injection test is FakeProvider path.
 - Dependency audit: composer audit clean (no advisories). npm audit blocked
   by registry policy in this environment (403 policy_denied) — rerun in CI.

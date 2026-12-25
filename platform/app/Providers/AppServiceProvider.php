@@ -30,10 +30,17 @@ class AppServiceProvider extends ServiceProvider
         // widget exhausted from an IP does not block another merchant's
         // widget from the same IP. Limits read from config per request.
         $widgetKey = fn (Request $r) => $r->ip().'|'.(string) $r->route('publicId');
-        RateLimiter::for('widget-bootstrap', fn (Request $r) => Limit::perMinute(config('rate_limits.widget_bootstrap'))->by($widgetKey($r)));
-        RateLimiter::for('widget-conversations', fn (Request $r) => Limit::perMinute(config('rate_limits.widget_conversations'))->by($widgetKey($r)));
-        RateLimiter::for('widget-messages', fn (Request $r) => Limit::perMinute(config('rate_limits.widget_messages'))->by($widgetKey($r)));
-        RateLimiter::for('widget-fetch', fn (Request $r) => Limit::perMinute(config('rate_limits.widget_fetch'))->by($widgetKey($r)));
+        // Two layers per widget endpoint: per-IP cap + per-widget global cap
+        // (all IPs), bounding distributed floods against one merchant.
+        $widgetLimits = fn (string $name) => fn (Request $r) => [
+            Limit::perMinute(config("rate_limits.widget_{$name}"))->by($widgetKey($r)),
+            Limit::perMinute(config("rate_limits.widget_{$name}_global"))
+                ->by('global|'.(string) $r->route('publicId')),
+        ];
+        RateLimiter::for('widget-bootstrap', $widgetLimits('bootstrap'));
+        RateLimiter::for('widget-conversations', $widgetLimits('conversations'));
+        RateLimiter::for('widget-messages', $widgetLimits('messages'));
+        RateLimiter::for('widget-fetch', $widgetLimits('fetch'));
         RateLimiter::for('auth-login', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_login'))->by($r->ip().'|'.Str::lower((string) $r->input('email'))));
         RateLimiter::for('auth-register', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_register'))->by($r->ip()));
     }
