@@ -32,3 +32,13 @@ conversation.manual_reply/status_changed/assigned, Vue Inbox.vue polling
 10s in dashboard (list/detail/reply/status/assign, error+notice, form reset).
 Cross-tenant every endpoint 404. Tests 30/30 (168 assertions), build OK.
 Not deployed, production untouched, not pushed (parent publishes).
+
+2026-12-25 widget reply-fetch + order flow Implemented+Tested (38/38, 225
+assertions; build OK; validator OK; visual-check overflow 0 mobile+desktop,
+screenshots read). Fetch: GET api/widget/{id}/conversations/{c}/messages
+?after_id=, X-Visitor-Token header, restricted schema, no-store, 120/min.
+Orders: propose/confirm public endpoints, catalog price authority, forged
+price ignored, idempotent, customer confirmation required before merchant
+confirm, cross-tenant invisible. Gaps: no stock/availability, no payment,
+no delivery info collection, Gemini untested live. Parent: publish, staging
+deploy + migrate, CI check.

@@ -33,6 +33,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('widget-bootstrap', fn (Request $r) => Limit::perMinute(config('rate_limits.widget_bootstrap'))->by($widgetKey($r)));
         RateLimiter::for('widget-conversations', fn (Request $r) => Limit::perMinute(config('rate_limits.widget_conversations'))->by($widgetKey($r)));
         RateLimiter::for('widget-messages', fn (Request $r) => Limit::perMinute(config('rate_limits.widget_messages'))->by($widgetKey($r)));
+        RateLimiter::for('widget-fetch', fn (Request $r) => Limit::perMinute(config('rate_limits.widget_fetch'))->by($widgetKey($r)));
         RateLimiter::for('auth-login', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_login'))->by($r->ip().'|'.Str::lower((string) $r->input('email'))));
         RateLimiter::for('auth-register', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_register'))->by($r->ip()));
     }

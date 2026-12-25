@@ -4,6 +4,9 @@ use App\Ai\AiProvider;
 use App\Models\AuditLog;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\Order;
+use App\Models\Product;
+use Illuminate\Validation\ValidationException;
 use App\Models\Widget;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,11 +31,27 @@ class PublicWidgetController extends Controller {
   AuditLog::record($w->tenant_id,'conversation.started',$c);
   return response()->json(['conversation_id'=>$c->id,'visitor_token'=>$token,'status'=>$c->status],201);
  }
+ private function ownedConversation(Widget $w,int $conversation,string $token): Conversation {
+  $c = Conversation::where('id',$conversation)->where('widget_id',$w->id)->where('tenant_id',$w->tenant_id)->first();
+  abort_if(!$c || !hash_equals($c->visitor_token_hash,hash('sha256',$token)),404);
+  return $c;
+ }
+ public function fetch(Request $r,string $publicId,int $conversation) {
+  $w = $this->widget($r,$publicId);
+  $data = $r->validate(['after_id'=>'nullable|integer|min:0']);
+  $c = $this->ownedConversation($w,$conversation,(string) $r->header('X-Visitor-Token',''));
+  $messages = $c->messages()->where('id','>',$data['after_id'] ?? 0)
+   ->whereIn('role',['visitor','assistant','merchant'])->limit(50)->get()
+   ->map(fn ($m) => ['id'=>$m->id,'role'=>$m->role,'body'=>$m->body,
+     'created_at'=>$m->created_at?->toIso8601String()]);
+  return response()->json(['messages'=>$messages,'status'=>$c->status,
+   'next_cursor'=>$messages->last()['id'] ?? ($data['after_id'] ?? 0)])
+   ->header('Cache-Control','no-store, private');
+ }
  public function message(Request $r,string $publicId,int $conversation) {
   $w = $this->widget($r,$publicId);
   $data = $r->validate(['visitor_token'=>'required|string','client_message_id'=>'required|string|max:128','body'=>'required|string|max:4000']);
-  $c = Conversation::where('id',$conversation)->where('widget_id',$w->id)->where('tenant_id',$w->tenant_id)->first();
-  abort_if(!$c || !hash_equals($c->visitor_token_hash,hash('sha256',$data['visitor_token'])),404);
+  $c = $this->ownedConversation($w,$conversation,$data['visitor_token']);
   // Forged tenant_id in payload is ignored; tenant comes from widget mapping.
   $visitor = DB::transaction(function () use ($c,$w,$data) {
    $m = Message::firstOrCreate(
@@ -60,5 +79,51 @@ class PublicWidgetController extends Controller {
    return $m;
   });
   return ['message'=>$visitor,'reply'=>$reply,'duplicate'=>false,'status'=>'waiting_customer'];
+ }
+ public function proposeOrder(Request $r,string $publicId,int $conversation) {
+  $w = $this->widget($r,$publicId);
+  $data = $r->validate(['visitor_token'=>'required|string',
+   'idempotency_key'=>'required|string|max:128',
+   'items'=>'required|array|min:1|max:20',
+   'items.*.product_id'=>'required|integer',
+   'items.*.quantity'=>'required|integer|min:1|max:100']);
+  $c = $this->ownedConversation($w,$conversation,$data['visitor_token']);
+  $existing = Order::where('tenant_id',$w->tenant_id)->where('conversation_id',$c->id)
+   ->where('idempotency_key',$data['idempotency_key'])->with('items')->first();
+  if ($existing) return ['order'=>$existing,'duplicate'=>true];
+  // Server is price authority: client/AI-supplied prices are never read.
+  $order = DB::transaction(function () use ($w,$c,$data) {
+   $total = '0.00'; $lines = [];
+   foreach ($data['items'] as $item) {
+    $product = Product::where('tenant_id',$w->tenant_id)->find($item['product_id']);
+    if (!$product) throw ValidationException::withMessages(
+     ['items'=>'Product not available from this merchant.']);
+    $line = bcmul((string) $product->price,(string) $item['quantity'],2);
+    $total = bcadd($total,$line,2);
+    $lines[] = ['tenant_id'=>$w->tenant_id,'product_id'=>$product->id,
+     'name'=>$product->name,'unit_price'=>$product->price,
+     'quantity'=>$item['quantity'],'line_total'=>$line];
+   }
+   $o = Order::create(['tenant_id'=>$w->tenant_id,'conversation_id'=>$c->id,
+    'status'=>'pending','idempotency_key'=>$data['idempotency_key'],'total'=>$total]);
+   $o->items()->createMany($lines);
+   AuditLog::record($w->tenant_id,'order.proposed',$o,['total'=>$total]);
+   return $o->load('items');
+  });
+  return response()->json(['order'=>$order,'duplicate'=>false],201);
+ }
+ public function confirmOrder(Request $r,string $publicId,int $conversation,int $order) {
+  $w = $this->widget($r,$publicId);
+  $data = $r->validate(['visitor_token'=>'required|string']);
+  $c = $this->ownedConversation($w,$conversation,$data['visitor_token']);
+  $o = Order::where('tenant_id',$w->tenant_id)->where('conversation_id',$c->id)->find($order);
+  abort_if(!$o,404);
+  if ($o->status !== 'pending') throw ValidationException::withMessages(
+   ['order'=>'Order is no longer pending.']);
+  if (!$o->customer_confirmed_at) {
+   $o->update(['customer_confirmed_at'=>now()]);
+   AuditLog::record($w->tenant_id,'order.customer_confirmed',$o);
+  }
+  return ['order'=>$o->load('items')];
  }
 }

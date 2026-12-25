@@ -6,6 +6,7 @@ return [
  'widget_bootstrap' => (int) env('RATE_WIDGET_BOOTSTRAP_PER_MINUTE', 60),
  'widget_conversations' => (int) env('RATE_WIDGET_CONVERSATIONS_PER_MINUTE', 10),
  'widget_messages' => (int) env('RATE_WIDGET_MESSAGES_PER_MINUTE', 30),
+ 'widget_fetch' => (int) env('RATE_WIDGET_FETCH_PER_MINUTE', 120),
  'auth_login' => (int) env('RATE_AUTH_LOGIN_PER_MINUTE', 10),
  'auth_register' => (int) env('RATE_AUTH_REGISTER_PER_MINUTE', 5),
 ];
