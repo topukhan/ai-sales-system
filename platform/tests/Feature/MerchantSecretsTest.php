@@ -2,6 +2,7 @@
 namespace Tests\Feature;
 use App\Ai\GeminiProvider;
 use App\Messenger\GraphMessengerClient;
+use App\Messenger\MessengerClient;
 use App\Models\Merchant;
 use App\Models\MessengerPage;
 use App\Models\User;
@@ -11,6 +12,19 @@ use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 class MerchantSecretsTest extends TestCase {
  use RefreshDatabase;
+ protected function setUp(): void {
+  parent::setUp();
+  // Token validation faked as valid; rejection paths are covered in
+  // MessengerTokenValidationTest.
+  $this->app->instance(MessengerClient::class, new class implements MessengerClient {
+   public function sendText(string $pageId, string $psid, string $text,
+    ?string $pageToken = null): array { return ['message_id' => 'm.1']; }
+   public function validatePageToken(string $pageId, string $token): array {
+    return ['ok' => true, 'page_id' => $pageId, 'name' => 'Test Page',
+     'error' => null];
+   }
+  });
+ }
  private function owner(): array {
   $u = User::factory()->create(); $m = Merchant::factory()->create();
   $m->users()->attach($u->id, ['role' => 'owner']);

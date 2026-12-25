@@ -3,12 +3,30 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Merchant;
 use App\Models\MessengerPage;
+use App\Messenger\MessengerClient;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 // Dashboard config: page_id + active + write-only page access token.
 // The token is stored encrypted, never returned (status only). The Meta
 // app secret stays platform env and is never accepted here.
 class MessengerPageController extends Controller {
+ public function __construct(private MessengerClient $client) {}
+ // Token is saved only after Graph confirms it belongs to this page_id.
+ // A green "Token saved" therefore means verified, not just stored.
+ private function assertTokenMatchesPage(string $pageId, string $token): void {
+  $result = $this->client->validatePageToken($pageId, $token);
+  if ($result['ok']) return;
+  $message = match ($result['error']) {
+   'mismatch' => 'This token belongs to a different Facebook Page than '
+    .'Page ID '.$pageId.'. Check the Page ID and paste that page\'s token.',
+   'unavailable' => 'Could not verify the token with Facebook right now. '
+    .'Nothing was saved; please try again.',
+   default => 'Facebook rejected this token for Page ID '.$pageId.'. '
+    .'Paste a valid Page access token for that page.',
+  };
+  throw ValidationException::withMessages(['page_access_token' => $message]);
+ }
  private function merchant(Request $r): Merchant {
   $m = $r->user()->currentMerchant();
   abort_if(!$m, 403);
@@ -36,6 +54,8 @@ class MessengerPageController extends Controller {
   $p->tenant_id = $m->id;
   $p->is_active = $data['is_active'] ?? true;
   if (!empty($data['page_access_token'])) {
+   $this->assertTokenMatchesPage($data['page_id'],
+    trim($data['page_access_token']));
    $p->page_access_token = trim($data['page_access_token']);
    $p->token_updated_at = now();
   }
@@ -56,12 +76,19 @@ class MessengerPageController extends Controller {
    'page_access_token' => 'sometimes|nullable|string|min:20|max:512',
   ]);
   $tokenAction = null;
+  $effectivePageId = $data['page_id'] ?? $p->page_id;
   if (array_key_exists('page_access_token', $data)) {
    $token = trim((string) ($data['page_access_token'] ?? ''));
+   if ($token !== '') {
+    $this->assertTokenMatchesPage($effectivePageId, $token);
+   }
    $p->page_access_token = $token === '' ? null : $token;
    $p->token_updated_at = $token === '' ? null : now();
    $tokenAction = $token === '' ? 'removed' : 'rotated';
    unset($data['page_access_token']);
+  } elseif ($effectivePageId !== $p->page_id && $p->hasToken()) {
+   // Page ID changed but token kept: it must still belong to the new page.
+   $this->assertTokenMatchesPage($effectivePageId, (string) $p->page_access_token);
   }
   $p->fill($data)->save();
   AuditLog::record($m->id, 'messenger.page_updated', $p,

@@ -186,3 +186,8 @@ unavailable locally so artisan + visual-check unverified — parent: run
 tests, visual-check, publish, staging+prod deploy + migrate 000009, then
 merchant pastes page token + Gemini key in dashboard (no env editing for
 merchant secrets; env keeps app secret/verify/SMTP/platform key only).
+
+2026-12-25 token validation: Graph-verified page token on save (91/91
+local). Not pushed/deployed. Parent: publish + deploy staging/prod, then
+merchant disconnects wrong Page ID and reconnects correct ID + token;
+app secret env + AI_PROVIDER=gemini still pending for live replies.

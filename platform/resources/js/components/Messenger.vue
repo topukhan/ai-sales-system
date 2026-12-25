@@ -6,6 +6,15 @@ const form = reactive({ page_id: '', page_access_token: '' });
 const tokenInputs = reactive({});
 const aiKey = ref(null); const aiKeyInput = ref('');
 const csrf = document.querySelector('meta[name=csrf-token]').content;
+// Show the server's exact validation reason (e.g. token belongs to a
+// different Page) instead of a generic failure.
+async function serverError(res, fallback) {
+  try {
+    const data = await res.json();
+    return data?.errors?.page_access_token?.[0]
+      || data?.errors?.page_id?.[0] || fallback;
+  } catch { return fallback; }
+}
 const headers = { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf };
 async function load() {
   loading.value = true;
@@ -24,7 +33,7 @@ async function add() {
     body: JSON.stringify({ page_id: form.page_id.trim(),
       page_access_token: form.page_access_token.trim() || null }) });
   saving.value = false;
-  if (!res.ok) { error.value = 'Could not connect page. Check the numeric Page ID (it may already be connected).'; return; }
+  if (!res.ok) { error.value = await serverError(res, 'Could not connect page. Check the numeric Page ID (it may already be connected).'); return; }
   form.page_id = ''; form.page_access_token = ''; notice.value = 'Messenger page connected.'; load();
 }
 async function toggle(p, event) {
@@ -46,7 +55,7 @@ async function saveToken(p) {
   error.value = ''; notice.value = '';
   const res = await fetch('/messenger/pages/' + p.id, { method: 'PATCH', headers,
     body: JSON.stringify({ page_access_token: (tokenInputs[p.id] || '').trim() }) });
-  if (!res.ok) { error.value = 'Could not save token. Paste the full Page access token.'; return; }
+  if (!res.ok) { error.value = await serverError(res, 'Could not save token. Paste the full Page access token.'); return; }
   tokenInputs[p.id] = ''; notice.value = 'Page token saved (encrypted).'; load();
 }
 async function removeToken(p) {
@@ -76,7 +85,7 @@ onMounted(load);
 <section class="mt-12" aria-labelledby="messenger-heading">
   <h2 id="messenger-heading" class="text-2xl font-semibold">Messenger</h2>
   <p class="mt-1 text-sm text-gray-600">Connect your Facebook Page and paste its access token.
-    Tokens are stored encrypted and never shown again; paste a new one to rotate.</p>
+    Tokens are verified with Facebook for this Page ID, then stored encrypted and never shown again; paste a new one to rotate.</p>
   <p v-if="error" role="alert" class="mt-2 text-red-600">{{ error }}</p>
   <p v-if="notice" aria-live="polite" class="mt-2 text-green-700">{{ notice }}</p>
   <p v-if="loading" class="mt-4 text-gray-500">Loading…</p>

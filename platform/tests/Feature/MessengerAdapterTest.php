@@ -16,6 +16,10 @@ class FakeMessengerClient implements MessengerClient {
   $this->sent[] = [$pageId, $psid, $text];
   return ['message_id' => 'graph.'.count($this->sent)];
  }
+ public function validatePageToken(string $pageId, string $token): array {
+  return ['ok' => true, 'page_id' => $pageId, 'name' => 'Test Page',
+   'error' => null];
+ }
 }
 class MessengerAdapterTest extends TestCase {
  use RefreshDatabase;
