@@ -44,6 +44,6 @@ jobs:
           DB_DATABASE: ai_sales_test
           DB_USERNAME: root
           DB_PASSWORD: root
-        run: php artisan migrate:fresh --force
+        run: for i in $(seq 1 30); do php -r "try{new PDO('mysql:host=127.0.0.1;port=3306','root','root');exit(0);}catch(Exception $e){exit(1);}" && break || sleep 2; done && php artisan migrate:fresh --force
       - working-directory: platform
         run: npm ci && npm run build
