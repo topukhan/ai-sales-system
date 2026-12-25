@@ -2,10 +2,10 @@
 Last updated: 2026-12-25 (Asia/Dhaka)
 
 ## Current milestone
-M0 — Engineering OS (foundation, no product features).
+M1 — Laravel platform scaffold + website vertical slice.
 
 ## Active work
-M0 signed off by Topu 2026-12-25. Publishing canonical repo, then M1 draft.
+M1 scaffold Implemented+Tested in platform/ (Laravel 13.49.0, Vue 3 dashboard landing, MySQL .env.example, switchable filesystem disk). Not Deployed; production untouched.
 
 ## Completed work
 - Read-only reconnaissance + independent challenge (2026-12-25).
@@ -36,4 +36,4 @@ Local master + GitHub main snapshot; owner allows clean restart.
 Demo live at sales.topukhan.pro.bd (VPS systemd+nginx). Untouched by M0.
 
 ## Next recommended action
-Publish, then M1 architecture draft for Topu decision (stack/tenancy).
+Merchant auth + tenancy + isolation tests, then website widget slice.

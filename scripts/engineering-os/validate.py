@@ -42,7 +42,7 @@ if state.is_file():
     for field in STATE_FIELDS:
         if field not in text: errors.append(f"PROJECT_STATE missing field: {field}")
 for md in ROOT.rglob("*.md"):
-    if ".git" in md.parts: continue
+    if {".git","vendor","node_modules"} & set(md.parts): continue
     for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", md.read_text(encoding="utf-8")):
         target = target.split("#")[0].strip()
         if not target or "://" in target or target.startswith(("mailto:","#")): continue
