@@ -22,6 +22,12 @@ class User extends Authenticatable
      *
      * @return array<string, string>
      */
+    public function merchants() { return $this->belongsToMany(Merchant::class)->withPivot('role')->withTimestamps(); }
+    public function currentMerchant(): ?Merchant {
+        $id = session('current_merchant_id');
+        $merchant = $id ? $this->merchants()->whereKey($id)->first() : null;
+        return $merchant ?? $this->merchants()->first();
+    }
     protected function casts(): array
     {
         return [
