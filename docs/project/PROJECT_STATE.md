@@ -107,9 +107,30 @@ deploy. Not pushed/deployed. docs/architecture/SECRETS_AND_TENANCY.md.
 2026-12-25 Messenger token validation node Implemented+Tested locally
 (91/91, 634 assertions; build/validator/run_fake/eval 6/6 OK; visual-check
 mobile+desktop overflow 0, screenshot read; not pushed/deployed): page
-token saved only after Graph GET /{page_id}?fields=id,name confirms the
+token saved only after Graph GET /me?fields=id confirms the
 token belongs to the entered page_id (store + rotate + page_id change with
 kept token). Mismatch/invalid/unavailable -> 422 with clear message, nothing
 saved, old token kept on failed rotate; dashboard shows the exact server
 reason. Fixes green "Token saved" for a wrong Page ID. Parent: publish,
 staging+prod deploy, merchant re-enters correct Page ID + token.
+
+2026-12-25 Messenger debug_token validation Implemented+Tested locally
+(98/98, 664 assertions; validator/run_fake/eval 6/6 OK; not deployed):
+when MESSENGER_APP_ID + MESSENGER_APP_SECRET env are set, page token is
+validated via Graph debug_token (is_valid, type PAGE, profile_id ==
+page_id, app_id == ours, pages_messaging scope) with distinct 422
+messages (not_page/wrong_app/missing_scope); otherwise GET /me?fields=id
+fallback. Safe logs only. Parent: deploy + set app id/secret env.
+
+2026-12-25 Messenger live-status + App Review readiness: token validation
+via Graph debug_token (app ID/secret env configured on staging+production);
+production merchant Page connected/active with encrypted token + merchant
+Gemini key, AI provider Gemini; Meta webhook verified and Meta test webhook
+POST returned 200 in production. Real customer message still blocked because
+app is unpublished (only admin/developer/tester messages delivered) — needs
+App Review Advanced Access + Live mode, then non-role retest. Legal pages
+Implemented locally (/privacy, /terms, /data-deletion; public Blade, no
+invented company) + docs/project/APP_REVIEW.md (pages_messaging and
+conditional pages_manage_metadata justifications, checklist, screencast
+script, reviewer instructions). Not deployed/pushed by this node; legal URLs
+go live only after deploy.

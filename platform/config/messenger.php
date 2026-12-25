@@ -5,8 +5,11 @@
 // docs/architecture/SECRETS_AND_TENANCY.md.
 return [
  'verify_token' => env('MESSENGER_VERIFY_TOKEN'),
+ // App ID is not secret; with app_secret it forms the app access token
+ // for Graph debug_token validation of merchant page tokens.
+ 'app_id' => env('MESSENGER_APP_ID'),
  'app_secret' => env('MESSENGER_APP_SECRET'),
  'page_access_token' => env('MESSENGER_PAGE_ACCESS_TOKEN'),
- 'graph_version' => env('MESSENGER_GRAPH_VERSION', 'v21.0'),
+ 'graph_version' => env('MESSENGER_GRAPH_VERSION', 'v25.0'),
  'graph_base_url' => env('MESSENGER_GRAPH_BASE_URL', 'https://graph.facebook.com'),
 ];

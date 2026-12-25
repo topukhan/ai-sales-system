@@ -191,3 +191,18 @@ merchant secrets; env keeps app secret/verify/SMTP/platform key only).
 local). Not pushed/deployed. Parent: publish + deploy staging/prod, then
 merchant disconnects wrong Page ID and reconnects correct ID + token;
 app secret env + AI_PROVIDER=gemini still pending for live replies.
+
+2026-12-25 debug_token validation (98/98 local, not deployed): set
+MESSENGER_APP_ID + MESSENGER_APP_SECRET in server env to enable proper
+page-token validation; without them /me?fields=id fallback applies.
+
+2026-12-25 App Review readiness node (not deployed/pushed): public legal
+pages /privacy, /terms, /data-deletion in Laravel (guest-accessible, linked,
+accurate to current disconnect/request-deletion capability) +
+LegalPagesTest; docs/project/APP_REVIEW.md with permission justifications,
+submission checklist, 2–3 min screencast script, reviewer instructions
+(credentials to be added only in Meta at submission). Current Messenger
+truth: debug_token validation, production Page connected, Gemini provider,
+Meta test webhook 200; real message blocked by unpublished app role limits
+until App Review/Live. Parent: deploy legal pages, verify logged-out URLs,
+prepare reviewer account/test Page, submit review.

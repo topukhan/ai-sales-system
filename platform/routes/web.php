@@ -13,6 +13,9 @@ use App\Http\Controllers\MessengerWebhookController;
 use App\Http\Controllers\WidgetController;
 use App\Http\Middleware\WidgetCors;
 use Illuminate\Support\Facades\Route;
+Route::view('/privacy','legal.privacy')->name('legal.privacy');
+Route::view('/terms','legal.terms')->name('legal.terms');
+Route::view('/data-deletion','legal.data-deletion')->name('legal.data-deletion');
 Route::middleware('guest')->group(function () {
  Route::get('/register',[RegisterController::class,'create'])->name('register');
  Route::post('/register',[RegisterController::class,'store'])->middleware('throttle:auth-register');
