@@ -270,3 +270,5 @@ Hi and Order for 4th on the Page conversation.
 ask (was catalog search "No matches"); quantity-pending guard makes
 the next bare number the quantity. Out-of-range/no-list/cancel-
 pending guarded. Tests 164/164. Parent: deploy, retest live 4th.
+
+2026-12-26 cloud VM push-access verification (demo commit per Topu request; docs-only, no code/runtime changes, production untouched).
