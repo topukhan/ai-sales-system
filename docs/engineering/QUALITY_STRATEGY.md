@@ -1,8 +1,8 @@
 # Quality & Testing Strategy
 
-## 1. Tooling Baseline (Evaluated in M0, Installed in M2)
-- **Backend:** Pest PHP (unit, feature, architecture `arch()` tests, type coverage), Laravel Pint (strict PSR-12 formatting), PHPStan + Larastan (static analysis).
-- **Frontend:** TypeScript strict mode (`tsc --noEmit`), ESLint, Prettier, Vitest + `@vue/test-utils` component tests.
+## 1. Recommended Tooling Baseline (Evaluated in M0; Validated in M1/M2)
+- **Backend (recommended, subject to M1/M2 validation):** Pest PHP (unit, feature, architecture `arch()` tests, type coverage), Laravel Pint (strict PSR-12 formatting), PHPStan + Larastan (static analysis).
+- **Frontend (recommended, subject to M1/M2 validation):** TypeScript strict mode (`tsc --noEmit`), ESLint, Prettier, Vitest + `@vue/test-utils` component tests.
 - **Governance:** `scripts/engineering-os/validate.py` + `scripts/engineering-os/test_validator.py` (valid repo pass + deliberately malformed fixture fail), run on every push/PR in CI.
 
 ## 2. Twelve Required Testing Layers

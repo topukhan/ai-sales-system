@@ -12,7 +12,7 @@
 1. **Controllers (`Http`):** HTTP parsing, request validation (Form Requests), authorization, invoking Application actions, formatting HTTP responses. Stay thin — no business logic or direct external API orchestration.
 2. **Application Layer:** Use-case orchestration, transaction boundaries, cross-module coordination, job dispatching, DTO mapping.
 3. **Domain Layer:** Business rules, invariants, state-machine transitions, pricing/policy calculations, value objects, domain enums. Zero dependency on HTTP controllers, external SDKs, or AI provider transports.
-4. **Infrastructure Layer:** Eloquent persistence, migrations, external APIs (Meta Graph, WhatsApp Cloud API), AI provider adapters (`laravel/ai`), queue workers, file storage.
+4. **Infrastructure Layer:** Eloquent persistence, migrations, external APIs (Meta Graph, WhatsApp Cloud API), AI provider adapters (behind application contracts), queue workers, file storage.
 5. **Frontend (`Vue + TypeScript`):** Screen-level presentation, typed API clients, loading/empty/error/success states, accessible responsive UI, minimal global state, zero duplicated business authority.
 
 ## 3. Code Quality & Size Guidelines
@@ -24,7 +24,7 @@
 
 ## 4. AI & Conversation Separation Rules
 Separate into cohesive, testable components (never one giant service or provider class):
-1. AI provider transport (`laravel/ai` adapter with on-demand tenant BYOK credentials)
+1. AI provider transport (provider-neutral adapter supporting per-tenant BYOK credentials; candidate SDKs evaluated in M0 research, subject to M1/M2 validation)
 2. Prompt construction & versioning
 3. Context preparation (authoritative DB snapshot)
 4. Explicit conversation state machine with **typed slots** (distinguishing AI-inferred, customer-provided, merchant-verified, and authoritative data)
