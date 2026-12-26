@@ -3,7 +3,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-#[Fillable(['name','price','availability_status','availability_source','stock_count','is_active','availability_updated_at'])]
+#[Fillable(['name','price','description','availability_status','availability_source','stock_count','is_active','availability_updated_at'])]
 class Product extends Model {
  use HasFactory;
  public const AVAILABILITY_STATUSES = ['in_stock','low_stock','out_of_stock'];
@@ -24,6 +24,7 @@ class Product extends Model {
    && ($this->stock_count === null || $this->stock_count < $quantity)) return false;
   return true;
  }
+ public function orderItems() { return $this->hasMany(OrderItem::class); }
  public function merchant() { return $this->belongsTo(Merchant::class,'tenant_id'); }
  public function scopeForMerchant($q, Merchant $m) { return $q->where('tenant_id',$m->id); }
 }

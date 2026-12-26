@@ -35,6 +35,24 @@ class InboxTest extends TestCase {
    ->assertOk()->assertJsonCount(0,'conversations.data');
   $this->actingAs($user)->getJson('/inbox/conversations?status=bogus')->assertUnprocessable();
  }
+ public function test_search_and_channel_filter_are_tenant_scoped(): void {
+  [$user,$merchant,$mine] = $this->shop();
+  $msg = Conversation::create(['tenant_id'=>$merchant->id,'widget_id'=>null,
+   'status'=>'open','channel'=>'messenger']);
+  Message::create(['tenant_id'=>$merchant->id,'conversation_id'=>$msg->id,
+   'role'=>'visitor','body'=>'Tallow ache?','channel'=>'messenger']);
+  $this->shop(); // other tenant, same "Jacket price?" body
+  $this->actingAs($user)->getJson('/inbox/conversations?q=Jacket')
+   ->assertOk()->assertJsonCount(1,'conversations.data')
+   ->assertJsonPath('conversations.data.0.id',$mine->id);
+  $this->actingAs($user)->getJson('/inbox/conversations?channel=messenger')
+   ->assertOk()->assertJsonCount(1,'conversations.data')
+   ->assertJsonPath('conversations.data.0.id',$msg->id);
+  $this->actingAs($user)->getJson('/inbox/conversations?q=%25')
+   ->assertOk()->assertJsonCount(0,'conversations.data');
+  $this->actingAs($user)->getJson('/inbox/conversations?channel=bogus')
+   ->assertUnprocessable();
+ }
  public function test_cross_tenant_detail_and_actions_are_404_without_leak(): void {
   [$user] = $this->shop();
   [,$otherMerchant,$other] = $this->shop();

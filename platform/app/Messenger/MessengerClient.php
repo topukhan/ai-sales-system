@@ -5,7 +5,7 @@ interface MessengerClient {
  // $pageToken is the merchant page's decrypted token; null = platform
  // env fallback (migration path for the first single page only).
  public function sendText(string $pageId, string $psid, string $text,
-  ?string $pageToken = null): array;
+  ?string $pageToken = null, array $quickReplies = []): array;
  /**
   * Validate a merchant-supplied page token against Graph before saving.
   * With platform MESSENGER_APP_ID + MESSENGER_APP_SECRET configured:

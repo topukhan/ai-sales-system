@@ -37,8 +37,9 @@ project memory; chat history is not authoritative.
    reality, with evidence (commit/test), not intention.
 10. Verify before claiming: `python3 scripts/engineering-os/validate.py`,
     `python3 run_fake.py`, `python3 eval/run_eval.py` must pass.
-11. Reviewer loop (Topu, 2026-12-25): always try ChatGPT in Muse's cloud
-    browser as reviewer, without login, using the always-current prompt in
+11. Reviewer loop (Topu, 2026-12-25): EVERYTHING (UI, UX, backend, strategy, plan, execution) is discussed
+    with ChatGPT reviewer first, then implemented, then reviewed again.
+    Cloud browser, without login, prompt in
     [REVIEWER_PROMPT.md](docs/project/REVIEWER_PROMPT.md). Listen to its
     feedback, state your own reasoning too. Keep simple, never verbose.
 12. Mandatory skills (Topu, 2026-12-25): every coding task MUST load and

@@ -36,14 +36,19 @@ class GraphMessengerClient implements MessengerClient {
   ]);
  }
  public function sendText(string $pageId, string $psid, string $text,
-  ?string $pageToken = null): array {
+  ?string $pageToken = null, array $quickReplies = []): array {
   $token = (string) ($pageToken ?: config('messenger.page_access_token'));
   if ($token === '') throw new RuntimeException('Messenger page token is not configured.');
   $response = Http::withToken($token)->acceptJson()->timeout(10)
    ->post($this->url($pageId, '/messages'), $this->proof($token) + [
    'messaging_type' => 'RESPONSE',
    'recipient' => ['id' => $psid],
-   'message' => ['text' => $text],
+   'message' => ['text' => $text] + ($quickReplies ? ['quick_replies' =>
+    array_map(fn ($o) => ['content_type' => 'text',
+     'title' => is_array($o) ? $o['title'] : $o,
+     'payload' => is_array($o) ? $o['payload']
+      : 'catalog:'.strtolower(str_replace(' ', '_', (string) $o))],
+     array_slice($quickReplies, 0, 13))] : []),
   ]);
   if (!$response->successful()) {
    $this->logFailure($response, 'send');

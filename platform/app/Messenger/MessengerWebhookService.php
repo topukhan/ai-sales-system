@@ -1,6 +1,11 @@
 <?php
 namespace App\Messenger;
 use App\Ai\AiProvider;
+use App\Ai\OrderExtractor;
+use App\Conversation\ConversationState;
+use App\Conversation\SalesConversationService;
+use App\Orders\DeterministicOrderExtractor;
+use App\Orders\OrderCaptureService;
 use App\Models\AuditLog;
 use App\Models\Conversation;
 use App\Models\Message;
@@ -17,7 +22,14 @@ class MessengerWebhookService {
  public function __construct(
   private AiProvider $ai,
   private MessengerClient $client,
- ) {}
+  private ?OrderCaptureService $capture = null,
+  private ?DeterministicOrderExtractor $deterministic = null,
+  private ?SalesConversationService $sales = null,
+ ) {
+  $this->capture ??= app(OrderCaptureService::class);
+  $this->deterministic ??= new DeterministicOrderExtractor;
+  $this->sales ??= app(SalesConversationService::class);
+ }
  public function process(array $payload): void {
   if (($payload['object'] ?? null) !== 'page') return;
   foreach ((array) ($payload['entry'] ?? []) as $entry) {
@@ -33,7 +45,18 @@ class MessengerWebhookService {
   if (isset($event['delivery']) || isset($event['read'])
    || !empty($event['message']['is_echo'])) return;
   $message = $event['message'] ?? null;
-  if (!is_array($message)) return; // postbacks etc. not in v1
+  $uiPayload = null;
+  if (!is_array($message) && is_array($event['postback'] ?? null)) {
+   // Postback button: payload is authoritative, title is display text.
+   $uiPayload = (string) ($event['postback']['payload'] ?? '');
+   $message = ['mid' => 'postback:'.($event['timestamp'] ?? '')
+     .':'.($event['sender']['id'] ?? ''),
+    'text' => (string) ($event['postback']['title'] ?? $uiPayload)];
+  }
+  if (!is_array($message)) return;
+  if (is_array($message['quick_reply'] ?? null)) {
+   $uiPayload = (string) ($message['quick_reply']['payload'] ?? '');
+  }
   $psid = isset($event['sender']['id']) ? (string) $event['sender']['id'] : '';
   $mid = isset($message['mid']) ? (string) $message['mid'] : '';
   $text = isset($message['text']) ? trim((string) $message['text']) : '';
@@ -51,10 +74,12 @@ class MessengerWebhookService {
   $conversation = $visitor->conversation;
   $reply = Message::where('conversation_id', $conversation->id)
    ->where('client_message_id', 'reply:'.$visitor->id)->first();
-  if ($reply && $reply->delivery_status === 'sent') return; // duplicate delivery
+  // 'skipped' = AI paused for human handling: persist-only, already acked.
+  if ($reply && in_array($reply->delivery_status, ['sent', 'skipped'], true)) return;
   if (!$reply) {
    try {
-    $replyText = $this->ai->reply($page->merchant, $visitor->body);
+    $replyText = $this->replyText($page, $conversation, $visitor, $uiPayload);
+    if ($replyText === null) return; // human handling: saved for merchant
    } catch (Throwable $e) {
     $conversation->update(['status' => 'waiting_merchant']);
     AuditLog::record($page->tenant_id, 'ai.failed', $visitor,
@@ -67,6 +92,8 @@ class MessengerWebhookService {
       'client_message_id' => 'reply:'.$visitor->id],
      ['tenant_id' => $page->tenant_id, 'role' => 'assistant',
       'body' => $replyText, 'channel' => 'messenger',
+      'metadata' => $this->replyOptions
+       ? ['quick_replies' => $this->replyOptions] : null,
       'delivery_status' => 'pending']);
     if ($m->wasRecentlyCreated) {
      AuditLog::record($page->tenant_id, 'message.replied', $m,
@@ -77,6 +104,76 @@ class MessengerWebhookService {
    if ($reply->delivery_status === 'sent') return;
   }
   $this->deliver($page, $conversation, $psid, $reply);
+ }
+
+ /** Recent turns oldest-first, current customer message last. */
+ private function history(Conversation $conversation): array {
+  return $conversation->messages()->where('role', '!=', 'system')
+   ->reorder('id', 'desc')->limit(20)->get()
+   ->reverse()->map(fn ($m) => [
+    'id' => $m->id,
+    'role' => $m->role === 'visitor' ? 'user' : 'model',
+    'body' => $m->body])->values()->all();
+ }
+ /**
+  * Order capture first: extraction proposes, backend validates and
+  * authorizes. Deterministic extraction always runs; the AI extractor
+  * only fills gaps when order intent/partial fields are present (cost).
+  * No order intent -> history-aware AI reply.
+  */
+ private array $replyOptions = [];
+ private function replyText(MessengerPage $page, Conversation $conversation,
+  Message $visitor, ?string $uiPayload = null): ?string {
+  $history = $this->history($conversation);
+  if (($conversation->handling_mode ?? 'ai') === 'human') {
+   // Human takeover: no extraction, no AI call, no send. Persist only.
+   $handled = $this->sales->handle($page->merchant, $conversation,
+    $visitor, $history, ['intent_type' => 'question']);
+   return $handled['reply'];
+  }
+  $extraction = $this->deterministic->extract($page->merchant, $history);
+  if ($uiPayload) $extraction['ui_payload'] = $uiPayload; // UI wins
+  $partial = $extraction['intent'] || $extraction['product_id']
+   || $extraction['phone'] || $extraction['customer_name']
+   || $extraction['address']
+   || ($extraction['intent_type'] ?? 'question') !== 'question'
+   || $conversation->pending_action
+   || ConversationState::activeOrder($page->merchant, $conversation);
+  if ($partial && !$uiPayload && $this->ai instanceof OrderExtractor) {
+   try {
+    $ai = $this->ai->extractOrder($page->merchant, $history);
+   } catch (Throwable) {
+    $ai = null; // deterministic extraction still stands
+   }
+   if ($ai) {
+    foreach (['product_id','customer_name','phone','address','negotiate_kind',
+     'requested_discount','modify_address','modify_phone','modify_quantity',
+     'response'] as $f) {
+     if (empty($extraction[$f]) && !empty($ai[$f])) $extraction[$f] = $ai[$f];
+    }
+    $extraction['intent'] = $extraction['intent'] || !empty($ai['intent']);
+    $extraction['conditional_cancel'] = !empty($extraction['conditional_cancel'])
+     || !empty($ai['conditional_cancel']);
+    if (($extraction['intent_type'] ?? 'question') === 'question'
+     && ($ai['intent_type'] ?? 'question') !== 'question') {
+     $extraction['intent_type'] = $ai['intent_type'];
+    }
+    if (($ai['quantity'] ?? 1) > 1) $extraction['quantity'] = $ai['quantity'];
+   }
+  }
+  // Known slots merged in (never re-asked); post-order handling
+  // (negotiate/cancel/modify/handoff/human pause) before any AI reply.
+  $extraction = $this->sales->prepareExtraction($page->merchant, $conversation, $extraction, $history);
+  $handled = $this->sales->handle($page->merchant, $conversation, $visitor, $history, $extraction);
+  if ($handled['handled']) {
+   $this->replyOptions = $handled['options'] ?? [];
+   return $handled['reply'];
+  }
+  $captured = $this->capture->handle($page->merchant, $conversation,
+   $history, $extraction);
+  if ($captured !== null) return $captured;
+  $state = ConversationState::build($page->merchant, $conversation->fresh());
+  return $this->ai->reply($page->merchant, $visitor->body, $history, $state);
  }
  private function persistInbound(MessengerPage $page, string $psid, string $mid, string $text): Message {
   $existing = Message::where('tenant_id', $page->tenant_id)
@@ -125,7 +222,8 @@ class MessengerWebhookService {
  private function deliver(MessengerPage $page, Conversation $conversation, string $psid, Message $reply): void {
   try {
    $result = $this->client->sendText($page->page_id, $psid, $reply->body,
-    $page->page_access_token);
+    $page->page_access_token,
+    $reply->metadata['quick_replies'] ?? []);
   } catch (Throwable $e) {
    $reply->update(['delivery_status' => 'failed']);
    $conversation->update(['status' => 'waiting_merchant']);
@@ -135,7 +233,10 @@ class MessengerWebhookService {
   }
   $reply->update(['delivery_status' => 'sent',
    'channel_message_id' => $result['message_id'] ?? null]);
-  $conversation->update(['status' => 'waiting_customer']);
+  // Handoff ack delivered: still waiting on the merchant, not customer.
+  if (($conversation->fresh()->handling_mode ?? 'ai') !== 'human') {
+   $conversation->update(['status' => 'waiting_customer']);
+  }
   AuditLog::record($page->tenant_id, 'messenger.sent', $reply);
  }
 }

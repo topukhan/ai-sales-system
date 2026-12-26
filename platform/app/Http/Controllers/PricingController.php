@@ -20,6 +20,7 @@ class PricingController extends Controller {
    'free_delivery_threshold'=>$m->free_delivery_threshold,
    'cod_enabled'=>(bool) $m->cod_enabled,
    'cod_fee'=>$m->cod_fee,
+   'ai_waive_limit'=>$m->ai_waive_limit ?? '0.00',
    'zones'=>DeliveryZone::forMerchant($m)->orderBy('name')->get(),
   ];
  }
@@ -31,6 +32,8 @@ class PricingController extends Controller {
    'free_delivery_threshold'=>'nullable|numeric|min:0|max:100000000',
    'cod_enabled'=>'required|boolean',
    'cod_fee'=>'required|numeric|min:0|max:100000000',
+   // Optional for older clients; absent = keep current limit.
+   'ai_waive_limit'=>'sometimes|numeric|min:0|max:100000000',
   ]);
   $m->update($data);
   AuditLog::record($m->id,'pricing.updated',null,['user_id'=>$r->user()->id]);

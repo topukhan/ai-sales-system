@@ -1,6 +1,8 @@
 <?php
 namespace App\Http\Controllers;
+use App\Conversation\ConversationState;
 use App\Models\AuditLog;
+use App\Models\Order;
 use App\Models\Conversation;
 use App\Messenger\MessengerClient;
 use App\Models\Message;
@@ -20,25 +22,91 @@ class InboxController extends Controller {
   $this->authorize('viewAny',Conversation::class);
   $data = $r->validate([
    'status' => ['nullable', Rule::in(Conversation::STATUSES)],
+   'channel' => ['nullable', Rule::in(['messenger','website'])],
+   'q' => 'nullable|string|max:100',
    'per_page' => 'nullable|integer|min:1|max:50',
   ]);
   $merchant = $r->user()->currentMerchant();
+  $search = trim((string) ($data['q'] ?? ''));
   $conversations = Conversation::where('tenant_id',$merchant->id)
    ->when($data['status'] ?? null, fn ($q,$s) => $q->where('status',$s))
+   ->when($data['channel'] ?? null, fn ($q,$s) => $q->where('channel',$s))
+   ->when($search !== '', function ($q) use ($search, $merchant) {
+    // Search message bodies + order customer fields, tenant-scoped,
+    // LIKE wildcards escaped so %/_ in the query match literally.
+    $like = '%'.addcslashes($search, '%_\\').'%';
+    $q->where(function ($w) use ($like, $merchant) {
+     $w->whereHas('messages', fn ($m) => $m->where('body','like',$like))
+      ->orWhereIn('id', Order::where('tenant_id',$merchant->id)
+       ->where(fn ($o) => $o->where('customer_name','like',$like)
+        ->orWhere('customer_phone','like',$like)
+        ->orWhere('delivery_address','like',$like))
+       ->select('conversation_id'));
+    });
+   })
    ->with(['latestMessage','assignee:id,name'])
    ->withCount(['messages as unread_count' => fn ($q) => $q->where('role','visitor')
      ->whereRaw('messages.id > COALESCE(conversations.last_read_message_id, 0)')])
    ->orderByDesc('updated_at')->orderByDesc('id')
    ->paginate($data['per_page'] ?? 20);
+  $active = Order::where('tenant_id',$merchant->id)
+   ->whereIn('conversation_id',$conversations->pluck('id'))
+   ->whereIn('status',['pending','confirmed'])->with('items')
+   ->orderBy('id')->get()->keyBy('conversation_id');
+  $conversations->each(fn ($c) => $c->active_order = $active[$c->id] ?? null);
   return ['conversations'=>$conversations,
    'members'=>$merchant->users()->select('users.id','users.name')->get()];
  }
  public function show(Request $r, int $conversation) {
   $c = $this->scoped($r,$conversation);
-  $c->setRelation('messages',$c->messages()->reorder('id','desc')->limit(200)->get()->reverse()->values());
+  $merchant = $r->user()->currentMerchant();
+  $messages = $c->messages()->reorder('id','desc')->limit(200)->get()
+   ->reverse()->values();
   $c->load('assignee:id,name');
-  $c->unread_count = $c->unreadMessages()->count();
-  return $c;
+  // All orders ever linked to this conversation, tenant-scoped, oldest
+  // first, each with items + its system-event timeline. A message whose
+  // order_id points at another tenant/conversation (corrupt/legacy)
+  // resolves to order:null here, never to that order's data.
+  $orders = Order::where('tenant_id',$merchant->id)
+   ->where('conversation_id',$c->id)->with('items')->orderBy('id')->get();
+  $timeline = Message::where('tenant_id',$merchant->id)
+   ->where('conversation_id',$c->id)->where('role','system')
+   ->whereIn('order_id',$orders->pluck('id'))->orderBy('id')->get()
+   ->groupBy('order_id');
+  $summary = fn (Order $o) => [
+   'id'=>$o->id,'status'=>$o->status,
+   'total'=>(string) $o->due_amount,'due_amount'=>(string) $o->due_amount,
+   'grand_total'=>(string) $o->grand_total,'subtotal'=>(string) $o->subtotal,
+   'discount'=>(string) $o->discount,
+   'delivery_charge'=>(string) $o->delivery_charge,
+   'cod_fee'=>(string) $o->cod_fee,'payment_method'=>$o->payment_method,
+   'customer_name'=>$o->customer_name,'customer_phone'=>$o->customer_phone,
+   'delivery_address'=>$o->delivery_address,
+   'customer_confirmed_at'=>$o->customer_confirmed_at?->toIso8601String(),
+   'created_at'=>$o->created_at?->toIso8601String(),
+   'updated_at'=>$o->updated_at?->toIso8601String(),
+   'items'=>$o->items->map(fn ($i) => ['id'=>$i->id,
+     'product_id'=>$i->product_id,'name'=>$i->name,'quantity'=>$i->quantity,
+     'unit_price'=>(string) $i->unit_price,
+     'line_total'=>(string) $i->line_total])->values()->all()];
+  $byId = $orders->keyBy('id');
+  $data = $c->toArray();
+  $data['messages'] = $messages->map(fn ($m) => array_merge($m->toArray(), [
+   'metadata'=>$m->metadata,
+   // Current order state, not the state when the event was recorded
+   // (that snapshot is in metadata.status / metadata.total).
+   'order'=>($m->order_id && isset($byId[$m->order_id]))
+    ? $summary($byId[$m->order_id]) : null]))->values()->all();
+  $data['linked_orders'] = $orders->map(fn (Order $o) => array_merge(
+   $o->toArray(), ['timeline'=>($timeline[$o->id] ?? collect())
+    ->map(fn ($m) => ['id'=>$m->id,'order_id'=>$m->order_id,
+      'event'=>$m->metadata['event'] ?? null,'body'=>$m->body,
+      'metadata'=>$m->metadata,
+      'created_at'=>$m->created_at?->toIso8601String()])
+    ->values()->all()]))->values()->all();
+  $data['unread_count'] = $c->unreadMessages()->count();
+  $data['active_order'] = ConversationState::activeOrder($merchant, $c);
+  return $data;
  }
  public function read(Request $r, int $conversation) {
   $c = $this->scoped($r,$conversation);
@@ -104,6 +172,21 @@ class InboxController extends Controller {
     ['user_id'=>$r->user()->id,'from'=>$from,'to'=>$data['status']]);
   });
   return ['id'=>$c->id,'status'=>$c->status];
+ }
+ public function handling(Request $r, int $conversation) {
+  $c = $this->scoped($r,$conversation);
+  $this->authorize('update',$c);
+  $data = $r->validate(['handling_mode'=>['required', Rule::in(Conversation::HANDLING_MODES)]]);
+  DB::transaction(function () use ($r,$c,$data) {
+   $slots = $c->context_slots ?? [];
+   if ($data['handling_mode'] === 'ai') unset($slots['_human_ack_sent']);
+   $c->update(['handling_mode'=>$data['handling_mode'],'context_slots'=>$slots,
+    'status'=>$data['handling_mode'] === 'human' ? 'waiting_merchant'
+     : ($c->status === 'waiting_merchant' ? 'open' : $c->status)]);
+   AuditLog::record($c->tenant_id,'conversation.handling_changed',$c,
+    ['user_id'=>$r->user()->id,'handling_mode'=>$data['handling_mode']]);
+  });
+  return ['id'=>$c->id,'handling_mode'=>$c->handling_mode,'status'=>$c->status];
  }
  public function assign(Request $r, int $conversation) {
   $c = $this->scoped($r,$conversation);

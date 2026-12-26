@@ -134,3 +134,132 @@ invented company) + docs/project/APP_REVIEW.md (pages_messaging and
 conditional pages_manage_metadata justifications, checklist, screencast
 script, reviewer instructions). Not deployed/pushed by this node; legal URLs
 go live only after deploy.
+
+2026-12-25 Dashboard UI/UX overhaul Implemented locally (not deployed):
+tab shell (Overview/Products/Inbox/Orders/Widgets/Messenger/Pricing/Settings,
+hash deep-link, one section at a time), desktop sidebar + mobile header/tab
+grid (no horizontal scroll), overview status cards (products/conversations+
+unread/orders+pending/Messenger/widget/AI key from existing endpoints) +
+setup checklist, shared btn/input/card/badge/empty/alert primitives in
+app.css, all sections restyled, Inbox labels/badges/message bubbles.
+npm build OK, validator/run_fake/eval 6/6 OK, dashboard-check.mjs mobile
+390 + desktop all 8 tabs overflow 0, screenshots read (mock-data harness;
+no php locally so artisan tests unverified here — parent VPS/CI).
+
+2026-12-25 Messenger conversation memory + order capture Implemented
+locally (not deployed; php unavailable in agent env, artisan tests
+unverified here — parent VPS/CI): AiProvider reply takes recent history
+(20 turns); Gemini sends multi-turn contents + never-re-ask system rule,
+Fake resolves follow-ups from history; widget also passes history.
+OrderExtractor contract (AI proposes structured fields only) +
+DeterministicOrderExtractor (Bangla/Banglish/English labelled fields,
+BD phone normalize, latest product mention) + OrderCaptureService
+(backend validates name/phone/address/product, asks only missing fields
+in customer's language, out-of-stock refusal, fingerprint idempotency,
+cancelled re-order allowed) + shared OrderService extracted from widget
+proposeOrder (price authority/availability/pricing-COD snapshot, one path
+all channels). Migration 000010 orders customer_name/phone/address;
+Orders UI shows them. MessengerOrderCaptureTest 7 tests (Bangla
+multi-turn + duplicate + Meta retry, English qty/COD fee, Banglish
+missing-field, out-of-stock, invalid phone, history follow-up, Gemini
+history/extraction contract). npm build + validator + run_fake + eval
+6/6 OK. Parent: run suite, migrate, deploy staging+prod, real Page
+multi-turn retest.
+
+2026-12-25 Modern UI per ChatGPT reviewer spec Implemented locally (not
+deployed): docs/project/UI_DESIGN.md; Inter + indigo #4F46E5 + neutral
+canvas, 248px sidebar, topbar, page headers, Overview KPI cards (real data
+only) + setup progress, auth split brand panel, Products/Orders desktop
+table + mobile cards, Inbox 3-panel desktop / list-detail mobile with back,
+Widgets/Messenger/Pricing/Settings consistent cards, mobile bottom nav 5
+(Overview/Products/Inbox/Orders/More sheet). Functionality/API unchanged.
+Verified: artisan 106/106 (734 assertions), npm build OK, validator/
+run_fake/eval 6/6 OK, modern-check.mjs mobile 390 + desktop login/register
++ all 8 tabs overflow 0, screenshots read. Parent: deploy staging+prod,
+Topu phone check.
+
+2026-12-25 Backend context engineering Implemented+Tested locally (not
+deployed): migration 000011 conversations handling_mode(ai/human),
+context_slots, pending_action + merchants ai_waive_limit (pricing API +
+Pricing.vue field, 0=never waive). ConversationState builder (DB
+authoritative active order latest pending/confirmed, known slots,
+pricing policy, handling mode, pending action) passed to AiProvider
+reply; Gemini system prompt carries STATE JSON + rules. Structured
+intent extraction (Deterministic+Gemini): intent_type
+order/negotiate/cancel/modify/handoff/confirm/question,
+conditional_cancel, modify fields, requested discount, yes/no response.
+SalesConversationService before AI reply on Messenger+widget:
+post-confirmation negotiate free delivery/discount within threshold or
+ai_waive_limit applies server-side (totals snapshot + audit + system
+message, idempotent), else polite decline with reason + keep-or-cancel
+(conditional cancel never cancels without explicit confirm);
+cancel asks explicit confirmation via pending_action, confirm moves
+pending/confirmed->cancelled in this path only; modify
+address/phone/qty updates order with server recalc; handoff sets
+human+waiting_merchant, AI paused (ack once, then persist-only),
+merchant toggles back via PATCH /inbox/conversations/{id}/handling;
+known slots merged into extraction, never re-asked. Inbox payloads
+carry active_order. MessengerContextTest 10 golden tests; full suite
+116/116 (842 assertions), npm build, validator/run_fake/eval OK.
+Parent: migrate + deploy staging, real Page retest (negotiate/cancel/
+modify/handoff), Topu check.
+
+Cancelled-order resurrection fix 2026-12-25: capture gate requires explicit current-turn order/confirm intent or an in-progress collection; question/negotiate/cancel/modify/handoff never capture from remembered slots. Customer- and merchant-cancel clear context order slots and set a message boundary; explicit re-order after cancel uses only fresh post-boundary slots (legacy cancelled conversations repaired on next turn). Regression tests: Discount ache?/dam koto? after cancel creates no order, explicit re-order needs fresh slots, question mid-collection does not capture then slot turn continues. Full suite 132/132 (993 assertions). Not deployed/pushed by this node.
+
+Product import UX 2026-12-25 Implemented+Tested locally (not deployed):
+downloadable CSV template with sample rows; import sheet explains
+Download -> Replace rows (keep first row) -> Upload, example preview,
+required name,price and optional description,availability,stock_count.
+Backend accepts optional columns in any order and old name,price files;
+description column added (migration 000012, editable in product sheet,
+included in Gemini catalog); stock_count derives availability and wins
+over availability; invalid optional values rejected per row with values
+for the UI error list + downloadable product-import-errors.csv. Full
+suite 134/134 (1013 assertions), npm build, validator/run_fake/eval OK,
+import-check + compact-check mobile 390px/desktop overflow 0, screenshots
+read. Parent: migrate + deploy staging/prod, Topu phone check.
+
+Order-linked inbox 2026-12-25: messages.order_id+metadata structured events, backfill, inline order cards, linked orders panel/bar/sheet, timeline, status actions. Tests 139/139, build OK, inbox visual overflow 0. Not deployed by this node.
+
+Conversation mode state machine 2026-12-25 Implemented+Tested (not
+deployed): explicit mode BROWSING|ORDERING|CONFIRMING|HANDOFF in
+context_slots._mode (legacy derived), exposed in ConversationState.
+UI payload (Messenger quick_reply/postback catalog:*) outranks text/AI
+extraction. Browsing intent (catalog/bestseller/budget/search, short
+search turns while catalog on screen e.g. "Pain relif", "Spray type
+kichu nai") clears pending_action, keeps order slots for resume.
+INVARIANT: OrderCaptureService slot prompt/capture only in ORDERING.
+Golden transcripts: catalog->bestseller->search->spray after order
+history (no slot prompt), UI payload priority, browsing clears pending
+cancel, order->browse->resume, handoff. Full suite 151/151 (1195
+assertions) on VPS copy, validator/run_fake/eval OK. Parent: deploy
+staging/prod, real Page retest Bestseller/Pain relif/Spray.
+
+Hi/smalltalk + stale ORDERING + ordinal snapshot repair 2026-12-26
+Implemented+Tested (not deployed): pure greeting/smalltalk (Hi, salam,
+kemon acho, thanks, bye) is browsing — deterministic reply, no slot
+prompt, pending lapses, slots kept; greeting + explicit ordering in
+one turn still orders. ORDERING idle 30+ min (_mode_at, legacy falls
+back to previous message time) expires to BROWSING on the next
+message, slots kept, bare slot answer places nothing (paused reply),
+explicit order resumes/completes. Missing shown-list snapshot is
+reconstructed from the last assistant numbered list (tenant products
+only) before ordinal resolution. Golden: Hi mid-ordering, Hi+order,
+stale expiry, ordinal old list. Full suite 157/157 (1319 assertions)
+on VPS scratch copy, validator/run_fake/eval 6/6 OK. Parent: deploy
+staging/prod, real Page retest Hi / Order for 4th.
+
+Bare-ordinal selection repair 2026-12-26
+Implemented+Tested (not deployed): bare "4th"/"4"/"the 4th"/"fourth"
+after a shown list selects that product (snapshot only), replies
+details + "order? how many?", sets _pending_question=quantity; next
+bare number/"2 ta" is the quantity answer (ORDERING, slot ask for
+missing only), details instead of quantity orders quantity 1.
+Guards: quantity-pending/mid-ORDERING bare number = quantity, never
+reselection; out-of-range/no-list = choose-from-list clarification,
+never search "No matches"; cancel-pending bare number re-asks
+confirm (no select/cancel); 31+ menu 1/2/3 = menu choices. Golden:
+screenshot Bestseller->4th->2->details order x2, variants, out of
+range/no list, quantity guards, mid-ordering quantity, cancel
+pending. Full suite 164/164 (1430 assertions), validator/run_fake/
+eval 6/6 OK. Parent: deploy staging/prod, real Page retest 4th.

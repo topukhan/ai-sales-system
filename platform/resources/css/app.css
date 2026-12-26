@@ -1,9 +1,141 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 @import 'tailwindcss';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+    --color-primary: #4f46e5;
+    --color-primary-hover: #4338ca;
+    --color-canvas: #f8fafc;
+}
+
+/*
+ * Design tokens (see docs/project/UI_DESIGN.md)
+ * Primary indigo #4F46E5 · canvas slate-50 #F8FAFC · ink slate-900
+ * Cards: white, 1px slate-200 border, radius 16px, subtle shadow.
+ * Shared primitives below are the one button/input/card language for the
+ * dashboard shell and every section component.
+ */
+:root {
+    --primary: #4f46e5;
+    --primary-hover: #4338ca;
+    --primary-soft: #eef2ff;
+    --canvas: #f8fafc;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    color-scheme: light;
+}
+html { overflow-x: hidden; }
+body {
+    background: var(--canvas); color: var(--ink);
+    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+}
+
+@layer components {
+/* Buttons */
+.btn-primary, .btn-ghost, .btn-danger {
+    display: inline-flex; align-items: center; justify-content: center; gap: .4375rem;
+    min-height: 2.5rem; padding: .5rem .9375rem; border-radius: .625rem;
+    font-size: .875rem; font-weight: 600; line-height: 1.25rem; cursor: pointer;
+    touch-action: manipulation; white-space: nowrap;
+    transition: background-color .15s ease, color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.btn-primary {
+    background: var(--primary); color: #fff; border: 1px solid var(--primary);
+    box-shadow: 0 1px 2px rgb(79 70 229 / .25);
+}
+.btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+.btn-primary:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+.btn-ghost { background: #fff; color: #334155; border: 1px solid #cbd5e1; box-shadow: 0 1px 2px rgb(15 23 42 / .04); }
+.btn-ghost:hover { background: #f1f5f9; color: var(--ink); border-color: #94a3b8; }
+.btn-danger { background: #fff; color: #b91c1c; border: 1px solid #fecaca; }
+.btn-danger:hover { background: #fef2f2; border-color: #fca5a5; }
+.btn-sm { min-height: 2rem; padding: .3125rem .75rem; border-radius: .5625rem; font-size: .8125rem; }
+/* Icon-only action (edit / close): 40px hit target, quiet until hover */
+.icon-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 2.5rem; height: 2.5rem; border-radius: .625rem; color: #64748b;
+    cursor: pointer; touch-action: manipulation;
+    transition: background-color .15s ease, color .15s ease;
+}
+.icon-btn:hover { background: #eef2ff; color: var(--primary-hover); }
+
+/* Forms */
+.input {
+    width: 100%; min-width: 0; min-height: 2.5rem;
+    border: 1px solid #cbd5e1; border-radius: .625rem;
+    background: #fff; color: var(--ink); padding: .5rem .75rem; font-size: .9375rem;
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+.input::placeholder { color: #94a3b8; }
+.input:hover { border-color: #94a3b8; }
+.input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgb(79 70 229 / .15); outline: none; }
+.input:disabled { background: #f1f5f9; color: #94a3b8; cursor: not-allowed; }
+select.input { background-color: #fff; color: var(--ink); }
+.label { display: block; font-size: .75rem; font-weight: 600; color: #334155; margin-bottom: .25rem; }
+
+/* Surfaces */
+.card {
+    background: #fff; border: 1px solid var(--border); border-radius: .875rem;
+    padding: .875rem; min-width: 0;
+    box-shadow: 0 1px 2px rgb(15 23 42 / .04), 0 1px 3px rgb(15 23 42 / .03);
+}
+@media (min-width: 640px) { .card { padding: 1rem; } }
+a.card { transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease; }
+a.card:hover {
+    border-color: #c7d2fe;
+    box-shadow: 0 4px 12px rgb(79 70 229 / .08), 0 1px 3px rgb(15 23 42 / .05);
+}
+.empty {
+    border: 1.5px dashed #cbd5e1; border-radius: .875rem; background: #fff;
+    padding: 1.25rem 1rem; text-align: center; color: var(--muted); font-size: .875rem;
+}
+
+/* Feedback */
+.alert-error, .alert-ok { border-radius: .625rem; padding: .5rem .75rem; font-size: .8125rem; font-weight: 500; }
+.alert-error { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.alert-ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+.badge {
+    display: inline-flex; align-items: center; gap: .25rem; border-radius: 9999px;
+    padding: .125rem .5rem; font-size: .6875rem; font-weight: 600; line-height: 1rem; white-space: nowrap;
+}
+.badge-green { background: #d1fae5; color: #065f46; }
+.badge-amber { background: #fef3c7; color: #92400e; }
+.badge-slate { background: #e2e8f0; color: #475569; }
+.badge-red { background: #fee2e2; color: #991b1b; }
+.badge-indigo { background: var(--primary-soft); color: var(--primary-hover); }
+
+/* Page headings */
+.section-title { font-size: 1.25rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.75rem; text-wrap: balance; }
+.section-sub { margin-top: .125rem; font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
+
+/* Data table (desktop product list) */
+.data-table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.data-table th {
+    text-align: left; font-size: .6875rem; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; color: #94a3b8;
+    padding: .5rem .75rem; border-bottom: 1px solid var(--border); background: #fbfcfe;
+}
+.data-table td { padding: .5rem .75rem; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+.data-table tbody tr:last-child td { border-bottom: 0; }
+.data-table tbody tr { transition: background-color .12s ease; }
+.data-table tbody tr:hover { background: #f8faff; }
+
+/* Bottom sheet / dialog entrance */
+@keyframes sheet-in { from { opacity: 0; transform: translateY(1rem); } to { opacity: 1; transform: none; } }
+.sheet { animation: sheet-in .18s ease-out; }
+
+/* Focus + motion */
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.input:focus-visible { outline: none; } /* ring above replaces it */
+@media (prefers-reduced-motion: reduce) {
+    .btn-primary, .btn-ghost, .btn-danger, .input, a.card, .data-table tbody tr, .icon-btn { transition: none; }
+    .sheet { animation: none; }
+}
 }

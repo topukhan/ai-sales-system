@@ -29,6 +29,7 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
  Route::get('/',function () { return view('dashboard',['merchant'=>auth()->user()->currentMerchant()]); });
  Route::post('/logout',[LoginController::class,'destroy']);
+ Route::get('/products/import-template',[ProductController::class,'importTemplate']);
  Route::post('/products/import',[ProductController::class,'import']);
  Route::resource('products',ProductController::class)->except(['create','edit']);
  Route::get('/widgets',[WidgetController::class,'index']);
@@ -41,6 +42,7 @@ Route::middleware('auth')->group(function () {
  Route::post('/inbox/conversations/{conversation}/reply',[InboxController::class,'reply']);
  Route::patch('/inbox/conversations/{conversation}/status',[InboxController::class,'status']);
  Route::patch('/inbox/conversations/{conversation}/assign',[InboxController::class,'assign']);
+ Route::patch('/inbox/conversations/{conversation}/handling',[InboxController::class,'handling']);
  Route::get('/messenger/pages',[MessengerPageController::class,'index']);
  Route::post('/messenger/pages',[MessengerPageController::class,'store']);
  Route::patch('/messenger/pages/{page}',[MessengerPageController::class,'update']);

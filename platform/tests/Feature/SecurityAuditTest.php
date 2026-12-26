@@ -56,13 +56,13 @@ class SecurityAuditTest extends TestCase {
  public function test_ai_failure_audit_has_no_provider_message(): void {
   [,, $w] = $this->shop(); $s = $this->start($w);
   $this->app->bind(\App\Ai\AiProvider::class, fn () => new class implements \App\Ai\AiProvider {
-   public function reply(Merchant $m,string $msg): string {
+   public function reply(Merchant $m,string $msg,array $history = [], array $state = []): string {
     throw new \RuntimeException('failed https://example.test/?key=SECRETKEY');
    }
   });
   $this->withHeader('Origin','https://shop.example')
    ->postJson("/api/widget/{$w->public_id}/conversations/{$s['conversation_id']}/messages",
-    ['visitor_token'=>$s['visitor_token'],'client_message_id'=>'f1','body'=>'hi'])
+    ['visitor_token'=>$s['visitor_token'],'client_message_id'=>'f1','body'=>'Jacket er dam koto?'])
    ->assertStatus(202);
   $meta = json_encode(AuditLog::where('event','ai.failed')->first()->metadata);
   $this->assertStringNotContainsString('SECRETKEY',$meta);

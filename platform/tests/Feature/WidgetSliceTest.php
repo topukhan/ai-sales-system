@@ -67,7 +67,7 @@ class WidgetSliceTest extends TestCase {
   $url = "/api/widget/{$w->public_id}/conversations/{$s['conversation_id']}/messages";
   $payload = ['visitor_token'=>$s['visitor_token'],'client_message_id'=>'f1','body'=>'Winter Jacket?'];
   $this->app->bind(AiProvider::class,fn () => new class implements AiProvider {
-   public function reply(Merchant $m,string $msg): string { throw new RuntimeException('down'); }});
+   public function reply(Merchant $m,string $msg,array $history = [], array $state = []): string { throw new RuntimeException('down'); }});
   $this->withHeader('Origin','https://shop.example')->postJson($url,$payload)
    ->assertStatus(202)->assertJsonPath('status','waiting_merchant');
   $this->assertDatabaseCount('messages',1);

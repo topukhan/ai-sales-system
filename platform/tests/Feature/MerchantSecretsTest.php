@@ -18,7 +18,7 @@ class MerchantSecretsTest extends TestCase {
   // MessengerTokenValidationTest.
   $this->app->instance(MessengerClient::class, new class implements MessengerClient {
    public function sendText(string $pageId, string $psid, string $text,
-    ?string $pageToken = null): array { return ['message_id' => 'm.1']; }
+    ?string $pageToken = null, array $quickReplies = []): array { return ['message_id' => 'm.1']; }
    public function validatePageToken(string $pageId, string $token): array {
     return ['ok' => true, 'page_id' => $pageId, 'name' => 'Test Page',
      'error' => null];

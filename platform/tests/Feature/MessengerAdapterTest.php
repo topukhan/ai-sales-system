@@ -11,9 +11,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 class FakeMessengerClient implements MessengerClient {
  public array $sent = [];
+ public array $options = [];
  public function sendText(string $pageId, string $psid, string $text,
-  ?string $pageToken = null): array {
+  ?string $pageToken = null, array $quickReplies = []): array {
   $this->sent[] = [$pageId, $psid, $text];
+  $this->options[] = $quickReplies;
   return ['message_id' => 'graph.'.count($this->sent)];
  }
  public function validatePageToken(string $pageId, string $token): array {

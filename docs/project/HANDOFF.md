@@ -206,3 +206,67 @@ truth: debug_token validation, production Page connected, Gemini provider,
 Meta test webhook 200; real message blocked by unpublished app role limits
 until App Review/Live. Parent: deploy legal pages, verify logged-out URLs,
 prepare reviewer account/test Page, submit review.
+
+Dashboard UI/UX overhaul done locally 2026-12-25 (tab shell + overview
+cards + shared primitives; build/validator/eval OK; dashboard-check
+mobile+desktop 8 tabs overflow 0, screenshots read). Parent: artisan
+tests on VPS/CI, deploy staging+prod, Topu phone check. Pre-existing
+uncommitted: platform/.env.example, platform/config/ai.php (Gemini model),
+.verify-token.local, tools/prod-cutover.sh, tools/visual-check/prod-check.mjs.
+
+2026-12-25 Messenger memory + order capture node (not deployed): history
+in AiProvider (Gemini multi-turn, never re-ask), OrderExtractor +
+deterministic extraction, OrderCaptureService validates/authorizes,
+shared OrderService, migration 000010 customer fields, Orders UI shows
+customer details, MessengerOrderCaptureTest 7 tests written. php
+unavailable locally — parent runs artisan suite on VPS/CI, migrates,
+deploys, retests real Page conversation (product+name+phone+address
+across messages must create one order with COD total).
+
+2026-12-25 Modern UI node (not deployed): reviewer spec in
+docs/project/UI_DESIGN.md, all screens restyled (sidebar 248/topbar/KPI/
+auth split/products+orders table-cards/inbox 3-panel/mobile bottom nav 5
++More sheet), API unchanged, tests 106/106, build OK, visual overflow 0
+mobile+desktop screenshots read. Parent: deploy, Topu phone check.
+
+2026-12-25 Backend context engineering node (not deployed): migration
+000011 (handling_mode/context_slots/pending_action, ai_waive_limit),
+ConversationState + SalesConversationService before AI reply
+(Messenger+widget), structured intent extraction, negotiate bounded by
+threshold/ai_waive_limit, cancel only after explicit confirm, modify
+with server recalc, handoff AI pause + inbox PATCH handling toggle,
+STATE JSON in Gemini prompt. Tests 116/116. Parent: migrate/deploy
+staging, real Page retest. Note: parallel Inbox.vue expects
+GET /inbox/conversations q/channel filters — backend does not implement
+them yet (active_order + handling_mode are implemented).
+
+2026-12-25 cancelled-order resurrection fix Implemented+Tested: DeterministicOrderExtractor current_order_intent; SalesConversationService capture_allowed + _order_collecting + post-cancel slot boundary/fresh extraction; OrderCaptureService rejects non-order/confirm and capture_allowed=false; cancel paths clear slots. Tests 132/132 (993 assertions). Parent: deploy staging/prod, real Page retest cancel -> Discount ache? (no new order) and explicit re-order with fresh details.
+
+2026-12-25 product import UX Implemented+Tested: GET
+/products/import-template (auth, sample CSV), flexible CSV columns
+name,price required + description,availability,stock_count optional,
+migration 000012 products.description, import sheet with steps/preview/
+help/file picker/result/error list + downloadable error report.
+Tests 134/134 (1013 assertions), build/validator/eval OK, import-check
+mobile+desktop overflow 0. Parent: migrate/deploy, phone check.
+
+Order-linked inbox: deploy migrations 000013+000014 (backfill) with code; verify prod conversation shows linked cancelled/confirmed orders.
+
+2026-12-25 mode state machine Implemented+Tested: _mode
+BROWSING|ORDERING|CONFIRMING|HANDOFF, UI payload priority, browsing
+clears pending, slot prompt only ORDERING (invariant test), golden
+transcripts in ConversationStateMachineTest. Tests 151/151. Parent:
+deploy, real Page retest.
+
+2026-12-26 Hi slot-prompt repair Implemented+Tested (not deployed):
+greeting/smalltalk intent = browsing, combined greeting+order still
+orders; ORDERING 30-min stale expiry to BROWSING keeping slots;
+ordinal snapshot reconstructed from last assistant numbered list when
+missing. Tests 157/157 on VPS scratch. Parent: deploy, retest live
+Hi and Order for 4th on the Page conversation.
+
+2026-12-26 bare-ordinal repair Implemented+Tested (not deployed):
+"4th"/"4"/"the 4th" after list = product details + order/quantity
+ask (was catalog search "No matches"); quantity-pending guard makes
+the next bare number the quantity. Out-of-range/no-list/cancel-
+pending guarded. Tests 164/164. Parent: deploy, retest live 4th.

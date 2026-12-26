@@ -1,19 +1,21 @@
 <?php
 namespace App\Http\Controllers;
 use App\Ai\AiProvider;
+use App\Conversation\ConversationState;
+use App\Conversation\SalesConversationService;
+use App\Orders\DeterministicOrderExtractor;
 use App\Models\AuditLog;
 use App\Models\Conversation;
-use App\Models\DeliveryZone;
 use App\Models\Message;
 use App\Models\Order;
-use App\Models\Product;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use App\Models\Widget;
+use App\Orders\OrderEventRecorder;
+use App\Orders\OrderService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Database\QueryException;
 use Throwable;
 class PublicWidgetController extends Controller {
  private function widget(Request $r,string $publicId): Widget {
@@ -71,9 +73,27 @@ class PublicWidgetController extends Controller {
    return $m;
   });
   $reply = Message::where('conversation_id',$c->id)->where('client_message_id','reply:'.$visitor->id)->first();
+  if ($reply && $reply->role === 'system') {
+   return ['message'=>$visitor,'reply'=>null,'duplicate'=>true,'status'=>'waiting_merchant'];
+  }
   if ($reply) return ['message'=>$visitor,'reply'=>$reply,'duplicate'=>true,'status'=>$c->status];
   try {
-   $text = app(AiProvider::class)->reply($w->merchant,$visitor->body);
+   $history = $c->messages()->where('role','!=','system')
+    ->reorder('id','desc')->limit(20)->get()->reverse()
+    ->map(fn ($m) => ['id'=>$m->id,'role'=>$m->role==='visitor'?'user':'model','body'=>$m->body])
+    ->values()->all();
+   $sales = app(SalesConversationService::class);
+   $extraction = $sales->prepareExtraction($w->merchant, $c,
+    (new DeterministicOrderExtractor)->extract($w->merchant, $history), $history);
+   $handled = $sales->handle($w->merchant, $c, $visitor, $history, $extraction);
+   if ($handled['handled'] && $handled['reply'] === null) {
+    // Human handling: persisted for the merchant, AI paused.
+    return ['message'=>$visitor,'reply'=>null,'duplicate'=>false,
+     'status'=>'waiting_merchant'];
+   }
+   $text = $handled['handled'] ? $handled['reply']
+    : app(AiProvider::class)->reply($w->merchant,$visitor->body,$history,
+      ConversationState::build($w->merchant, $c->fresh()));
   } catch (Throwable $e) {
    $c->update(['status'=>'waiting_merchant']);
    AuditLog::record($w->tenant_id,'ai.failed',$visitor,['error_class'=>get_class($e)]);
@@ -85,10 +105,13 @@ class PublicWidgetController extends Controller {
     ['conversation_id'=>$c->id,'client_message_id'=>'reply:'.$visitor->id],
     ['tenant_id'=>$w->tenant_id,'role'=>'assistant','body'=>$text]);
    if ($m->wasRecentlyCreated) AuditLog::record($w->tenant_id,'message.replied',$m);
-   $c->update(['status'=>'waiting_customer']);
+   if (($c->fresh()->handling_mode ?? 'ai') !== 'human') {
+    $c->update(['status'=>'waiting_customer']);
+   }
    return $m;
   });
-  return ['message'=>$visitor,'reply'=>$reply,'duplicate'=>false,'status'=>'waiting_customer'];
+  return ['message'=>$visitor,'reply'=>$reply,'duplicate'=>false,
+   'status'=>$c->fresh()->status];
  }
  public function proposeOrder(Request $r,string $publicId,int $conversation) {
   $w = $this->widget($r,$publicId);
@@ -100,72 +123,13 @@ class PublicWidgetController extends Controller {
    'items.*.product_id'=>'required|integer',
    'items.*.quantity'=>'required|integer|min:1|max:100']);
   $c = $this->ownedConversation($w,$conversation,$data['visitor_token']);
-  $existing = Order::where('tenant_id',$w->tenant_id)->where('conversation_id',$c->id)
-   ->where('idempotency_key',$data['idempotency_key'])->with('items')->first();
-  if ($existing) return ['order'=>$existing,'duplicate'=>true];
-  // Server is price authority: client/AI-supplied prices and amounts
-  // (total, delivery_charge, cod_fee, ...) are never read. Availability is
-  // revalidated against current catalog state at order time, and every
-  // amount component is computed from catalog + merchant pricing config
-  // and snapshotted on the order (PRICING_AND_COD.md).
-  try {
-  $order = DB::transaction(function () use ($w,$c,$data) {
-   $merchant = $w->merchant;
-   $payment = $data['payment_method'] ?? null;
-   if ($payment === 'cod' && !$merchant->cod_enabled) throw ValidationException::withMessages(
-    ['payment_method'=>'Cash on delivery is not available from this merchant.']);
-   $zone = null;
-   if (!empty($data['delivery_zone_id'])) {
-    $zone = DeliveryZone::where('tenant_id',$w->tenant_id)->find($data['delivery_zone_id']);
-    if (!$zone) throw ValidationException::withMessages(
-     ['delivery_zone_id'=>'Delivery zone not available from this merchant.']);
-   }
-   // Aggregate duplicate lines so count-based stock is checked on the
-   // total requested quantity, not per line.
-   $wanted = [];
-   foreach ($data['items'] as $item) {
-    $wanted[$item['product_id']] = ($wanted[$item['product_id']] ?? 0) + $item['quantity'];
-   }
-   $subtotal = '0.00'; $lines = [];
-   foreach ($data['items'] as $item) {
-    $product = Product::where('tenant_id',$w->tenant_id)->find($item['product_id']);
-    if (!$product || !$product->is_active) throw ValidationException::withMessages(
-     ['items'=>'Product not available from this merchant.']);
-    if (!$product->isOrderable($wanted[$item['product_id']])) throw ValidationException::withMessages(
-     ['items'=>"{$product->name} is out of stock."]);
-    $line = bcmul((string) $product->price,(string) $item['quantity'],2);
-    $subtotal = bcadd($subtotal,$line,2);
-    $lines[] = ['tenant_id'=>$w->tenant_id,'product_id'=>$product->id,
-     'name'=>$product->name,'unit_price'=>$product->price,
-     'quantity'=>$item['quantity'],'line_total'=>$line];
-   }
-   $discount = '0.00';
-   $delivery = $zone ? (string) $zone->charge : (string) $merchant->delivery_charge;
-   if ($merchant->free_delivery_threshold !== null
-    && bccomp($subtotal,(string) $merchant->free_delivery_threshold,2) >= 0) $delivery = '0.00';
-   $codFee = $payment === 'cod' ? (string) $merchant->cod_fee : '0.00';
-   $grand = bcadd(bcsub($subtotal,$discount,2),bcadd($delivery,$codFee,2),2);
-   $advance = '0.00';
-   $due = bcsub($grand,$advance,2);
-   $o = Order::create(['tenant_id'=>$w->tenant_id,'conversation_id'=>$c->id,
-    'status'=>'pending','idempotency_key'=>$data['idempotency_key'],
-    'total'=>$grand,'subtotal'=>$subtotal,'discount'=>$discount,
-    'delivery_charge'=>$delivery,'cod_fee'=>$codFee,'grand_total'=>$grand,
-    'advance_paid'=>$advance,'due_amount'=>$due,
-    'delivery_zone_name'=>$zone?->name,'payment_method'=>$payment]);
-   $o->items()->createMany($lines);
-   AuditLog::record($w->tenant_id,'order.proposed',$o,
-    ['total'=>$grand,'subtotal'=>$subtotal,'delivery_charge'=>$delivery,
-     'cod_fee'=>$codFee,'payment_method'=>$payment]);
-   return $o->load('items');
-  });
-  return response()->json(['order'=>$order,'duplicate'=>false],201);
-  } catch (QueryException $e) {
-   $existing = Order::where('tenant_id',$w->tenant_id)->where('conversation_id',$c->id)
-    ->where('idempotency_key',$data['idempotency_key'])->with('items')->first();
-   if ($existing) return ['order'=>$existing,'duplicate'=>true];
-   throw $e;
-  }
+  // Shared OrderService: server price authority, availability revalidation,
+  // pricing snapshot, idempotency — same path as Messenger capture.
+  [$order,$duplicate] = app(OrderService::class)->create($w->merchant,$c,
+   $data['items'],$data['idempotency_key'],$data['delivery_zone_id'] ?? null,
+   $data['payment_method'] ?? null);
+  return $duplicate ? ['order'=>$order,'duplicate'=>true]
+   : response()->json(['order'=>$order,'duplicate'=>false],201);
  }
  public function confirmOrder(Request $r,string $publicId,int $conversation,int $order) {
   $w = $this->widget($r,$publicId);
@@ -179,6 +143,9 @@ class PublicWidgetController extends Controller {
     ['order'=>'Order is no longer pending.']);
    if (!$o->customer_confirmed_at) {
     $o->update(['customer_confirmed_at'=>now()]);
+    OrderEventRecorder::record($w->merchant,$c,$o,'order_customer_confirmed',
+     "Order #{$o->id} confirmed by customer. Total {$o->due_amount}.",
+     "system:order:{$o->id}:order_customer_confirmed");
     AuditLog::record($w->tenant_id,'order.customer_confirmed',$o);
    }
    return $o;

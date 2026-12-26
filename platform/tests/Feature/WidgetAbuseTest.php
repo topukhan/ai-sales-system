@@ -33,7 +33,7 @@ class WidgetAbuseTest extends TestCase {
   $this->app->bind(AiProvider::class,function () use (&$calls) {
    return new class($calls) implements AiProvider {
     public function __construct(private int &$calls) {}
-    public function reply(Merchant $m,string $msg): string {
+    public function reply(Merchant $m,string $msg,array $history = [], array $state = []): string {
      $this->calls++; return (new FakeProvider)->reply($m,$msg); }};
   });
   $this->send($w,$s,'a1','Winter Jacket price?')->assertOk();

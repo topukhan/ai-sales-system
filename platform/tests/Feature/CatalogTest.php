@@ -54,6 +54,43 @@ class CatalogTest extends TestCase {
    ->assertUnprocessable();
   $this->assertDatabaseCount('products',0);
  }
+ public function test_import_template_download_has_sample_rows(): void {
+  [$a] = $this->merchantUser();
+  $this->get('/products/import-template')->assertRedirect('/login');
+  $res = $this->actingAs($a)->get('/products/import-template')->assertOk()
+   ->assertHeader('Content-Type','text/csv; charset=UTF-8')
+   ->assertHeader('Content-Disposition','attachment; filename="product-import-template.csv"');
+  $lines = array_values(array_filter(explode("\n",trim($res->getContent()))));
+  $this->assertSame('name,price,description,availability,stock_count',$lines[0]);
+  $this->assertGreaterThanOrEqual(4,count($lines));
+  $this->assertStringContainsString('Tallow Moisturizer,750',$lines[1]);
+ }
+ public function test_csv_import_optional_columns_and_error_values(): void {
+  [$a,$ma] = $this->merchantUser();
+  $csv = "name,price,description,availability,stock_count\n"
+   ."Soap,120,Gentle soap,in stock,\n"
+   ."Oil,560,Relaxing oil,low_stock,8\n"
+   ."Jacket,1500,Warm jacket,in_stock,0\n"
+   ."Bad Availability,100,,available,\n"
+   ."Bad Stock,100,,,two\n"
+   ."Plain,200\n";
+  $res = $this->actingAs($a)->postJson('/products/import',['file'=>$this->csv($csv)])
+   ->assertOk()->assertJsonPath('imported',4)->json();
+  $this->assertSame([5,6],array_column($res['errors'],'row'));
+  $this->assertSame('Bad Availability',$res['errors'][0]['values']['name']);
+  $this->assertStringContainsString('in_stock, low_stock, or out_of_stock',
+   $res['errors'][0]['message']);
+  $this->assertDatabaseHas('products',['tenant_id'=>$ma->id,'name'=>'Soap',
+   'description'=>'Gentle soap','availability_source'=>'status',
+   'availability_status'=>'in_stock','stock_count'=>null]);
+  $this->assertDatabaseHas('products',['tenant_id'=>$ma->id,'name'=>'Oil',
+   'description'=>'Relaxing oil','availability_source'=>'count',
+   'availability_status'=>'in_stock','stock_count'=>8]);
+  $this->assertDatabaseHas('products',['tenant_id'=>$ma->id,'name'=>'Jacket',
+   'availability_source'=>'count','availability_status'=>'out_of_stock','stock_count'=>0]);
+  $this->assertDatabaseHas('products',['tenant_id'=>$ma->id,'name'=>'Plain',
+   'description'=>null,'availability_status'=>'in_stock']);
+ }
  public function test_delete_policy_and_ordered_product_conflict(): void {
   [$a,$ma] = $this->merchantUser(); [$b] = $this->merchantUser();
   $p = $this->product($ma,'Ordered Jacket');

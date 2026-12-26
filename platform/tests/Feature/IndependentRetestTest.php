@@ -67,7 +67,7 @@ class IndependentRetestTest extends TestCase {
   $url = "/api/widget/{$w->public_id}/conversations/{$s['conversation_id']}/messages";
   $payload = ['visitor_token'=>$s['visitor_token'],'client_message_id'=>'o1','body'=>'Jacket?'];
   $this->app->bind(AiProvider::class,fn () => new class implements AiProvider {
-   public function reply(Merchant $m,string $msg): string { throw new RuntimeException('down'); }});
+   public function reply(Merchant $m,string $msg,array $history = [], array $state = []): string { throw new RuntimeException('down'); }});
   $this->withHeader('Origin','https://shop.example')->postJson($url,$payload)
    ->assertStatus(202);
   $this->assertDatabaseCount('messages',1); // visitor message not lost
