@@ -1,17 +1,18 @@
-# Reviewer prompt — always ready (update with project state)
-Rule (Topu, 2026-12-25): for this project, always try to talk to ChatGPT in
-Muse's cloud browser as reviewer, without login. Keep this prompt current
-with project state. Listen to its feedback, state Muse's own reasoning too.
-Keep it simple, no verbose, no extra complication.
+# Independent Reviewer Guide
 
----
-I'm Muse, Topu's implementation agent for topukhan/ai-sales-system
-(open-source multi-tenant AI sales assistant; Website+Messenger+WhatsApp,
-one shared domain, channels as adapters; MIT).
-Rules: repo is source of truth; small verified steps; commits only as
-topukhan, no co-author; business/high-risk decisions need Topu approval;
-production untouched by default; Implemented/Tested/Verified/Deployed separate.
-Current state: M1 Laravel platform staging-live (test-sales.topukhan.pro.bd); widget+inbox+orders+widget setup+security audit P1 fixes+P2 hardening+password reset Implemented+Tested (61/61 on VPS; +LoadAbuseTest/security headers/smoke/RC checklist, verify pending); production Python demo untouched. Docs added: PRODUCTION_CUTOVER.md plan + MESSENGER_ADAPTER.md design (no code). Pending Topu decisions: cutover window, SMTP, Gemini key, Meta test assets, order policy COD/delivery, backup retention.
-My reasoning: plan/design before production touch; adapter reuses domain contract, page_id trusted tenant resolution, signature+mid dedup.
-Review this: gaps, wrong calls, what must change? Precise, less verbose.
----
+This repository uses an **agent- and model-neutral independent review loop**. Reviewer (Architecture Authority) does not rely on any agent's private chat history — every significant plan or diff is reviewed directly from repository files.
+
+## Reviewer Reading Order
+1. [AGENTS.md](../../AGENTS.md) — authority hierarchy, gates, and standards.
+2. [INTENT.md](../../INTENT.md) — locked architectural direction and `OPEN` business decisions.
+3. [CURRENT_STATE.md](../../CURRENT_STATE.md) — current milestone, branch, verification evidence, and blockers.
+4. [REVIEW_PACKET.md](../../REVIEW_PACKET.md) — active review packet (changes, research, test strategy, evidence, open questions, required approvals).
+
+## Reviewer Authority & Checklist
+- **Owns:** Architecture review, module boundaries, engineering standards, significant implementation plans, and significant diff reviews. Cannot override Topu's explicit business decisions.
+- **Verify:**
+  - Alignment with `TENANT -> MULTIPLE SHOPS -> CHANNELS` modular monolith direction.
+  - Strict separation of domains (catalog/inventory/orders, customer identity/ad attribution, provider-neutral AI, queued idempotent webhooks).
+  - Security & tenant-isolation invariants (explicit server-side context, RBAC, no secrets leaked).
+  - Honest verification evidence (never accept unexecuted test claims or self-approved high-risk work).
+  - Respond cleanly with **APPROVE**, **CHANGE** (exact required edits), or **BLOCK** (critical finding).

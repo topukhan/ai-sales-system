@@ -1,9 +1,8 @@
 # Decisions (ADR)
-One file per decision: context, decision, consequences, revisit trigger.
-Index: [0001 Engineering OS](0001-engineering-os.md).
+One file per decision: status, context, decision, alternatives, consequences, revisit trigger.
 
-Also: [0002 Git history](0002-git-history.md).
-
-Also: [0003 M1 architecture](0003-m1-architecture.md).
-
-Also: [0004 tenant isolation](0004-tenant-isolation.md).
+- [0001 Engineering OS](0001-engineering-os.md) — updated by 0005
+- [0002 Git history](0002-git-history.md) — **Superseded by 0005**
+- [0003 M1 architecture](0003-m1-architecture.md) — v1 baseline (superseded for scratch rebuild scope by 0005)
+- [0004 Tenant isolation](0004-tenant-isolation.md) — foundational security invariants
+- [0005 Scratch rebuild & M0 Engineering OS](0005-scratch-rebuild-and-m0-os.md) — **Active**

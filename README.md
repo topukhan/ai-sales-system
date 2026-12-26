@@ -77,8 +77,7 @@ attachment handling are next.
 
 ## Engineering OS (M0)
 
-Agents start at [AGENTS.md](AGENTS.md); current state lives in
-[docs/project/PROJECT_STATE.md](docs/project/PROJECT_STATE.md).
+Agents start at [AGENTS.md](AGENTS.md); product intent lives in [INTENT.md](INTENT.md), current execution state lives in [CURRENT_STATE.md](CURRENT_STATE.md), and independent review packets live in [REVIEW_PACKET.md](REVIEW_PACKET.md).
 
 ## License
 
