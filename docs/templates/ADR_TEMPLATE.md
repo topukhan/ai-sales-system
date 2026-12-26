@@ -1,7 +1,7 @@
 # ADR NNNN — Short Title
 
 - **Date:** YYYY-MM-DD (Asia/Dhaka)
-- **Status:** Proposed | Accepted | Superseded by [ADR XXXX](XXXX-title.md)
+- **Status:** Proposed | Accepted | Superseded by `ADR XXXX`
 
 ## Context
 What problem, constraint, or architectural force motivates this decision?
