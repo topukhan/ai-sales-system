@@ -69,7 +69,7 @@ jobs:
       - working-directory: platform
         run: cp .env.example .env && php artisan key:generate
       - working-directory: platform
-        run: ./vendor/bin/pint --test app/Domain app/Http/Controllers/M2 app/Http/Middleware/M2 app/Http/Middleware/EnsureCurrentMerchant.php routes/m2.php database/migrations/m2 tests/M2
+        run: ./vendor/bin/pint --test app/Domain app/Application app/Infrastructure app/Http/Controllers/M2 app/Http/Middleware/M2 app/Http/Middleware/EnsureCurrentMerchant.php routes/m2.php database/migrations/m2 tests/M2
       - working-directory: platform
         env:
           DB_CONNECTION: mysql
