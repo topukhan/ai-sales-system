@@ -64,8 +64,13 @@ jobs:
         with:
           php-version: "8.3"
           extensions: mbstring, xml, curl, zip, bcmath, pdo_mysql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - working-directory: platform
         run: composer install --no-interaction --prefer-dist
+      - working-directory: platform
+        run: npm ci && npm run build
       - working-directory: platform
         run: cp .env.example .env && php artisan key:generate
       - working-directory: platform
