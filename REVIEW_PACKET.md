@@ -1,56 +1,57 @@
-# Review Packet (`REVIEW_PACKET.md`) — M1 Phase B1 (`ADR 0006`)
+# Review Packet (`REVIEW_PACKET.md`) — M1 Phase B2 (`ADR 0007`)
 
-> **Status:** M1 Phase A **APPROVED** (`f9b38e1`); Phase B **AUTHORIZED** (`Start B1, tests before B2`). This packet submits **Batch B1 only** (`ADR 0006`) on `m1/phase-b-design`. Zero app code, zero migrations, zero UI changes, zero deploy.
+> **Status:** M1 Phase A & B1 **APPROVED** (`ADR 0006` Accepted); **B2 AUTHORIZED** (`Conversation+Handoff, HUMAN blocks AI, pre-send recheck, timeout no auto-AI, idempotent apology, tenant-scoped, auditable. Tests before B3. Minimal.`). Zero app code, zero migrations, zero UI changes, zero deploy.
 
 ## 1. Objective
-Deliver M1 Phase B1 (`ADR 0006`: Tenancy Hierarchy, Composite Isolation & Scoped Access) satisfying all four B1 exit criteria in [M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md) §5 before starting B2.
+Deliver M1 Phase B2 (`ADR 0007`: Conversation, Handoff & AI Safeguards) on `m1/phase-b-design` and verify tests/CI green before starting B3.
 
 ## 2. Business Context
-- Locked hierarchy: `TENANT -> MULTIPLE SHOPS -> CHANNELS` (Website, Messenger, WhatsApp sharing one sales core).
-- Locked `P08` / `D2`: `Owner` (full tenant), `Admin` (delegated), `Staff` (assigned `tenant` / `multi_shop` / `shop` scope); full RBAC deferred.
-- Locked `P04` / `P07`: Owner/Admin payment verification; order cancel-only (zero `DELETE`).
+- Locked `P01`: refund answered strictly from `ShopPolicy.refund_policy_text` else `HUMAN` handoff; AI never approves refunds.
+- Locked `P02`: unknown -> `HUMAN`; only authorized members toggle `AI ↔ HUMAN`; `HUMAN` blocks AI.
+- Locked `P03`: merchant-configurable timeout in minutes; at most one idempotent apology; **never** auto-returns `HUMAN -> AI`.
+- Locked `D2` / `D3`: scoped `Owner`/`Admin`/`Staff` enforcement (`404` out-of-scope); minimal inbox handoff/unanswered/takeover/timeout indicators only (no notification center).
 
-## 3. Requirements (B1 Testable Exit Criteria)
-1. Every tenant-owned table specifies composite `(id, tenant_id)` FK + single owning module -> [ADR 0006](docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md) §1 (25 tables across 7 modules).
-2. Explicit `Role × Scope × Action` matrix with zero ambiguous cells blocking `Staff` from secrets, channels, policies, pricing, payment verification, and out-of-scope shops -> [ADR 0006](docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md) §3.
-3. Fail-closed `TenantContext`/`ShopContext`, worker context reset (`finally`), and cross-tenant `404` rules with concrete negative test cases -> [ADR 0006](docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md) §2, §4, §5 (`NT-01`–`NT-08`).
-4. `validate.py` + `test_validator.py` + baseline eval + CI pass green.
+## 3. Requirements (Reviewer B2 Authorization Checklist)
+1. **Conversation + Handoff core:** Shared 3-channel state model + allowlist transition guards (`lockForUpdate`, `422` reject on invalid transitions) -> [ADR 0007](docs/decisions/0007-conversation-handoff-and-ai-safeguards.md) §1–§2.
+2. **`HUMAN` blocks AI:** Inbound messages in `HUMAN` mode trigger zero AI jobs/calls -> `ADR 0007` §3.1 (`CH-02`).
+3. **Pre-send recheck:** Async AI worker re-checks `handling_mode == AI` & `inbox_status != CLOSED` under `lockForUpdate` before sending -> `ADR 0007` §3.2 (`CH-03`).
+4. **Timeout no auto-AI + idempotent apology:** `HandoffEpisode` lock + unique `handoff_apology:{conv}:{ep}` sends at most 1 apology and never auto-returns `HUMAN -> AI` -> `ADR 0007` §3.3 (`CH-04`–`CH-06`).
+5. **Tenant-scoped & auditable:** `ADR 0006` `TenantContext`/`ShopContext` + `404` denial + 9 sanitized `audit_logs` events -> `ADR 0007` §4 (`CH-09`, `CH-10`).
 
-## 4. Proposed Changes (`m1/phase-b-design` from `f9b38e1`)
-- **Added:** [docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md](docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md)
-- **Updated:** [docs/decisions/README.md](docs/decisions/README.md), [docs/product/TENANCY_AND_ROLES.md](docs/product/TENANCY_AND_ROLES.md) (cleared stale OPEN marker -> D2/ADR 0006), [CURRENT_STATE.md](CURRENT_STATE.md), [REVIEW_PACKET.md](REVIEW_PACKET.md), [docs/project/HANDOFF.md](docs/project/HANDOFF.md).
+## 4. Proposed Changes (`m1/phase-b-design` on top of approved `d0890f2`)
+- **Added:** [docs/decisions/0007-conversation-handoff-and-ai-safeguards.md](docs/decisions/0007-conversation-handoff-and-ai-safeguards.md) (75 lines).
+- **Updated:** [docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md](docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md) (`Accepted`), [docs/decisions/README.md](docs/decisions/README.md), [CURRENT_STATE.md](CURRENT_STATE.md), [REVIEW_PACKET.md](REVIEW_PACKET.md), [docs/project/HANDOFF.md](docs/project/HANDOFF.md).
 
 ## 5. Affected Modules
-- Design & governance docs only (`docs/decisions/`, `docs/product/TENANCY_AND_ROLES.md`, root state/review/handoff files).
+- Design & governance docs only (`docs/decisions/`, root state/review/handoff files).
 - **Untouched:** `main` (`d5c4ba0`), `m1/phase-a-design` (`f9b38e1`), `archive/pre-rebuild-v1` (`711f55e`), all `platform/*`, `tools/*`, `.github/*`, legacy Python.
 
 ## 6. Architectural Implications
-- Enforces tenant integrity in MySQL 8.x via `UNIQUE (id, tenant_id)` + composite FKs on every child table (`NT-08`).
-- Eliminates hidden global session magic and worker context bleed via explicit `TenantContext`/`ShopContext` + `EnsureJobTenantContext` (`finally` reset, `NT-07`).
-- Separates authorization denials cleanly: `403` for role-disallowed actions inside tenant; `404` for cross-tenant or unassigned-shop IDs (no existence leak).
+- Eliminates in-flight AI takeover races via pre-send `lockForUpdate` without holding DB locks during external LLM HTTP calls.
+- Guarantees durable single-apology idempotency via DB unique `client_message_id` + episode lock rather than volatile cache keys.
+- Keeps domain layer 100% free of AI SDK and channel SDK imports across Website, Messenger, and WhatsApp.
 
 ## 7. Risks
-- SQLite test runs do not prove MySQL 8.x composite FK enforcement -> M2 CI must run `NT-08` on MySQL 8.x.
-- `Staff(shop)` single-shop invariant (`membership_shop_scopes` count == 1) must be enforced atomically in membership management transactions (cannot be expressed solely by a standard MySQL FK).
+- Meta/WhatsApp 24h messaging window expiry during a delayed handoff timeout -> handled cleanly via `SKIPPED_WINDOW_EXPIRED` + `handoff.apology_skipped_window` audit (never retries indefinitely or toggles to `AI`).
 
 ## 8. Research References
-- Grounded in [ADR 0004](docs/decisions/0004-tenant-isolation.md), [ADR 0005](docs/decisions/0005-scratch-rebuild-and-m0-os.md), [SECRETS_AND_TENANCY.md](docs/architecture/SECRETS_AND_TENANCY.md), and approved [M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md).
+- Grounded in accepted [ADR 0006](docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md), approved [M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md), and [BUSINESS_RULES.md](docs/product/BUSINESS_RULES.md).
 
 ## 9. Test Strategy
-- Design-only batch: verify structural/link/fixture integrity locally (`validate.py`, `test_validator.py`, `run_fake.py`, `eval/run_eval.py`) and via GitHub Actions CI (`engineering-os.yml`, `ci.yml`).
-- Runtime enforcement tests (`NT-01`–`NT-08`) become mandatory M2 CI gates (including MySQL 8.x).
+- Design-only batch: verify locally (`validate.py`, `test_validator.py`, `run_fake.py`, `eval/run_eval.py`) and via GitHub Actions CI (`engineering-os.yml`, `ci.yml`).
+- Runtime behavioral tests (`CH-01`–`CH-10`) become mandatory M2 CI gates alongside `NT-01`–`NT-08`.
 
 ## 10. Implementation Evidence
-- **Implemented:** `ADR 0006`, ADR index update, `TENANCY_AND_ROLES.md` sync, and B1 handoff docs on `m1/phase-b-design`.
-- **Tests written:** Negative test specification `NT-01`–`NT-08` in `ADR 0006` §5 (no app code in M1).
+- **Implemented:** `ADR 0007`, `ADR 0006` `Accepted` status update, ADR index, and B2 handoff docs on `m1/phase-b-design`.
+- **Tests written:** Deterministic test specs `CH-01`–`CH-10` in `ADR 0007` §5 (no app code in M1).
 - **Tests executed & passed (local prior to commit):** `validate.py`, `test_validator.py` (6/6), `run_fake.py`, `eval/run_eval.py` (6/6).
 - **Tests failed:** `0`.
 - **Not tested locally:** `platform/` PHPUnit suite (untouched; verified by GitHub Actions `ci.yml` on push).
-- **Independently reviewed:** Not yet (B1 awaits Reviewer ChatGPT check before B2).
+- **Independently reviewed:** Not yet (B2 awaits Reviewer ChatGPT approval before B3).
 - **UI changes / Deployed:** `No` / `No`.
 
 ## 11. Open Questions
-- None blocking B1.
+- None blocking B2.
 
 ## 12. Required Approvals
-- **Reviewer (Architecture Authority):** Confirm B1 (`ADR 0006`) + green CI pass before proceeding to **B2** (`ADR 0007` & `ADR 0008`).
+- **Reviewer (Architecture Authority):** Confirm B2 (`ADR 0007`) + green CI pass and authorize **B3** scope.
