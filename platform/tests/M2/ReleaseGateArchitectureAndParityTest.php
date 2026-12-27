@@ -245,4 +245,32 @@ class ReleaseGateArchitectureAndParityTest extends M2MysqlTestCase
         $cancelled = app(OrderCancellationService::class)->cancel($a['tenant']->id, $a['shop']->id, $order->id, 'E2E cancel', 'merchant', $a['user']->id);
         $this->assertSame('cancelled', $cancelled->status);
     }
+
+    public function test_production_redis_queue_webhook_and_env_example_config_safety(): void
+    {
+        // Queue retry_after MUST exceed M2 job timeout (30s) to prevent duplicate mid-flight execution.
+        $this->assertGreaterThan(30, (int) config('queue.connections.database.retry_after'));
+        $this->assertGreaterThan(30, (int) config('queue.connections.redis.retry_after'));
+
+        // Redis queue/lock DB (0) MUST stay isolated from cache/rate-limit DB (1).
+        $this->assertNotSame(
+            (string) config('database.redis.default.database'),
+            (string) config('database.redis.cache.database'),
+        );
+        $this->assertSame('cache', (string) config('cache.stores.redis.connection'));
+
+        // Webhook replay window bounded & sane.
+        $window = (int) config('webhooks.replay_window_seconds');
+        $this->assertGreaterThanOrEqual(30, $window);
+        $this->assertLessThanOrEqual(600, $window);
+
+        // .env.example documents M2 prod keys with strictly blank secret values.
+        $envExample = (string) file_get_contents(base_path('.env.example'));
+        foreach (['META_APP_SECRET=', 'WHATSAPP_APP_SECRET=', 'WEBHOOK_REPLAY_WINDOW_SECONDS=300', 'REDIS_CACHE_DB=1', 'SESSION_SECURE_COOKIE=', 'LOG_DAILY_DAYS=14'] as $needle) {
+            $this->assertStringContainsString($needle, $envExample);
+        }
+        foreach (['META_APP_SECRET', 'WHATSAPP_APP_SECRET', 'MESSENGER_APP_SECRET', 'GEMINI_API_KEY'] as $secretKey) {
+            $this->assertMatchesRegularExpression("/^{$secretKey}=$/m", $envExample, "{$secretKey} must stay blank in .env.example.");
+        }
+    }
 }
