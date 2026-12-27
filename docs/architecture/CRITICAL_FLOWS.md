@@ -56,7 +56,7 @@ sequenceDiagram
 
 ### Flow C — External Authoritative Sync (`D1`, `P06`, `ADR 0009`)
 1. Merchant site/API sends signed webhook -> raw-body HMAC (`403` fail) -> server-resolved `(tenant_id, shop_id, product_source_id)` -> unique `external_event_id` dedup -> queued `TenantAwareJob`.
-2. Worker acquires `lockForUpdate` on `availability_records` -> drops `incoming_version <= last_source_version` (or older `occurred_at`) as `IGNORED_STALE` + audit; newer updates apply atomically. `INTERNAL` shops reject external webhooks (`409`); `EXTERNAL_API` shops reject manual stock overwrites (`422`).
+2. Worker acquires `lockForUpdate` on `availability_records` -> stale check: **`source_version` is strictly authoritative whenever available** (`incoming_source_version <= last_source_version` -> `IGNORED_STALE` + audit; a higher `incoming_source_version` applies unconditionally — **timestamp skew never rejects a higher version**). **`occurred_at` is evaluated ONLY when no `source_version` is provided** (`incoming_occurred_at <= last_source_occurred_at` -> `IGNORED_STALE` + audit). Accepted updates apply atomically and advance `last_source_version` / `last_source_occurred_at` / `synced_at`. `INTERNAL` shops reject external webhooks (`409`); `EXTERNAL_API` shops reject manual stock overwrites (`422`).
 
 ## 3. M1 Architectural Evaluation for M2 Commitments (Closing M0 R1)
 - **AI Transport (`laravel/ai` vs Thin HTTP Adapter):** **Defer lock to M2 spike behind `AiGatewayContract` (`ADR 0008`).** Adopt `laravel/ai` in M2 only if it supports Laravel 13 + per-merchant runtime BYOK keys + structured output + deterministic fakes cleanly; otherwise implement a thin Laravel `Http` adapter. Domain remains untouched either way.

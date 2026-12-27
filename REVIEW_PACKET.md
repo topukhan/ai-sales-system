@@ -19,8 +19,8 @@ Deliver M1 Phase B5 (3-channel thin adapter integration flows, unified 46-test g
 | 5 | Local checks + CI green; zero app/UI/prod changes | **Ready for M1 Review** | `validate.py`, `test_validator.py` (6/6), `run_fake.py`, `eval` (6/6), `git diff main --stat`, CI on pushed HEAD |
 | 6 | Independent Reviewer M1 approval & Topu M1 sign-off | **Pending** | Awaits Reviewer ChatGPT M1 verdict + Topu sign-off before M2 |
 
-## 4. Proposed Changes (B5 on `m1/phase-b-design` on top of approved B1–B4 `a3da069`)
-- **Added:** [docs/architecture/CRITICAL_FLOWS.md](docs/architecture/CRITICAL_FLOWS.md) (Website/Messenger/WhatsApp thin adapter table, end-to-end sequences preserving B1–B4, M1 stack evaluation), [docs/engineering/GOLDEN_TEST_SPECS.md](docs/engineering/GOLDEN_TEST_SPECS.md) (`CI-01`–`CI-08`, 7-safeguard traceability, 164 v1 + 6 Python eval salvage map).
+## 4. Proposed Changes (B5 + Flow C fix on `m1/phase-b-design` on top of approved B1–B4 `a3da069`)
+- **Added / Fixed:** [docs/architecture/CRITICAL_FLOWS.md](docs/architecture/CRITICAL_FLOWS.md) (Website/Messenger/WhatsApp thin adapter table, end-to-end sequences preserving B1–B4, **Flow C fixed**: `source_version` strictly authoritative whenever available, `occurred_at` used ONLY if no version, timestamp skew never rejects a higher version; M1 stack evaluation), [docs/engineering/GOLDEN_TEST_SPECS.md](docs/engineering/GOLDEN_TEST_SPECS.md) (`CI-01`–`CI-08`, 7-safeguard traceability, 164 v1 + 6 Python eval salvage map).
 - **Updated:** [docs/decisions/0009-orders-identity-payments-and-external-sync.md](docs/decisions/0009-orders-identity-payments-and-external-sync.md) (`Accepted` only — B1–B4 decisions 100% intact), [docs/decisions/README.md](docs/decisions/README.md), [CURRENT_STATE.md](CURRENT_STATE.md), [REVIEW_PACKET.md](REVIEW_PACKET.md), [docs/project/HANDOFF.md](docs/project/HANDOFF.md).
 
 ## 5. Affected Modules
