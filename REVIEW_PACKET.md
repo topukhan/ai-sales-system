@@ -1,59 +1,51 @@
-# Review Packet (`REVIEW_PACKET.md`) — M1 Phase B5 & M1 Exit Review
+# Review Packet (`REVIEW_PACKET.md`) — M2 Node 2.1 (Audit & Implementation Inventory)
 
-> **Status:** M1 Phase A & B1–B4 **APPROVED** (`ADR 0006–0009` Accepted, kept intact); **B5 complete** (`channel integration, keep B1-B4 intact, tests+CI evidence, then M1 review`). Submitting **B5 + Complete M1 Exit Package** on `m1/phase-b-design`. Zero app code, zero migrations, zero UI changes, zero deploy. **M2 NOT authorized.**
+> **Status:** M1 merged into `main` (`c5cfc0a`); **M2 authorized — Node 2.1 only** (`audit/inventory`, `M2_IMPLEMENTATION_INVENTORY.md`). Zero business logic, zero architecture changes, zero app/UI code changes, zero secrets, zero deploy. **Node 2.2 paused until Reviewer approves 2.1.**
 
 ## 1. Objective
-Deliver M1 Phase B5 (3-channel thin adapter integration flows, unified 46-test golden/negative specification + 164 v1 salvage test map, and M1 stack validation) while keeping B1–B4 intact, and close **M1 — Domain & Architecture Foundation** for Reviewer approval and Topu sign-off.
+Audit `platform/` at `main` (`c5cfc0a`) against accepted M1 ADRs (`0006–0009`), `CRITICAL_FLOWS.md`, and `GOLDEN_TEST_SPECS.md`, map every requirement vs existing implementation, document prioritized gaps/risks, and produce [docs/project/M2_IMPLEMENTATION_INVENTORY.md](docs/project/M2_IMPLEMENTATION_INVENTORY.md).
 
 ## 2. Business Context
-- Locked Policy Baseline `P01–P08` & Locked Decisions `D1–D3` in [BUSINESS_RULES.md](docs/product/BUSINESS_RULES.md) and [INTENT.md](INTENT.md).
-- Locked hierarchy `TENANT -> MULTIPLE SHOPS -> CHANNELS` (Website, Facebook Messenger, WhatsApp sharing one sales core).
+- Topu merged M1 (`PR #1` -> `c5cfc0a`) and authorized M2 in 10 reviewer-gated nodes (`2.1`–`2.10`).
+- Locked `P01–P08`, `D1–D3`, and `ADR 0006–0009` remain unchanged.
 
-## 3. Requirements & M1 Exit Acceptance Checklist ([M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md) §7)
-| # | M1 Criterion | Status | Evidence |
-|---:|---|---|---|
-| 1 | Phase A approved & Phase B authorized | **Approved (Reviewer)** | `f9b38e1` APPROVED; B1–B4 APPROVED (`d0890f2`, `4feabae`, `dc3edbf`, `a3da069`) |
-| 2 | `P01–P08` & `D1–D3` consistent, zero contradictions | **Ready for M1 Review** | `INTENT.md`, `BUSINESS_RULES.md`, `TENANCY_AND_ROLES.md`, `ADR 0006–0009` |
-| 3 | All 7 mandatory safeguards codified in ADRs, flows & tests | **Ready for M1 Review** | [GOLDEN_TEST_SPECS.md](docs/engineering/GOLDEN_TEST_SPECS.md) §2 (46 deterministic tests: `NT` 8, `CH` 10, `PA` 10, `OS` 10, `CI` 8) |
-| 4 | B1–B5 exit criteria & M1 stack evaluation (`laravel/ai`, Inertia/Vue) | **Ready for M1 Review** | `ADR 0006–0009` + [CRITICAL_FLOWS.md](docs/architecture/CRITICAL_FLOWS.md) §3 + 164 v1 test buckets mapped |
-| 5 | Local checks + CI green; zero app/UI/prod changes | **Ready for M1 Review** | `validate.py`, `test_validator.py` (6/6), `run_fake.py`, `eval` (6/6), `git diff main --stat`, CI on pushed HEAD |
-| 6 | Independent Reviewer M1 approval & Topu M1 sign-off | **Pending** | Awaits Reviewer ChatGPT M1 verdict + Topu sign-off before M2 |
+## 3. Requirements (Reviewer M2.1 Directive)
+1. Checkout `main` `c5cfc0a` and read M1 ADRs/docs -> Done (`m2/node-2-1-inventory` branched from `c5cfc0a`).
+2. Inspect Laravel, DB migrations, frontend, tests, and CI -> Done empirically (43 app files, 17 migrations / 11 custom tables, 8 JS/Vue + 9 Blade, 27 PHPUnit files / 164 tests, `ci.yml`).
+3. Map requirements vs existing & list gaps/risks in `docs/project/M2_IMPLEMENTATION_INVENTORY.md` -> Done.
+4. No business logic, no architecture changes, no secrets, CI green -> Verified.
 
-## 4. Proposed Changes (B5 + Flow C fix on `m1/phase-b-design` on top of approved B1–B4 `a3da069`)
-- **Added / Fixed:** [docs/architecture/CRITICAL_FLOWS.md](docs/architecture/CRITICAL_FLOWS.md) (Website/Messenger/WhatsApp thin adapter table, end-to-end sequences preserving B1–B4, **Flow C fixed**: `source_version` strictly authoritative whenever available, `occurred_at` used ONLY if no version, timestamp skew never rejects a higher version; M1 stack evaluation), [docs/engineering/GOLDEN_TEST_SPECS.md](docs/engineering/GOLDEN_TEST_SPECS.md) (`CI-01`–`CI-08`, 7-safeguard traceability, 164 v1 + 6 Python eval salvage map).
-- **Updated:** [docs/decisions/0009-orders-identity-payments-and-external-sync.md](docs/decisions/0009-orders-identity-payments-and-external-sync.md) (`Accepted` only — B1–B4 decisions 100% intact), [docs/decisions/README.md](docs/decisions/README.md), [CURRENT_STATE.md](CURRENT_STATE.md), [REVIEW_PACKET.md](REVIEW_PACKET.md), [docs/project/HANDOFF.md](docs/project/HANDOFF.md).
+## 4. Proposed Changes (`m2/node-2-1-inventory` from `main` `c5cfc0a`)
+- **Added:** [docs/project/M2_IMPLEMENTATION_INVENTORY.md](docs/project/M2_IMPLEMENTATION_INVENTORY.md) (exact stack/codebase snapshot, 10-row M1-vs-existing map, P0–P2 gaps/risks, M2.2–M2.10 gate matrix).
+- **Updated:** [CURRENT_STATE.md](CURRENT_STATE.md), [REVIEW_PACKET.md](REVIEW_PACKET.md), [docs/project/HANDOFF.md](docs/project/HANDOFF.md).
 
 ## 5. Affected Modules
-- Design, ADR, and governance docs only (`docs/architecture/`, `docs/decisions/`, `docs/engineering/`, `docs/product/`, `docs/project/`, root `INTENT.md`, `CURRENT_STATE.md`, `REVIEW_PACKET.md`).
-- **Untouched throughout M1:** `main` (`d5c4ba0`), `archive/pre-rebuild-v1` (`711f55e`), all `platform/*`, `tools/*`, `.github/*`, legacy Python code.
+- Project/governance docs only (`docs/project/`, root `CURRENT_STATE.md`, `REVIEW_PACKET.md`).
+- **Untouched:** `main` (`c5cfc0a`), `archive/pre-rebuild-v1` (`711f55e`), all `platform/*`, `docs/decisions/*`, `docs/architecture/*`, `tools/*`, `.github/*`, legacy Python.
 
 ## 6. Architectural Implications
-- Unifies Website, Messenger, and WhatsApp through one `InboundChannelMessageDTO -> SalesConversationOrchestrator -> OrderService -> OutboundChannelAdapter` pipeline with zero adapter-level business logic.
-- Closes M0 R1 cleanly: `laravel/ai` vs thin HTTP client stays swappable behind `AiGatewayContract` (`ADR 0008`) for an M2 spike; Inertia.js v2 + Vue 3 + strict TS recommended for Merchant Dashboard with standalone minimal Widget JS.
+- None (audit-only node; confirms `platform/` already runs Laravel `^13.17` / PHP `^8.3` / Vue `^3.5` / Vite `^8` / Tailwind `^4`, avoiding a framework upgrade detour before Node 2.2).
 
 ## 7. Risks
-- Meta/WhatsApp 24h window expiry (`CI-06`) and MySQL 8.x composite FK enforcement (`NT-08`) must be verified in M2 CI against real MySQL 8.x containers.
-- `laravel/ai` runtime per-merchant BYOK key switching must pass an M2 spike before adoption; fallback is a thin `Http` client adapter behind `AiGatewayContract`.
+- Top P0 gaps surfaced in `M2_IMPLEMENTATION_INVENTORY.md` §3: (1) CI runs `php artisan test` on SQLite only, not MySQL 8.4 (hiding `NT-08` composite FK & lock bugs); (2) 8+ controllers lack D2 Role×Shop Policies; (3) webhook/widget paths run synchronously without pre-send `lockForUpdate` recheck.
 
 ## 8. Research References
-- Grounded in M0 research (`LARAVEL_ECOSYSTEM.md`, `NUNO_MADURO_PRACTICES.md`, `SALVAGE_INVENTORY.md`), approved Phase A (`M1_PHASE_A_DESIGN.md`), and accepted `ADR 0006–0009`.
+- Direct codebase inspection at `c5cfc0a` (`platform/composer.json`, `package.json`, `app/`, `database/migrations/`, `routes/web.php`, `resources/`, `tests/`, `.github/workflows/ci.yml`) cross-referenced against `ADR 0006–0009`, `CRITICAL_FLOWS.md`, and `GOLDEN_TEST_SPECS.md`.
 
 ## 9. Test Strategy
-- M1 verification: `validate.py`, `test_validator.py` (6/6), `run_fake.py`, `eval/run_eval.py` (6/6), `git diff main --stat`, and GitHub Actions CI (`engineering-os.yml`, `ci.yml`).
-- M2/M3 executable gate: all 46 deterministic specs in `GOLDEN_TEST_SPECS.md` + migrated 164 v1 behavioral buckets & 6 Bangla/Banglish evals.
+- Audit-only node: run `validate.py`, `test_validator.py` (6/6), `run_fake.py`, `eval/run_eval.py` (6/6), and verify green GitHub Actions CI (`engineering-os.yml`, `ci.yml`).
 
 ## 10. Implementation Evidence
-- **Implemented:** Complete M1 Phase A + B1–B5 design package (`ADR 0006–0009`, `CRITICAL_FLOWS.md`, `GOLDEN_TEST_SPECS.md`, synced docs) on `m1/phase-b-design`. B1–B4 intact.
-- **Tests written:** 46 deterministic behavioral/negative test specs across `ADR 0006–0009` and `GOLDEN_TEST_SPECS.md` (no app code in M1).
+- **Implemented:** `docs/project/M2_IMPLEMENTATION_INVENTORY.md` + state/review/handoff updates on `m2/node-2-1-inventory`. Zero business logic or architecture changes.
+- **Tests written:** None (audit-only node; M2.2–M2.9 test gate map recorded in inventory §4).
 - **Tests executed & passed (local prior to commit):** `validate.py`, `test_validator.py` (6/6), `run_fake.py`, `eval/run_eval.py` (6/6).
 - **Tests failed:** `0`.
-- **Not tested locally:** `platform/` PHPUnit suite (untouched in M1; verified green in GitHub Actions `ci.yml` on push).
-- **Independently reviewed:** Phase A & B1–B4 APPROVED; B5 & overall M1 Exit await Reviewer ChatGPT final approval.
+- **Not tested locally:** `platform/` PHPUnit suite (untouched in M2.1; verified by GitHub Actions `ci.yml` on push).
+- **Independently reviewed:** Not yet (awaits Reviewer approval before M2.2).
 - **UI changes / Deployed:** `No` / `No`.
 
 ## 11. Open Questions
-- None blocking M1 exit (`P01–P08` & `D1–D3` locked; `laravel/ai` vs thin HTTP adapter deferred cleanly to M2 spike behind `AiGatewayContract`).
+- None blocking M2.1.
 
 ## 12. Required Approvals
-- **Reviewer (Architecture Authority):** Approve B5 (`CRITICAL_FLOWS.md`, `GOLDEN_TEST_SPECS.md`) and grant **M1 Final Approval**.
-- **Topu (Product Owner):** Grant **M1 Exit Sign-Off**, authorize merge of `m1/phase-b-design` into `main`, and explicitly authorize **M2 — Technical Foundation** when ready.
+- **Reviewer (Architecture Authority):** Approve M2.1 (`M2_IMPLEMENTATION_INVENTORY.md` + green CI) and authorize **M2.2** (schema & models).
