@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\M2\InboxController;
+use App\Http\Controllers\M2\OrderController;
 use App\Http\Controllers\M2\ProductSourceController;
 use App\Http\Controllers\M2\ShopAccessController;
 use App\Http\Controllers\M2\ShopOperationsController;
@@ -65,9 +66,15 @@ Route::middleware('auth')->prefix('m2')->group(function (): void {
             Route::post('/inbox/conversations/{conversation}/replies', [InboxController::class, 'reply']);
 
             Route::get('/conversations/{conversation}', [ShopOperationsController::class, 'showConversation']);
-            Route::get('/orders/{order}', [ShopOperationsController::class, 'showOrder']);
-            Route::post('/orders/{order}/payments/{submission}/verify', [ShopOperationsController::class, 'verifyPayment']);
-            Route::delete('/orders/{order}', [ShopOperationsController::class, 'deleteOrder']);
+
+            Route::get('/orders', [OrderController::class, 'index']);
+            Route::post('/orders', [OrderController::class, 'store']);
+            Route::get('/orders/{order}', [OrderController::class, 'show']);
+            Route::post('/orders/{order}/confirm', [OrderController::class, 'confirm']);
+            Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel']);
+            Route::post('/orders/{order}/payments', [OrderController::class, 'submitPaymentProof']);
+            Route::post('/orders/{order}/payments/{submission}/verify', [OrderController::class, 'verifyPayment']);
+            Route::delete('/orders/{order}', [OrderController::class, 'destroy']);
         });
     });
 });

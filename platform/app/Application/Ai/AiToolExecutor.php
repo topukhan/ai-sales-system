@@ -5,16 +5,18 @@ declare(strict_types=1);
 namespace App\Application\Ai;
 
 use App\Application\Catalog\AuthoritativeCatalogQueryService;
+use App\Application\Orders\PaymentService;
 use App\Domain\Ai\Services\AiToolAllowlistValidator;
 use App\Domain\Audit\Models\AuditLog;
+use App\Domain\Orders\Exceptions\OrderDomainException;
 use App\Domain\Orders\Models\Order;
-use App\Domain\Orders\Models\OrderPaymentSubmission;
 
 final class AiToolExecutor
 {
     public function __construct(
         private readonly AiToolAllowlistValidator $validator,
         private readonly AuthoritativeCatalogQueryService $catalogQuery,
+        private readonly PaymentService $paymentService,
     ) {}
 
     /**
@@ -98,18 +100,16 @@ final class AiToolExecutor
             return;
         }
 
-        // P04: AI ONLY submits payment proof as 'submitted'; Order.status & advance_paid NEVER change here.
-        $submission = OrderPaymentSubmission::query()->create([
-            'tenant_id' => $tenantId,
-            'shop_id' => $shopId,
-            'order_id' => $order->id,
-            'method' => is_string($args['method'] ?? null) ? substr(trim($args['method']), 0, 32) : 'bkash',
-            'reference' => is_string($args['reference'] ?? null) ? substr(trim($args['reference']), 0, 191) : null,
-            'status' => 'submitted',
-            'submitted_amount' => isset($args['submitted_amount']) && is_numeric($args['submitted_amount']) && (float) $args['submitted_amount'] >= 0
-                ? number_format((float) $args['submitted_amount'], 2, '.', '')
-                : null,
-        ]);
+        try {
+            $submission = $this->paymentService->submitPaymentProof($tenantId, $shopId, (int) $order->id, $args, 'customer');
+        } catch (OrderDomainException) {
+            $this->audit($tenantId, $shopId, 'ai.tool_denied', $conversationId, [
+                'tool' => 'submitPaymentProof',
+                'reason' => 'order_payment_state_ineligible',
+            ]);
+
+            return;
+        }
 
         $this->audit($tenantId, $shopId, 'ai.payment_claim_submitted', $conversationId, [
             'order_id' => (int) $order->id,
