@@ -54,10 +54,9 @@ An **open-source (MIT), multi-tenant AI Sales Assistant platform** built as a mo
 - **Provider-neutral AI & typed conversation state machine:** Separate AI transport, prompt versioning, context preparation, explicit state machine with typed slots (distinguishing AI-inferred, customer-provided, merchant-verified, and authoritative data), validation, tools, and channel delivery.
 - **Queues & webhook reliability:** Inbound webhooks verify signatures/identities, persist idempotent events, dispatch queued jobs, and return promptly; duplicate events/retries produce no duplicate business effects.
 
-## 8. Open Business Decisions (Deferred to M1 — Topu Approval Required)
-The following business policies are explicitly **OPEN** (approved by Topu & Reviewer on 2026-12-26 to remain OPEN during M0 and resolve in M1):
-1. **Refunds & returns policy defaults** (and post-confirmation cancellation rules).
-2. **Human handoff SLA & notification channels** (dashboard-only vs email/push/webhook alerts).
-3. **Partial advance payment verification flow** (manual proof capture vs payment link integration for bKash/Nagad + remaining COD).
-4. **Data retention & automated Meta/customer data-deletion execution policy**.
-5. **Multi-shop team permission scope** (tenant-wide roles vs shop-scoped staff assignments).
+## 8. Locked M1 Policy Baseline & Remaining Open Business Decisions
+- **Locked Policy Baseline (`P01–P08`, 2026-12-27):** See [docs/product/BUSINESS_RULES.md](docs/product/BUSINESS_RULES.md) and [docs/architecture/M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md) — covers refunds (P01), unknown→`HUMAN` + admin AI/HUMAN control (P02), configurable handoff timeout with single idempotent apology & no auto-return (P03), AI never verifying payment / screenshot ≠ verified / admin confirms (P04), normalized phone primary + conversation ID + duplicate=warning (P05), external authority with verified idempotent stale-protected webhooks (P06), order never delete / cancel only (P07), and scoped RBAC-ready with full RBAC deferred (P08).
+- **Remaining `OPEN` business decisions (Topu approval required before M1 Phase B):**
+  1. **D1:** Data retention & customer/Meta data-deletion execution vs P07 (recommended: anonymize/redact PII while preserving immutable non-PII order/audit records).
+  2. **D2:** Minimal role capability split under P08 (`owner`/`admin` vs `staff` permissions).
+  3. **D3:** First-release merchant handoff alert channel (recommended: dashboard inbox indicator only; email/push deferred).
