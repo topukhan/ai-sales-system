@@ -5,10 +5,18 @@ namespace App\Providers;
 use App\Ai\AiProvider;
 use App\Ai\FakeProvider;
 use App\Ai\GeminiProvider;
+use App\Domain\Tenancy\Authorization\RoleScopeAuthorizer;
+use App\Domain\Tenancy\Context\ContextStore;
+use App\Domain\Tenancy\Enums\M2Action;
+use App\Domain\Tenancy\Enums\Role;
+use App\Domain\Tenancy\Models\TenantMembership;
+use App\Domain\Tenancy\Policies\M2Policy;
 use App\Messenger\GraphMessengerClient;
 use App\Messenger\MessengerClient;
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -22,6 +30,9 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(AiProvider::class, fn () => config('ai.provider') === 'gemini' ? new GeminiProvider : new FakeProvider);
         $this->app->bind(MessengerClient::class, GraphMessengerClient::class);
+        $this->app->scoped(ContextStore::class, fn () => new ContextStore);
+        $this->app->singleton(RoleScopeAuthorizer::class, fn () => new RoleScopeAuthorizer);
+        $this->app->scoped(M2Policy::class, fn ($app) => new M2Policy($app->make(ContextStore::class), $app->make(RoleScopeAuthorizer::class)));
     }
 
     /**
@@ -29,6 +40,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        foreach (M2Action::cases() as $action) {
+            Gate::define($action->value, fn (User $user, ?int $shopId = null): bool => app(M2Policy::class)->allows($user, $action, $shopId));
+        }
+
+        Gate::define('m2.membership.create', fn (User $user, Role $requestedRole): bool => app(M2Policy::class)->createMembership($user, $requestedRole));
+        Gate::define('m2.membership.manage', fn (User $user, TenantMembership $target, ?Role $requestedRole = null): bool => app(M2Policy::class)->manageMembership($user, $target, $requestedRole));
         // Widget limits keyed by IP + widget public_id (tenant-aware): one
         // widget exhausted from an IP does not block another merchant's
         // widget from the same IP. Limits read from config per request.

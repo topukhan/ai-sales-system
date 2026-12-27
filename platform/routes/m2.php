@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Http\Controllers\M2\ShopAccessController;
+use App\Http\Controllers\M2\ShopOperationsController;
+use App\Http\Controllers\M2\TeamMembershipController;
+use App\Http\Controllers\M2\TenantController;
+use App\Http\Middleware\M2\ResolveShopContext;
+use App\Http\Middleware\M2\ResolveTenantContext;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware('auth')->prefix('m2')->group(function (): void {
+    Route::post('/tenant/switch', [TenantController::class, 'switchTenant']);
+
+    Route::middleware(ResolveTenantContext::class)->group(function (): void {
+        Route::delete('/tenant', [TenantController::class, 'destroyTenant']);
+        Route::get('/audit-logs', [TenantController::class, 'auditLogs']);
+
+        Route::get('/memberships', [TeamMembershipController::class, 'index']);
+        Route::post('/memberships', [TeamMembershipController::class, 'store']);
+        Route::patch('/memberships/{membership}', [TeamMembershipController::class, 'update']);
+        Route::delete('/memberships/{membership}', [TeamMembershipController::class, 'destroy']);
+
+        Route::post('/shops', [ShopAccessController::class, 'storeShop']);
+
+        Route::middleware(ResolveShopContext::class)->prefix('shops/{shop}')->group(function (): void {
+            Route::get('/', [ShopAccessController::class, 'showShop']);
+            Route::patch('/', [ShopAccessController::class, 'updateShop']);
+            Route::put('/secrets', [ShopAccessController::class, 'updateSecret']);
+            Route::post('/channels', [ShopAccessController::class, 'storeChannel']);
+            Route::post('/product-sources', [ShopAccessController::class, 'storeProductSource']);
+            Route::put('/policy', [ShopAccessController::class, 'updatePolicy']);
+            Route::get('/products', [ShopAccessController::class, 'indexProducts']);
+            Route::post('/products', [ShopAccessController::class, 'storeProduct']);
+
+            Route::get('/conversations/{conversation}', [ShopOperationsController::class, 'showConversation']);
+            Route::get('/orders/{order}', [ShopOperationsController::class, 'showOrder']);
+            Route::post('/orders/{order}/payments/{submission}/verify', [ShopOperationsController::class, 'verifyPayment']);
+            Route::delete('/orders/{order}', [ShopOperationsController::class, 'deleteOrder']);
+        });
+    });
+});
