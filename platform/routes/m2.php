@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\M2\ProductSourceController;
 use App\Http\Controllers\M2\ShopAccessController;
 use App\Http\Controllers\M2\ShopOperationsController;
 use App\Http\Controllers\M2\TeamMembershipController;
@@ -30,9 +31,14 @@ Route::middleware('auth')->prefix('m2')->group(function (): void {
             Route::put('/secrets', [ShopAccessController::class, 'updateSecret']);
             Route::post('/channels', [ShopAccessController::class, 'storeChannel']);
             Route::post('/product-sources', [ShopAccessController::class, 'storeProductSource']);
+            Route::put('/product-sources/{source}', [ProductSourceController::class, 'updateSource']);
+            Route::post('/product-sources/{source}/pull', [ProductSourceController::class, 'pull']);
+            Route::post('/product-sources/{source}/sync', [ProductSourceController::class, 'syncItem']);
             Route::put('/policy', [ShopAccessController::class, 'updatePolicy']);
             Route::get('/products', [ShopAccessController::class, 'indexProducts']);
             Route::post('/products', [ShopAccessController::class, 'storeProduct']);
+            Route::patch('/products/{product}/availability', [ProductSourceController::class, 'updateManualAvailability']);
+            Route::get('/catalog/{product}', [ProductSourceController::class, 'showAuthoritativeProduct']);
 
             Route::get('/conversations/{conversation}', [ShopOperationsController::class, 'showConversation']);
             Route::get('/orders/{order}', [ShopOperationsController::class, 'showOrder']);
