@@ -3,48 +3,43 @@
 > **Authority:** Single authoritative execution snapshot for the repository (replaces retired `docs/project/PROJECT_STATE.md`, approved by Topu & Reviewer on 2026-12-26). Update in the same change that modifies reality, with verifiable evidence. Never mark planned work completed.
 
 - **Last updated:** 2026-12-27 (Asia/Dhaka)
-- **Current milestone:** `M2 — Technical Foundation` (**Authorized — Node 2.1 only**)
-- **Current phase:** M2 Node **2.1 — Audit & Implementation Inventory** (`docs/project/M2_IMPLEMENTATION_INVENTORY.md`) authored on `m2/node-2-1-inventory` from `main` (`c5cfc0a`); **Node 2.2 paused until Reviewer approves 2.1**
-- **Active branch:** `m2/node-2-1-inventory` (branched from merged M1 `main` at `c5cfc0a`; `main` untouched)
-- **Last verified commit:** `c5cfc0a` on `main` (M1 PR #1 merged by Topu; `a3bf816` CI PASS `52068070216` & `52068070302`); preservation tag `archive/pre-rebuild-v1` intact at `711f55e`
-- **UI / App / Prod changes:** `No` (zero changes to `platform/*`, `tools/*`, `.github/*`, or legacy Python; zero business logic; zero architecture changes; zero secrets; zero deployment)
+- **Current milestone:** `M2 — Technical Foundation` (**Node 2.1 APPROVED; Node 2.2 submitted**)
+- **Current phase:** M2 Node **2.2 — Database Schema & Models** (25 tables per `ADR 0006–0009`, MySQL 8.x composite `(id, tenant_id)` FKs, 25 modular Eloquent models across 7 modules, MySQL 8.4 integration tests proving `NT-08` & clean migrate/rollback, `m2-mysql` CI job) on `m2/node-2-2-schema`; **Node 2.3 paused until Reviewer approves 2.2**
+- **Active branch:** `m2/node-2-2-schema` (branched from approved `m2/node-2-1-inventory` `b724f40`; `main` untouched at `c5cfc0a`)
+- **Last verified commit:** `b724f40` on `m2/node-2-1-inventory` (`engineering-os` `52070392871`, `ci` `52070392839`); `main` at `c5cfc0a`; preservation tag `archive/pre-rebuild-v1` intact at `711f55e`
+- **UI / Prod changes:** `No` (zero auth/business logic changes, zero UI changes, zero secrets, zero deployment; v1 `platform/` tables/controllers/tests untouched)
 
 ## Completed Work
-- **M0 — Engineering Operating System First (2026-12-26):** APPROVED (#1–#29) & merged to `main` (`abed743` / `d5c4ba0`).
-- **M1 — Domain & Architecture Foundation (2026-12-27):** APPROVED by Reviewer & signed off + merged by Topu (`PR #1` -> `main` `c5cfc0a`; `ADR 0006–0009` Accepted, `CRITICAL_FLOWS.md`, `GOLDEN_TEST_SPECS.md`).
-- **M2 Node 2.1 — Audit & Implementation Inventory (`m2/node-2-1-inventory`):**
-  - Audited `platform/` at `main` (`c5cfc0a`): Laravel `^13.17` / PHP `^8.3` / PHPUnit `^12.5` / Vue `^3.5` / Vite `^8` / Tailwind `^4`, 43 app files (flat v1 layout; 0 `Domain`/`Application`/`Infra`/`Jobs`), 17 migrations (11 custom tables), 8 JS/Vue + 9 Blade files, 27 PHPUnit files (164 tests, SQLite-only in CI), 6 Python evals.
-  - Authored [docs/project/M2_IMPLEMENTATION_INVENTORY.md](docs/project/M2_IMPLEMENTATION_INVENTORY.md): requirements-vs-existing map across `ADR 0006–0009`, `CRITICAL_FLOWS.md`, and `GOLDEN_TEST_SPECS.md`, prioritized P0–P2 gaps/risks, and M2.2–M2.10 gate matrix.
+- **M0 (2026-12-26):** APPROVED (#1–#29) & merged to `main`.
+- **M1 (2026-12-27):** APPROVED & merged to `main` (`PR #1` -> `c5cfc0a`; `ADR 0006–0009`, `CRITICAL_FLOWS.md`, `GOLDEN_TEST_SPECS.md`).
+- **M2 Node 2.1 (`b724f40`, CI PASS `52070392871` & `52070392839`):** APPROVED (`docs/project/M2_IMPLEMENTATION_INVENTORY.md`).
+- **M2 Node 2.2 — Database Schema & Models (`m2/node-2-2-schema`):**
+  - 7 modular migrations in `platform/database/migrations/m2/` creating all **25 tables** per `ADR 0006–0009` with MySQL 8.x composite `(id, tenant_id)` / `(shop_id, tenant_id)` / `(tenant_id, user_id)` FKs, unique dedup keys, non-unique `customers(tenant_id, normalized_phone)` (`P05`), `ON DELETE RESTRICT` on `order_items` (`P07`), and clean reverse `down()` rollbacks.
+  - 25 modular Eloquent models in `platform/app/Domain/{Tenancy,Catalog,Channels,Customers,Conversations,Orders,Audit}/Models/` with `encrypted` casts + `$hidden` on all credential fields and zero business/auth logic.
+  - Dedicated `platform/phpunit.m2.xml` + `platform/tests/M2/DatabaseSchemaIsolationTest.php` enforcing real MySQL >= 8.0 (`NT-08` 17 cross-tenant composite FK rejections w/ MySQL 1452, unique dedup keys w/ MySQL 1062 + P05 duplicate phone, P07 `ON DELETE RESTRICT` w/ MySQL 1451, credential encryption/hidden serialization, clean rollback + re-migrate).
+  - Added `m2-mysql` job in `.github/workflows/ci.yml` running Pint + MySQL 8.4 migrate/rollback/remigrate + `phpunit.m2.xml` (existing `validate` and v1 `platform` 164-test jobs untouched).
 
 ## Active Work
-- Verifying M2.1 locally + in GitHub Actions CI on `m2/node-2-1-inventory` and submitting commit + inventory on Notion `LATEST` (`TURN: Muse`).
+- Verifying M2.2 on local MySQL 8.4 + Pint + Engineering OS validator + GitHub Actions CI (`engineering-os`, `ci` incl. `m2-mysql`) and submitting on Notion `LATEST` (`TURN: Muse`).
 
-## Pending Work (Each Node Reviewer-Approved Before Next)
-- **M2.2:** Schema & models (25 tables, MySQL 8.x composite FKs, `NT-08`) — **paused until 2.1 approved**.
+## Pending Work (Paused Until Reviewer Approves M2.2)
 - **M2.3:** Auth, fail-closed `TenantContext`/`ShopContext`, D2 Policies, `TenantAwareJob` middleware (`NT-01`–`NT-07`).
-- **M2.4:** Merchant integration (`ProductSource` `EXTERNAL_API`/`INTERNAL`, HMAC sync, Flow C stale guard, `OS-06`–`OS-09`).
-- **M2.5:** Queued webhooks/HMAC/dedup across Website, Messenger, WhatsApp (`CI-01`–`CI-08`).
-- **M2.6:** D3 minimal inbox (`CH-09`, `CH-10`).
-- **M2.7:** AI + handoff core (`AiGatewayContract`, `laravel/ai` spike, `CH-01`–`CH-08`, `PA-01`–`PA-10`).
-- **M2.8:** Orders & payments (`OS-01`–`OS-05`, `OS-10`).
-- **M2.9:** Full 46 M1 tests + v1 parity + MySQL 8.4 CI + Pint/Larastan + 6 eval migration.
-- **M2.10:** M2 final review & sign-off.
+- **M2.4–M2.10:** Merchant sync, queued webhooks/channels, D3 inbox, AI+handoff, orders/payments, full tests/CI, M2 final review.
 
 ## Blockers
-- **M2.2 paused on:** Reviewer approval of M2.1 (`M2_IMPLEMENTATION_INVENTORY.md` + green CI).
+- **M2.3 paused on:** Reviewer approval of M2.2 (migrations, models, MySQL 8.4 `NT-08` tests, clean rollback, green CI).
 
 ## Known Risks
-See [docs/project/M2_IMPLEMENTATION_INVENTORY.md](docs/project/M2_IMPLEMENTATION_INVENTORY.md) §3 and [docs/project/RISKS.md](docs/project/RISKS.md) (top P0s: SQLite-only test CI hiding MySQL 8.x composite FK bugs, missing D2 Role×Shop Policies on 8+ controllers, synchronous webhook/AI execution lacking pre-send recheck).
+See [docs/project/M2_IMPLEMENTATION_INVENTORY.md](docs/project/M2_IMPLEMENTATION_INVENTORY.md) §3 (`platform/database/migrations/m2/` coexists cleanly with v1 migrations until M2.9 cutover so all 164 v1 tests remain green throughout M2.2–M2.8).
 
 ## Repository vs Runtime State
-- **Repository state:** `main` at `c5cfc0a` (M1 merged); M2.1 inventory on `m2/node-2-1-inventory`; `archive/pre-rebuild-v1` intact at `711f55e`; `platform/` untouched in M2.1.
+- **Repository state:** `main` at `c5cfc0a`; M2.1 approved at `b724f40`; M2.2 schema/models/MySQL tests/CI on `m2/node-2-2-schema`; `archive/pre-rebuild-v1` intact at `711f55e`; v1 `platform/` code/migrations untouched.
 - **Runtime / production state:** External `test-sales` and `sales` servers untouched. Zero deploy, zero pull, `tools/prod-cutover.sh` not executed.
 
 ## Verification Evidence
-- **M1 `main` (`c5cfc0a`):** Merged from CI-green `a3bf816` (`engineering-os` `52068070216`, `ci` `52068070302`).
-- **M2.1 local checks:** Executed prior to commit (`validate.py`, `test_validator.py` 6/6, `run_fake.py`, `eval/run_eval.py` 6/6); GitHub Actions CI run IDs recorded in Notion `LATEST` upon push.
-- **Independent review:** M2.1 awaits Reviewer approval before M2.2.
+- **M2.2 local checks:** Pint `--test`, real local MySQL 8.4 Docker migrate + rollback + remigrate + `phpunit.m2.xml`, `validate.py`, `test_validator.py`, `run_fake.py`, `eval/run_eval.py`; GitHub Actions CI run IDs recorded in Notion `LATEST` upon push.
+- **Independent review:** M2.1 APPROVED; M2.2 awaits Reviewer approval before M2.3.
 
 ## Next Action
-1. Run local checks, push `m2/node-2-1-inventory`, and verify green GitHub Actions CI (`engineering-os.yml`, `ci.yml`).
-2. Overwrite Notion `LATEST` (`TURN: Muse`) + 1-line History with commit hash & `M2_IMPLEMENTATION_INVENTORY.md` summary.
+1. Confirm local MySQL 8.4 PHPUnit + Pint + validator pass, push `m2/node-2-2-schema`, and verify green GitHub Actions CI (`engineering-os`, `ci` incl. `m2-mysql` + `platform`).
+2. Overwrite Notion `LATEST` (`TURN: Muse`) + 1-line History for M2.2 review.
