@@ -1,7 +1,7 @@
 # ADR 0007 — Conversation, Handoff & AI Safeguards
 
 - **Date:** 2026-12-27 (Asia/Dhaka)
-- **Status:** Proposed (M1 Phase B2 — awaiting Reviewer approval before B3)
+- **Status:** Accepted (Reviewer approved 2026-12-27)
 - **Depends On:** [ADR 0006 — Tenancy hierarchy, composite isolation & scoped access](0006-tenancy-hierarchy-and-scoped-access.md)
 - **Authority Inputs:** [INTENT.md](../../INTENT.md), [M1_PHASE_A_DESIGN.md](../architecture/M1_PHASE_A_DESIGN.md), [BUSINESS_RULES.md](../product/BUSINESS_RULES.md) (`P01–P03`, `D2`, `D3`)
 
