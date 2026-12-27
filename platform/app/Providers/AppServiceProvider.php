@@ -6,8 +6,10 @@ use App\Ai\AiProvider;
 use App\Ai\FakeProvider;
 use App\Ai\GeminiProvider;
 use App\Application\Conversations\GuardedAutomationDispatcher;
+use App\Application\Conversations\SafeManualReplySender;
 use App\Domain\Catalog\Contracts\ProductSourceResolver;
 use App\Domain\Conversations\Contracts\InboundAutomationDispatcher;
+use App\Domain\Conversations\Contracts\OutboundReplySender;
 use App\Domain\Tenancy\Authorization\RoleScopeAuthorizer;
 use App\Domain\Tenancy\Context\ContextStore;
 use App\Domain\Tenancy\Enums\M2Action;
@@ -36,6 +38,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(MessengerClient::class, GraphMessengerClient::class);
         $this->app->bind(ProductSourceResolver::class, ProductSourceAdapterResolver::class);
         $this->app->bind(InboundAutomationDispatcher::class, GuardedAutomationDispatcher::class);
+        $this->app->bind(OutboundReplySender::class, SafeManualReplySender::class);
         $this->app->scoped(ContextStore::class, fn () => new ContextStore);
         $this->app->singleton(RoleScopeAuthorizer::class, fn () => new RoleScopeAuthorizer);
         $this->app->scoped(M2Policy::class, fn ($app) => new M2Policy($app->make(ContextStore::class), $app->make(RoleScopeAuthorizer::class)));
