@@ -1,7 +1,7 @@
 # ADR 0008 — Policy Grounding, AI Tool Authorization & Fail-Closed Guards
 
 - **Date:** 2026-12-27 (Asia/Dhaka)
-- **Status:** Proposed (M1 Phase B3 — awaiting Reviewer approval before B4)
+- **Status:** Accepted (Reviewer approved 2026-12-27)
 - **Depends On:** [ADR 0006](0006-tenancy-hierarchy-and-scoped-access.md), [ADR 0007](0007-conversation-handoff-and-ai-safeguards.md)
 - **Authority Inputs:** [INTENT.md](../../INTENT.md), [M1_PHASE_A_DESIGN.md](../architecture/M1_PHASE_A_DESIGN.md), [BUSINESS_RULES.md](../product/BUSINESS_RULES.md) (`P01`, `P02`, `P04`, `D1`, `D2`)
 
