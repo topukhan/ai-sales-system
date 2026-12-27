@@ -1,57 +1,57 @@
-# Review Packet (`REVIEW_PACKET.md`) — M1 Phase B2 (`ADR 0007`)
+# Review Packet (`REVIEW_PACKET.md`) — M1 Phase B3 (`ADR 0008`)
 
-> **Status:** M1 Phase A & B1 **APPROVED** (`ADR 0006` Accepted); **B2 AUTHORIZED** (`Conversation+Handoff, HUMAN blocks AI, pre-send recheck, timeout no auto-AI, idempotent apology, tenant-scoped, auditable. Tests before B3. Minimal.`). Zero app code, zero migrations, zero UI changes, zero deploy.
+> **Status:** M1 Phase A, B1 & B2 **APPROVED** (`ADR 0006` & `ADR 0007` Accepted); **B3 AUTHORIZED** (`Policy+AI: no promise without merchant policy, ambiguous refund->handoff, AI no payment verify, tenant/auth on tools, fail closed unknown, auditable policy. Tests before B4. Minimal.`). Zero app code, zero migrations, zero UI changes, zero deploy.
 
 ## 1. Objective
-Deliver M1 Phase B2 (`ADR 0007`: Conversation, Handoff & AI Safeguards) on `m1/phase-b-design` and verify tests/CI green before starting B3.
+Deliver M1 Phase B3 (`ADR 0008`: Policy Grounding, AI Tool Authorization & Fail-Closed Guards) on `m1/phase-b-design` and verify tests/CI green before B4.
 
 ## 2. Business Context
 - Locked `P01`: refund answered strictly from `ShopPolicy.refund_policy_text` else `HUMAN` handoff; AI never approves refunds.
-- Locked `P02`: unknown -> `HUMAN`; only authorized members toggle `AI ↔ HUMAN`; `HUMAN` blocks AI.
-- Locked `P03`: merchant-configurable timeout in minutes; at most one idempotent apology; **never** auto-returns `HUMAN -> AI`.
-- Locked `D2` / `D3`: scoped `Owner`/`Admin`/`Staff` enforcement (`404` out-of-scope); minimal inbox handoff/unanswered/takeover/timeout indicators only (no notification center).
+- Locked `P02`: unknown catalog/policy/zone fails closed -> `HUMAN`.
+- Locked `P04`: AI never verifies payment; claim/screenshot creates `SUBMITTED` only; `Order` remains `PENDING` until `Owner`/`Admin` confirms.
+- Locked `D2` / `ADR 0006`: tenant/shop server-bound context & scoped authorization on every tool and policy mutation.
 
-## 3. Requirements (Reviewer B2 Authorization Checklist)
-1. **Conversation + Handoff core:** Shared 3-channel state model + allowlist transition guards (`lockForUpdate`, `422` reject on invalid transitions) -> [ADR 0007](docs/decisions/0007-conversation-handoff-and-ai-safeguards.md) §1–§2.
-2. **`HUMAN` blocks AI:** Inbound messages in `HUMAN` mode trigger zero AI jobs/calls -> `ADR 0007` §3.1 (`CH-02`).
-3. **Pre-send recheck:** Async AI worker re-checks `handling_mode == AI` & `inbox_status != CLOSED` under `lockForUpdate` before sending -> `ADR 0007` §3.2 (`CH-03`).
-4. **Timeout no auto-AI + idempotent apology:** `HandoffEpisode` lock + unique `handoff_apology:{conv}:{ep}` sends at most 1 apology and never auto-returns `HUMAN -> AI` -> `ADR 0007` §3.3 (`CH-04`–`CH-06`).
-5. **Tenant-scoped & auditable:** `ADR 0006` `TenantContext`/`ShopContext` + `404` denial + 9 sanitized `audit_logs` events -> `ADR 0007` §4 (`CH-09`, `CH-10`).
+## 3. Requirements (Reviewer B3 Authorization Checklist)
+1. **No promise without merchant policy:** Grounded strictly in active `ShopPolicy` snapshot; absent policy -> zero promise + handoff -> [ADR 0008](docs/decisions/0008-policy-grounding-and-ai-tool-boundaries.md) §1.1 (`PA-01`, `PA-02`).
+2. **Ambiguous refund -> handoff:** Ambiguous/exception/approval refund asks -> `AI -> HUMAN` immediately -> `ADR 0008` §1.2 (`PA-03`).
+3. **AI no payment verify:** `submitPaymentProof` records `SUBMITTED` only; `verifyPayment` never registered -> `ADR 0008` §1.3, §2 (`PA-04`, `PA-05`).
+4. **Tenant/auth on tools:** Server-bound `TenantContext`/`ShopContext`, explicit allowlist, forbidden tools excluded, forged IDs/prices rejected -> `ADR 0008` §2 (`PA-05`, `PA-06`).
+5. **Fail closed on unknown:** Unknown product/zone, stale external stock, malformed JSON, or AI outage -> zero invention + handoff + post-output guard -> `ADR 0008` §1.4–§1.5 (`PA-07`, `PA-09`).
+6. **Auditable policy:** Monotonic `ShopPolicy.policy_version`, `Owner`/`Admin`-only writes (`Staff` `403`), 7 sanitized `audit_logs` events -> `ADR 0008` §3 (`PA-08`, `PA-10`).
 
-## 4. Proposed Changes (`m1/phase-b-design` on top of approved `d0890f2`)
-- **Added:** [docs/decisions/0007-conversation-handoff-and-ai-safeguards.md](docs/decisions/0007-conversation-handoff-and-ai-safeguards.md) (75 lines).
-- **Updated:** [docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md](docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md) (`Accepted`), [docs/decisions/README.md](docs/decisions/README.md), [CURRENT_STATE.md](CURRENT_STATE.md), [REVIEW_PACKET.md](REVIEW_PACKET.md), [docs/project/HANDOFF.md](docs/project/HANDOFF.md).
+## 4. Proposed Changes (`m1/phase-b-design` on top of approved `4feabae`)
+- **Added:** [docs/decisions/0008-policy-grounding-and-ai-tool-boundaries.md](docs/decisions/0008-policy-grounding-and-ai-tool-boundaries.md).
+- **Updated:** [docs/decisions/0007-conversation-handoff-and-ai-safeguards.md](docs/decisions/0007-conversation-handoff-and-ai-safeguards.md) (`Accepted`), [docs/decisions/README.md](docs/decisions/README.md), [CURRENT_STATE.md](CURRENT_STATE.md), [REVIEW_PACKET.md](REVIEW_PACKET.md), [docs/project/HANDOFF.md](docs/project/HANDOFF.md).
 
 ## 5. Affected Modules
 - Design & governance docs only (`docs/decisions/`, root state/review/handoff files).
 - **Untouched:** `main` (`d5c4ba0`), `m1/phase-a-design` (`f9b38e1`), `archive/pre-rebuild-v1` (`711f55e`), all `platform/*`, `tools/*`, `.github/*`, legacy Python.
 
 ## 6. Architectural Implications
-- Eliminates in-flight AI takeover races via pre-send `lockForUpdate` without holding DB locks during external LLM HTTP calls.
-- Guarantees durable single-apology idempotency via DB unique `client_message_id` + episode lock rather than volatile cache keys.
-- Keeps domain layer 100% free of AI SDK and channel SDK imports across Website, Messenger, and WhatsApp.
+- Keeps `Domain` 100% provider-neutral behind `AiGatewayContract` (`laravel/ai` vs thin HTTP client stays an Infrastructure swap in M2).
+- Enforces defense-in-depth against LLM hallucination & prompt injection: server-bound tool context + forbidden-tool exclusion + deterministic post-output guard.
 
 ## 7. Risks
-- Meta/WhatsApp 24h messaging window expiry during a delayed handoff timeout -> handled cleanly via `SKIPPED_WINDOW_EXPIRED` + `handoff.apology_skipped_window` audit (never retries indefinitely or toggles to `AI`).
+- Overly broad post-output guard heuristics could false-positive legitimate grounded policy answers -> guard checks structured action/claim flags alongside explicit patterns and logs `ai.output_rejected_guard` for tuning in M2 evals.
 
 ## 8. Research References
-- Grounded in accepted [ADR 0006](docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md), approved [M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md), and [BUSINESS_RULES.md](docs/product/BUSINESS_RULES.md).
+- Grounded in accepted [ADR 0006](docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md), accepted [ADR 0007](docs/decisions/0007-conversation-handoff-and-ai-safeguards.md), [M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md), and [BUSINESS_RULES.md](docs/product/BUSINESS_RULES.md).
 
 ## 9. Test Strategy
 - Design-only batch: verify locally (`validate.py`, `test_validator.py`, `run_fake.py`, `eval/run_eval.py`) and via GitHub Actions CI (`engineering-os.yml`, `ci.yml`).
-- Runtime behavioral tests (`CH-01`–`CH-10`) become mandatory M2 CI gates alongside `NT-01`–`NT-08`.
+- Runtime tests `PA-01`–`PA-10` become mandatory M2 CI gates alongside `NT-01`–`NT-08` and `CH-01`–`CH-10`.
 
 ## 10. Implementation Evidence
-- **Implemented:** `ADR 0007`, `ADR 0006` `Accepted` status update, ADR index, and B2 handoff docs on `m1/phase-b-design`.
-- **Tests written:** Deterministic test specs `CH-01`–`CH-10` in `ADR 0007` §5 (no app code in M1).
+- **Implemented:** `ADR 0008`, `ADR 0007` `Accepted` status update, ADR index, and B3 handoff docs on `m1/phase-b-design`.
+- **Tests written:** Deterministic test specs `PA-01`–`PA-10` in `ADR 0008` §4 (no app code in M1).
 - **Tests executed & passed (local prior to commit):** `validate.py`, `test_validator.py` (6/6), `run_fake.py`, `eval/run_eval.py` (6/6).
 - **Tests failed:** `0`.
 - **Not tested locally:** `platform/` PHPUnit suite (untouched; verified by GitHub Actions `ci.yml` on push).
-- **Independently reviewed:** Not yet (B2 awaits Reviewer ChatGPT approval before B3).
+- **Independently reviewed:** Not yet (B3 awaits Reviewer ChatGPT approval before B4).
 - **UI changes / Deployed:** `No` / `No`.
 
 ## 11. Open Questions
-- None blocking B2.
+- None blocking B3.
 
 ## 12. Required Approvals
-- **Reviewer (Architecture Authority):** Confirm B2 (`ADR 0007`) + green CI pass and authorize **B3** scope.
+- **Reviewer (Architecture Authority):** Confirm B3 (`ADR 0008`) + green CI pass and authorize **B4** scope.
