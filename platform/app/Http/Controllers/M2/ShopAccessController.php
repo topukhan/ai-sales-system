@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\M2;
 
+use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Catalog\Models\Product;
 use App\Domain\Catalog\Models\ProductSource;
 use App\Domain\Channels\Models\Channel;
@@ -15,6 +16,7 @@ use App\Domain\Tenancy\Models\ShopPolicy;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 final class ShopAccessController extends Controller
@@ -136,14 +138,45 @@ final class ShopAccessController extends Controller
             'handoff_timeout_minutes' => ['nullable', 'integer', 'min:1', 'max:1440'],
         ]);
 
-        $policy = ShopPolicy::query()->updateOrCreate(
-            ['tenant_id' => $shopContext->tenantId, 'shop_id' => $shopContext->shopId],
-            [
-                'refund_policy_text' => $data['refund_policy_text'] ?? null,
-                'handoff_timeout_minutes' => $data['handoff_timeout_minutes'] ?? null,
+        $policy = DB::transaction(function () use ($tenant, $shopContext, $data): ShopPolicy {
+            $existing = ShopPolicy::query()
+                ->where('tenant_id', $shopContext->tenantId)
+                ->where('shop_id', $shopContext->shopId)
+                ->lockForUpdate()
+                ->first();
+
+            $nextVersion = $existing !== null ? ((int) $existing->policy_version + 1) : 1;
+            $attrs = [
+                'policy_version' => $nextVersion,
+                'refund_policy_text' => array_key_exists('refund_policy_text', $data) ? $data['refund_policy_text'] : $existing?->refund_policy_text,
+                'handoff_timeout_minutes' => array_key_exists('handoff_timeout_minutes', $data) ? $data['handoff_timeout_minutes'] : $existing?->handoff_timeout_minutes,
                 'updated_by_user_id' => $tenant->userId,
-            ],
-        );
+            ];
+
+            if ($existing === null) {
+                $record = ShopPolicy::query()->create([
+                    'tenant_id' => $shopContext->tenantId,
+                    'shop_id' => $shopContext->shopId,
+                    ...$attrs,
+                ]);
+            } else {
+                $existing->update($attrs);
+                $record = $existing->fresh();
+            }
+
+            AuditLog::query()->create([
+                'tenant_id' => $shopContext->tenantId,
+                'shop_id' => $shopContext->shopId,
+                'actor_type' => 'user',
+                'actor_id' => $tenant->userId,
+                'event' => 'policy.updated',
+                'subject_type' => 'shop_policy',
+                'subject_id' => $record->id,
+                'metadata' => ['policy_version' => $nextVersion, 'changed_fields' => array_keys($data)],
+            ]);
+
+            return $record;
+        });
 
         return response()->json($policy);
     }
