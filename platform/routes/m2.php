@@ -7,9 +7,25 @@ use App\Http\Controllers\M2\ShopAccessController;
 use App\Http\Controllers\M2\ShopOperationsController;
 use App\Http\Controllers\M2\TeamMembershipController;
 use App\Http\Controllers\M2\TenantController;
+use App\Http\Controllers\M2\WebhookIngestionController;
 use App\Http\Middleware\M2\ResolveShopContext;
 use App\Http\Middleware\M2\ResolveTenantContext;
+use App\Http\Middleware\M2\VerifyMerchantWebhookSignature;
+use App\Http\Middleware\M2\VerifyMetaWebhookSignature;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix('m2/webhooks')->middleware('throttle:messenger-webhook')->group(function (): void {
+    Route::get('/messenger', [WebhookIngestionController::class, 'verifyMessenger']);
+    Route::post('/messenger', [WebhookIngestionController::class, 'ingestMessenger'])
+        ->middleware(VerifyMetaWebhookSignature::class.':messenger');
+
+    Route::get('/whatsapp', [WebhookIngestionController::class, 'verifyWhatsApp']);
+    Route::post('/whatsapp', [WebhookIngestionController::class, 'ingestWhatsApp'])
+        ->middleware(VerifyMetaWebhookSignature::class.':whatsapp');
+
+    Route::post('/merchant/{productSource}', [WebhookIngestionController::class, 'ingestMerchantSync'])
+        ->middleware(VerifyMerchantWebhookSignature::class);
+});
 
 Route::middleware('auth')->prefix('m2')->group(function (): void {
     Route::post('/tenant/switch', [TenantController::class, 'switchTenant']);
