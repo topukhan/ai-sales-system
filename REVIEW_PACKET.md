@@ -1,54 +1,52 @@
-# Review Packet (`REVIEW_PACKET.md`) — M2 Node 2.8 (Orders, Payments & Cancel-Only)
+# Review Packet (`REVIEW_PACKET.md`) — M2 Node 2.9 (Security, Integration & Release-Gate)
 
-> **Status:** M2.1–M2.7 **APPROVED** (`d53026b`); **M2.8 AUTHORIZED** (`tenant/shop order create+retrieve, validate vs authoritative product/price/availability, idempotent no duplicates, payment status from authoritative records, AI never claims payment success unverified, cancellation eligibility+auth, ownership+Role×Shop, no unauthorized refund/payment-state change, provider timeout/ambiguous safe, MySQL+golden tests. Merchant authoritative, no fabricated status, HUMAN/pre-send intact, preserve P01-P08/ADRs (P04 claim!=verified, P05 phone+conversation duplicate warning, P06 external authority, P07 cancel-only).`). **M2.9 NOT started.**
+> **Status:** M2.1–M2.8 **APPROVED** (`dd7ed50`); **M2.9 AUTHORIZED** (`full MySQL 8.4 suite, 25-table migrate+rollback/remigrate, tenant isolation all modules, Role×Shop/IDOR, webhook HMAC/replay/dedup, HUMAN/CLOSED+pre-send, merchant authority/stale, AI guards/unavailable, order idempotency/payment/cancel, frontend build+Pint+static+regression, secrets absent repo history/logs, final CI report+release checklist.`). **M2.10 & deployment NOT started.**
 
 ## 1. Objective
-Implement server-authoritative order creation/retrieval, exact `bcmath` pricing/delivery/COD snapshots, idempotency, `P05` normalized phone + non-blocking duplicate warning, `P04` payment proof submission vs Owner/Admin locked verification/rejection, `P07` cancel-only lifecycle with slot clearing & `405 DELETE`, and real MySQL 8.4 `OS-01`–`OS-05` + `OS-10` verification tests.
+Execute and document the comprehensive M2.9 Security, Integration & Release-Gate audit across all M2.1–M2.8 modules on real MySQL 8.4, close any remaining audit/parity gaps (`CI-01`, programmatic route middleware & Domain boundary audits, `nesbot/carbon` security advisory patch), verify zero secrets across repo history and logs, and deliver `docs/project/M2_RELEASE_GATE_REPORT.md`.
 
 ## 2. Business Context
-- Enforces `ADR 0009` (`P04`–`P07`, `D1`, `OS-01`–`OS-10`), `ADR 0006` (`D2` `Role×Shop`: `Staff` denied `403` on payment verify; cross-tenant/sibling-shop `404`), and `ADR 0008` (AI payment proof unified through `PaymentService` -> `SUBMITTED` only, never `VERIFIED`).
+- Verifies all locked policies (`P01`–`P08`), decisions (`D1`–`D3`), accepted ADRs (`0006`–`0009`), and all 46 golden specs (`NT-01`–`NT-08`, `CH-01`–`CH-10`, `PA-01`–`PA-10`, `OS-01`–`OS-10`, `CI-01`–`CI-08`) with zero weakened safeguards before M2.10 final review.
 
-## 3. Requirements (Reviewer M2.8 Checklist)
-1. **Authoritative order create + retrieve & idempotency (`OS-01`, `D1`/`P06`):** `OrderService::createOrder` revalidates every item against M2.4 `AuthoritativeCatalogQueryService` (external merchant API outage fails closed `503` with zero fabricated order; out-of-stock or `qty > stock_count` rejected `422`), computes `subtotal`/`discount`/`delivery_charge`/`cod_fee`/`grand_total`/`advance_paid`/`due_amount`/`cod_collectible` strictly via `bcmath` (`OrderPricingCalculator`, ignoring forged client/AI prices/discounts/statuses), and collapses duplicate `(tenant_id, shop_id, conversation_id, idempotency_key)` requests to one order.
-2. **Customer identity & duplicate phone warning (`P05`, `OS-02`):** `PhoneNormalizer` canonicalizes BD/E.164 phone numbers; matching an existing phone in the same tenant sets `orders.duplicate_phone_warning = true` and audits `order.duplicate_phone_warning` without blocking the order or auto-merging unverified `ChannelIdentity`.
-3. **Payment claim ≠ verified & Owner/Admin-only verify (`P04`, `OS-03`, `OS-04`):** `PaymentService::submitPaymentProof` (used by both HTTP and `AiToolExecutor`) records `OrderPaymentSubmission(status='submitted')` and sets `payment_status = 'proof_submitted'` ONLY (`Order.status` stays `pending`, `advance_paid` stays `0.00`). Confirming an order while `payment_status ∈ {awaiting_payment, proof_submitted}` is rejected `422`. `PaymentService::verifySubmission` (gated by `M2Action::VerifyPayment` -> Owner/Admin only, Staff `403`) atomically updates `advance_paid`/`due_amount`/`cod_collectible` via `bcmath` under `lockForUpdate` or rejects back to `awaiting_payment`, blocking double-verification (`422`).
-4. **Cancel-only lifecycle & slot clearing (`P07`, `OS-05`):** `DELETE /m2/shops/{shop}/orders/{order}` returns `405 Method Not Allowed` for every role. `OrderService::cancelOrder` requires `cancellation_reason`, transitions `PENDING|CONFIRMED -> CANCELLED`, deletes active order `conversation_slots`, writes authoritative `_post_cancel_boundary`, and blocks `CANCELLED -> CONFIRMED`, double-cancel, and post-cancel payment proofs (`422`).
-5. **Ownership & `Role×Shop` isolation (`OS-10`):** Every `OrderController` endpoint runs inside `ResolveTenantContext` + `ResolveShopContext` + `Gate::authorize` (`ManageOrders` / `VerifyPayment`), returning `404` on cross-tenant/sibling-shop IDs and `422` if a foreign tenant's `product_id` or `delivery_zone_id` is passed.
+## 3. Requirements (Reviewer M2.9 Checklist)
+1. **Real MySQL 8.4 full suite & 25-table rollback/remigrate:** Full `phpunit.m2.xml` (`38/38` tests across 10 test classes) + explicit `migrate:fresh` -> `migrate:rollback --step=7` -> `migrate` on MySQL 8.4 locally and in CI (`m2-mysql`).
+2. **All-module security & boundary audit:** Added `ReleaseGateArchitectureAndParityTest.php` verifying every `m2/*` route's middleware (`auth`, `ResolveTenantContext`, `ResolveShopContext`, pre-parse HMAC), Domain purity (`0` `Http`/`Infrastructure`/`Laravel\Ai` imports), `CI-01` Website/Messenger/WhatsApp shared-core parity, and E2E signed webhook -> AI -> HUMAN takeover -> Order -> Payment -> Cancel flow.
+3. **Dependency & secret hygiene:** `composer audit` caught 2 advisories on `nesbot/carbon < 3.17.0` (`GHSA-5cvh-686p-h46c` medium, `GHSA-3hfg-7jjg-93f8` low) -> patched cleanly (`3.16.1 -> 3.17.0`, now `0` advisories). Scanned all 487 tracked files, full Git history (`git log --all -p`), and `platform/storage/logs/laravel.log` (`0` secret hits).
+4. **Static, style, build & regression:** `php -l`, Pint `--test` (`121` files), max M2 production file size `294` lines (`<= 300` threshold), Vite `npm run build`, legacy v1 `164/164` PHPUnit, Engineering OS validator & Python evals (`6/6`).
+5. **Release-gate report & honest known issues:** Delivered [docs/project/M2_RELEASE_GATE_REPORT.md](docs/project/M2_RELEASE_GATE_REPORT.md) with security matrix, 46-spec golden mapping, release checklist, and explicit known limitations.
 
-## 4. Proposed Changes (`m2/node-2-8-orders-payments` from `d53026b`)
-- **Domain (`platform/app/Domain/Orders/`):** `Enums/{OrderStatus,PaymentStatus}.php`, `Exceptions/OrderDomainException.php`, `Services/{PhoneNormalizer,OrderPricingCalculator}.php`.
-- **Application & HTTP:** `platform/app/Application/Orders/{OrderService,PaymentService,OrderQueryService}.php`, `platform/app/Http/Controllers/M2/OrderController.php`, `platform/routes/m2.php`, `platform/app/Application/Ai/AiToolExecutor.php` (unified `P04` proof delegation).
-- **MySQL 8.4 Tests:** `platform/tests/M2/OrderAndPaymentLifecycleTest.php`.
+## 4. Proposed Changes (`m2/node-2-9-release-gate` from `dd7ed50`)
+- **Tests:** `platform/tests/M2/ReleaseGateArchitectureAndParityTest.php`.
+- **Security Patch:** `platform/composer.lock` (`nesbot/carbon` `3.16.1 -> 3.17.0` resolving 2 advisories).
+- **Release-Gate Report & Handoff:** `docs/project/M2_RELEASE_GATE_REPORT.md`, `CURRENT_STATE.md`, `REVIEW_PACKET.md`, `docs/project/HANDOFF.md`.
 
 ## 5. Affected Modules
-- `Orders` (Domain/Application), `Http/Controllers/M2/OrderController`, `routes/m2.php`, `AiToolExecutor`, `tests/M2/OrderAndPaymentLifecycleTest.php`, and handoff docs.
-- **Untouched:** `main` (`c5cfc0a`), `archive/pre-rebuild-v1` (`711f55e`), M2.2–M2.7 migrations/auth/catalog/webhooks/inbox/AI guards, v1 code/views, `tools/*`, legacy Python.
+- `tests/M2`, `platform/composer.lock`, `docs/project/M2_RELEASE_GATE_REPORT.md`, and handoff docs.
+- **Untouched:** `main` (`c5cfc0a`), `archive/pre-rebuild-v1` (`711f55e`), all M2.2–M2.8 production code (zero safeguards weakened), v1 code/views, `tools/*`, legacy Python.
 
 ## 6. Architectural Implications
-- Completes all core M2.2–M2.8 functional modules cleanly ahead of M2.9 full test/audit/CI consolidation.
+- Locks permanent CI enforcement against accidental unprotected M2 routes, Domain boundary leaks, or channel core divergence (`CI-01`).
 
 ## 7. Risks
-- External merchant API timeouts during order creation intentionally return `503` (fail-closed) rather than falling back to stale local prices/stock (`D1`/`P06`).
+- Documented honestly in `docs/project/M2_RELEASE_GATE_REPORT.md` §4 (no live Gemini/Meta network verification without real credentials; cutover & deploy gated on M2.10 + Topu).
 
 ## 8. Research References
-- Implemented strictly from accepted `ADR 0006`, `ADR 0008`, and `ADR 0009` (`P04`–`P07`, `OS-01`–`OS-10`).
+- Audited against `ADR 0006`–`0009`, `CRITICAL_FLOWS.md`, `GOLDEN_TEST_SPECS.md`, `SECURITY_BASELINE.md`, and `security-audit` skill guidance.
 
 ## 9. Test Strategy
-- Real MySQL 8.4 (`phpunit.m2.xml`): `OrderAndPaymentLifecycleTest` (`OS-01`–`OS-05`, `OS-10`: forged prices ignored, `bcmath` delivery/COD/free-threshold, idempotent retry, stock-exceeded `422`, external outage `503`, `P05` duplicate phone warning, `P04` proof vs Owner/Admin verify/reject & Staff `403`, double-verify `422`, `P07` `405` DELETE, cancel slot boundary, terminal `CANCELLED` guards, cross-tenant `404`/`422`) + regression run on `AuthRoleIsolationTest` & `AiOrchestrationSafetyTest`.
-- Legacy v1 regression (`phpunit.xml`): all 164 v1 PHPUnit tests pass.
-- Style & governance: Pint `--test`, `validate.py`, `test_validator.py`, `run_fake.py`, `eval/run_eval.py`.
+- Full local + CI MySQL 8.4 `phpunit.m2.xml` (`38/38`), 25-table migrate/rollback/remigrate, v1 `164/164`, Vite `npm run build`, Pint `--test`, `php -l`, `composer audit`, secret scan, `validate.py`, `test_validator.py`, `run_fake.py`, `eval/run_eval.py`.
 
 ## 10. Implementation Evidence
-- **Implemented:** `Domain/Orders` enums/exception/`PhoneNormalizer`/`OrderPricingCalculator`, `Application/Orders` `OrderService`/`PaymentService`/`OrderQueryService`, `OrderController`, `routes/m2.php`, unified `AiToolExecutor`, and MySQL 8.4 tests.
-- **Tests written:** `OrderAndPaymentLifecycleTest.php` (3 comprehensive MySQL 8.4 integration tests covering `OS-01`–`OS-05`, `OS-10`, `P04`–`P07`).
-- **Tests executed & passed:** Pint `--test`, real MySQL 8.4 `OrderAndPaymentLifecycleTest` + cross-node regressions, v1 `164/164` PHPUnit, `validate.py`, `test_validator.py`, `run_fake.py`, `eval/run_eval.py`; full `35/35` M2 MySQL 8.4 CI run IDs reported in Notion `LATEST`.
+- **Implemented:** `ReleaseGateArchitectureAndParityTest.php`, `nesbot/carbon` `3.17.0` lockfile security patch, `docs/project/M2_RELEASE_GATE_REPORT.md`.
+- **Tests written:** `3` new release-gate tests (route/boundary audit, `CI-01` 3-channel parity, full E2E pipeline) bringing M2 MySQL 8.4 suite to `38` tests across `10` test files.
+- **Tests executed & passed:** Full local MySQL 8.4 `phpunit.m2.xml`, v1 `164/164`, Vite build, Pint `--test`, `composer audit` (`0`), secret scan (`0`), validator/evals; exact assertion counts & CI run IDs reported in Notion `LATEST`.
 - **Tests failed:** `0`.
-- **Not tested:** Full M2.9 cross-module route/policy audit & E2E 3-channel parity sweep (scheduled for M2.9).
-- **Independently reviewed:** Not yet (awaits Reviewer approval before M2.9).
+- **Not tested:** Live external Gemini/Meta/merchant network calls (no real secrets in sandbox); staging/production cutover (deferred to M2.10/M3 with Topu approval).
+- **Independently reviewed:** Not yet (awaits Reviewer approval before M2.10).
 - **UI changes / Deployed:** `No` / `No`.
 
 ## 11. Open Questions
-- None blocking M2.8.
+- None blocking M2.9.
 
 ## 12. Required Approvals
-- **Reviewer (Architecture Authority):** Approve M2.8 (orders/payments/cancel services, controllers, MySQL 8.4 tests, green CI) and authorize **M2.9**.
+- **Reviewer (Architecture Authority):** Approve M2.9 security/integration/release-gate evidence & CI and authorize **M2.10** (final M2 milestone review).
