@@ -5,12 +5,14 @@ namespace App\Providers;
 use App\Ai\AiProvider;
 use App\Ai\FakeProvider;
 use App\Ai\GeminiProvider;
+use App\Domain\Catalog\Contracts\ProductSourceResolver;
 use App\Domain\Tenancy\Authorization\RoleScopeAuthorizer;
 use App\Domain\Tenancy\Context\ContextStore;
 use App\Domain\Tenancy\Enums\M2Action;
 use App\Domain\Tenancy\Enums\Role;
 use App\Domain\Tenancy\Models\TenantMembership;
 use App\Domain\Tenancy\Policies\M2Policy;
+use App\Infrastructure\Catalog\ProductSourceAdapterResolver;
 use App\Messenger\GraphMessengerClient;
 use App\Messenger\MessengerClient;
 use App\Models\User;
@@ -30,6 +32,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(AiProvider::class, fn () => config('ai.provider') === 'gemini' ? new GeminiProvider : new FakeProvider);
         $this->app->bind(MessengerClient::class, GraphMessengerClient::class);
+        $this->app->bind(ProductSourceResolver::class, ProductSourceAdapterResolver::class);
         $this->app->scoped(ContextStore::class, fn () => new ContextStore);
         $this->app->singleton(RoleScopeAuthorizer::class, fn () => new RoleScopeAuthorizer);
         $this->app->scoped(M2Policy::class, fn ($app) => new M2Policy($app->make(ContextStore::class), $app->make(RoleScopeAuthorizer::class)));
