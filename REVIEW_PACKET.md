@@ -1,57 +1,56 @@
-# Review Packet (`REVIEW_PACKET.md`) — M1 Phase B3 (`ADR 0008`)
+# Review Packet (`REVIEW_PACKET.md`) — M1 Phase B4 (`ADR 0009`)
 
-> **Status:** M1 Phase A, B1 & B2 **APPROVED** (`ADR 0006` & `ADR 0007` Accepted); **B3 AUTHORIZED** (`Policy+AI: no promise without merchant policy, ambiguous refund->handoff, AI no payment verify, tenant/auth on tools, fail closed unknown, auditable policy. Tests before B4. Minimal.`). Zero app code, zero migrations, zero UI changes, zero deploy.
+> **Status:** M1 Phase A & B1–B3 **APPROVED** (`ADR 0006–0008` Accepted); **B4 AUTHORIZED** (`Orders: phone primary+conversation ID, tenant duplicate warning not reject, payment claim not verified, external authoritative else ours, verified idempotent webhooks, no stale overwrite, cancel only no delete. Tests before B5. Minimal.`). Zero app code, zero migrations, zero UI changes, zero deploy.
 
 ## 1. Objective
-Deliver M1 Phase B3 (`ADR 0008`: Policy Grounding, AI Tool Authorization & Fail-Closed Guards) on `m1/phase-b-design` and verify tests/CI green before B4.
+Deliver M1 Phase B4 (`ADR 0009`: Orders, Customer Identity, Payments & External Sync) on `m1/phase-b-design` and verify tests/CI green before B5.
 
 ## 2. Business Context
-- Locked `P01`: refund answered strictly from `ShopPolicy.refund_policy_text` else `HUMAN` handoff; AI never approves refunds.
-- Locked `P02`: unknown catalog/policy/zone fails closed -> `HUMAN`.
-- Locked `P04`: AI never verifies payment; claim/screenshot creates `SUBMITTED` only; `Order` remains `PENDING` until `Owner`/`Admin` confirms.
-- Locked `D2` / `ADR 0006`: tenant/shop server-bound context & scoped authorization on every tool and policy mutation.
+- Locked `P04`: AI never verifies payment; claim/screenshot -> `SUBMITTED` only; order stays `PENDING`; `Owner`/`Admin` verifies.
+- Locked `P05`: tenant-scoped `normalized_phone` primary + `conversation_id`; duplicate phone = non-blocking warning (no rejection, no unverified auto-merge).
+- Locked `P06` / `D1`: external merchant site/DB authoritative via secure API/verified idempotent stale-protected webhooks; no website -> our DB authoritative; no anonymization engine in M1.
+- Locked `P07`: orders never deleted, cancel-only.
 
-## 3. Requirements (Reviewer B3 Authorization Checklist)
-1. **No promise without merchant policy:** Grounded strictly in active `ShopPolicy` snapshot; absent policy -> zero promise + handoff -> [ADR 0008](docs/decisions/0008-policy-grounding-and-ai-tool-boundaries.md) §1.1 (`PA-01`, `PA-02`).
-2. **Ambiguous refund -> handoff:** Ambiguous/exception/approval refund asks -> `AI -> HUMAN` immediately -> `ADR 0008` §1.2 (`PA-03`).
-3. **AI no payment verify:** `submitPaymentProof` records `SUBMITTED` only; `verifyPayment` never registered -> `ADR 0008` §1.3, §2 (`PA-04`, `PA-05`).
-4. **Tenant/auth on tools:** Server-bound `TenantContext`/`ShopContext`, explicit allowlist, forbidden tools excluded, forged IDs/prices rejected -> `ADR 0008` §2 (`PA-05`, `PA-06`).
-5. **Fail closed on unknown:** Unknown product/zone, stale external stock, malformed JSON, or AI outage -> zero invention + handoff + post-output guard -> `ADR 0008` §1.4–§1.5 (`PA-07`, `PA-09`).
-6. **Auditable policy:** Monotonic `ShopPolicy.policy_version`, `Owner`/`Admin`-only writes (`Staff` `403`), 7 sanitized `audit_logs` events -> `ADR 0008` §3 (`PA-08`, `PA-10`).
+## 3. Requirements (Reviewer B4 Authorization Checklist)
+1. **Phone primary + conversation ID + duplicate warning:** Tenant-scoped `normalized_phone` (non-unique) + immutable `conversation_id`; duplicate sets `duplicate_phone_warning=true` without rejecting -> [ADR 0009](docs/decisions/0009-orders-identity-payments-and-external-sync.md) §1 (`OS-01`, `OS-02`).
+2. **Payment claim ≠ verified:** `OrderPaymentSubmission(SUBMITTED)` keeps order `PENDING` & `advance_paid` unchanged; `Owner`/`Admin` verifies (`Staff` `403`); unpaid confirm rejected `422` -> `ADR 0009` §2 (`OS-03`, `OS-04`).
+3. **External authoritative else ours:** `EXTERNAL_API` (manual stock overwrite rejected `422`) vs `INTERNAL` (external webhook rejected `409`) -> `ADR 0009` §3 (`OS-06`).
+4. **Verified idempotent webhooks + no stale overwrite:** Raw-body HMAC `hash_equals` before JSON parse (`403`), server-resolved tenant/shop, unique `(tenant_id, product_source_id, external_event_id)` (`IGNORED_DUPLICATE`), `lockForUpdate` + monotonic `source_version`/`occurred_at` guard (`IGNORED_STALE`) -> `ADR 0009` §3 (`OS-07`–`OS-09`).
+5. **Cancel-only, never delete:** Zero `DELETE` route (`405`), `ON DELETE RESTRICT` on `order_items`, terminal `CANCELLED` rejects `422`, clears conversation slots/boundary -> `ADR 0009` §2 (`OS-05`).
 
-## 4. Proposed Changes (`m1/phase-b-design` on top of approved `4feabae`)
-- **Added:** [docs/decisions/0008-policy-grounding-and-ai-tool-boundaries.md](docs/decisions/0008-policy-grounding-and-ai-tool-boundaries.md).
-- **Updated:** [docs/decisions/0007-conversation-handoff-and-ai-safeguards.md](docs/decisions/0007-conversation-handoff-and-ai-safeguards.md) (`Accepted`), [docs/decisions/README.md](docs/decisions/README.md), [CURRENT_STATE.md](CURRENT_STATE.md), [REVIEW_PACKET.md](REVIEW_PACKET.md), [docs/project/HANDOFF.md](docs/project/HANDOFF.md).
+## 4. Proposed Changes (`m1/phase-b-design` on top of approved `dc3edbf`)
+- **Added:** [docs/decisions/0009-orders-identity-payments-and-external-sync.md](docs/decisions/0009-orders-identity-payments-and-external-sync.md).
+- **Updated:** [docs/decisions/0008-policy-grounding-and-ai-tool-boundaries.md](docs/decisions/0008-policy-grounding-and-ai-tool-boundaries.md) (`Accepted`), [docs/decisions/README.md](docs/decisions/README.md), [CURRENT_STATE.md](CURRENT_STATE.md), [REVIEW_PACKET.md](REVIEW_PACKET.md), [docs/project/HANDOFF.md](docs/project/HANDOFF.md).
 
 ## 5. Affected Modules
 - Design & governance docs only (`docs/decisions/`, root state/review/handoff files).
 - **Untouched:** `main` (`d5c4ba0`), `m1/phase-a-design` (`f9b38e1`), `archive/pre-rebuild-v1` (`711f55e`), all `platform/*`, `tools/*`, `.github/*`, legacy Python.
 
 ## 6. Architectural Implications
-- Keeps `Domain` 100% provider-neutral behind `AiGatewayContract` (`laravel/ai` vs thin HTTP client stays an Infrastructure swap in M2).
-- Enforces defense-in-depth against LLM hallucination & prompt injection: server-bound tool context + forbidden-tool exclusion + deterministic post-output guard.
+- Keeps `Customer != ChannelIdentity != AdAttribution != Order` cleanly separated without blocking legitimate shared-phone buyers (`P05`).
+- Enforces end-to-end commercial integrity across `OrderService`, payment verification, and external merchant sync with zero last-write-wins overwrites.
 
 ## 7. Risks
-- Overly broad post-output guard heuristics could false-positive legitimate grounded policy answers -> guard checks structured action/claim flags alongside explicit patterns and logs `ai.output_rejected_guard` for tuning in M2 evals.
+- External systems without integer `source_version` rely on UTC `occurred_at` timestamps -> M2 sync contract requires UTC ISO-8601 timestamps and logs `sync.stale_ignored` for operator visibility.
 
 ## 8. Research References
-- Grounded in accepted [ADR 0006](docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md), accepted [ADR 0007](docs/decisions/0007-conversation-handoff-and-ai-safeguards.md), [M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md), and [BUSINESS_RULES.md](docs/product/BUSINESS_RULES.md).
+- Grounded in accepted [ADR 0006](docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md), [ADR 0007](docs/decisions/0007-conversation-handoff-and-ai-safeguards.md), [ADR 0008](docs/decisions/0008-policy-grounding-and-ai-tool-boundaries.md), [M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md), and [BUSINESS_RULES.md](docs/product/BUSINESS_RULES.md).
 
 ## 9. Test Strategy
 - Design-only batch: verify locally (`validate.py`, `test_validator.py`, `run_fake.py`, `eval/run_eval.py`) and via GitHub Actions CI (`engineering-os.yml`, `ci.yml`).
-- Runtime tests `PA-01`–`PA-10` become mandatory M2 CI gates alongside `NT-01`–`NT-08` and `CH-01`–`CH-10`.
+- Runtime tests `OS-01`–`OS-10` become mandatory M2 CI gates alongside `NT-01`–`NT-08`, `CH-01`–`CH-10`, and `PA-01`–`PA-10`.
 
 ## 10. Implementation Evidence
-- **Implemented:** `ADR 0008`, `ADR 0007` `Accepted` status update, ADR index, and B3 handoff docs on `m1/phase-b-design`.
-- **Tests written:** Deterministic test specs `PA-01`–`PA-10` in `ADR 0008` §4 (no app code in M1).
+- **Implemented:** `ADR 0009`, `ADR 0008` `Accepted` status update, ADR index, and B4 handoff docs on `m1/phase-b-design`.
+- **Tests written:** Deterministic test specs `OS-01`–`OS-10` in `ADR 0009` §4 (no app code in M1).
 - **Tests executed & passed (local prior to commit):** `validate.py`, `test_validator.py` (6/6), `run_fake.py`, `eval/run_eval.py` (6/6).
 - **Tests failed:** `0`.
 - **Not tested locally:** `platform/` PHPUnit suite (untouched; verified by GitHub Actions `ci.yml` on push).
-- **Independently reviewed:** Not yet (B3 awaits Reviewer ChatGPT approval before B4).
+- **Independently reviewed:** Not yet (B4 awaits Reviewer ChatGPT approval before B5).
 - **UI changes / Deployed:** `No` / `No`.
 
 ## 11. Open Questions
-- None blocking B3.
+- None blocking B4.
 
 ## 12. Required Approvals
-- **Reviewer (Architecture Authority):** Confirm B3 (`ADR 0008`) + green CI pass and authorize **B4** scope.
+- **Reviewer (Architecture Authority):** Confirm B4 (`ADR 0009`) + green CI pass and authorize **B5** scope.
