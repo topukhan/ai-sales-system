@@ -1,55 +1,54 @@
-# Review Packet (`REVIEW_PACKET.md`) — M2 Node 2.4 (Merchant Integration)
+# Review Packet (`REVIEW_PACKET.md`) — M2 Node 2.5 (Webhook Ingestion)
 
-> **Status:** M2.1, M2.2 & M2.3 **APPROVED** (`3c38477`); **M2.4 AUTHORIZED** (`ProductSource abstraction, merchant-authoritative product/inventory, external secure API, no-website merchants use our DB, tenant-scoped credentials/config, validate + reject stale, timeout/retry/failure, AI never invents product/price/stock/order, tenant-isolation+adapter tests. D1 mandatory, credentials never in logs/client, no fabricated fallback, fail closed, preserve P01-P08/ADRs, no secrets.`). **M2.5 NOT started.**
+> **Status:** M2.1, M2.2, M2.3 & M2.4 **APPROVED** (`29453c3`); **M2.5 AUTHORIZED** (`async ingestion, HMAC verify before parse, tenant-safe routing, idempotency/dedup, TenantAwareJob explicit tenant/shop + finally reset, retries/timeouts/failed jobs, ordering + duplicate protection, tests invalid sig/replay/duplicate/cross-tenant, HUMAN-blocked cannot trigger automated sending. Never process unverified, never trust payload tenant IDs, no duplicate business actions, no secrets in logs, preserve P01-P08/ADRs.`). **M2.6 NOT started.**
 
 ## 1. Objective
-Implement the `ProductSource` abstraction enforcing D1/P06 (merchant site/API authoritative for `external_api`; our DB authoritative for `internal` no-website merchants), strict HTTPS + encrypted tenant-scoped credentials, Flow C stale-event guard, bounded timeout/retry/malformed fail-closed behavior, an authoritative catalog read seam so AI/Orders never invent products/prices/stock, and MySQL 8.4 adapter + tenant-isolation tests.
+Implement async, HMAC-verified-before-parse webhook ingestion for Messenger, WhatsApp, and external merchant catalog sync with server-side tenant routing, replay & DB-enforced dedup protection, `TenantAwareJob` workers under `EnsureJobTenantContext` (`finally` reset), retry/timeout/sanitized failure handling, ordering protection, and strict `HUMAN`/`CLOSED` automated-send blocking.
 
 ## 2. Business Context
-- Enforces `D1` & `P06` (`ADR 0009` §4, `CRITICAL_FLOWS.md` Flow C): merchant website/DB remains merchant-owned and authoritative; no-website merchants operate natively on our DB without fabricating inventory counts.
+- Enforces `ADR 0006` (`NT-07` worker isolation), `ADR 0007` (`P02` `HUMAN` blocks AI, pre-send recheck), `ADR 0009` (`OS-06`–`OS-09`), and `CRITICAL_FLOWS.md` (`CI-02`, `CI-03`, `CI-04`, `CI-07`).
 
-## 3. Requirements (Reviewer M2.4 Checklist)
-1. **`ProductSource` abstraction & dependency boundary:** Domain contracts (`ProductSourceAdapter`, `ProductSourceResolver`), DTOs (`NormalizedCatalogItem`, `SyncOutcome`), enums (`AuthorityMode`, `AvailabilityStatus`), and exceptions in `Domain/Catalog`; Infrastructure adapters (`InternalProductSourceAdapter`, `HttpExternalProductSourceAdapter`, `ProductSourceAdapterResolver`, `CatalogPayloadNormalizer`) bound via `AppServiceProvider`.
-2. **D1/P06 authority enforcement (`OS-06`):** `external_api` sources block manual dashboard availability/price overrides (`422`); `internal` (and inactive) sources reject external sync/pull (`409` + `sync.rejected_internal_mode` audit); `internal` manual updates store `source_type = status` with `stock_count = null` (never fabricating counts).
-3. **Secure external API & tenant-scoped credentials:** `ProductSourceController::updateSource` enforces `url:https` validation, stores encrypted `api_token`/`webhook_secret` via Laravel `encrypted` casts + `$hidden`, and returns only masked `has_api_token`/`has_webhook_secret` booleans (never raw tokens in HTTP responses or `audit_logs`). `HttpExternalProductSourceAdapter` rejects non-HTTPS/missing tokens and authenticates via `Authorization: Bearer` header.
-4. **Validate & reject stale (`OS-09`, Flow C):** `CatalogPayloadNormalizer` rejects missing/invalid `external_product_id`, `name`, negative `price`, missing availability, or malformed version/timestamp with zero defaults. `StaleEventGuard` under `DB::transaction` + `lockForUpdate` treats `source_version` as strictly authoritative whenever available (clock skew never rejects a higher version), falls back to `occurred_at` ONLY when unversioned, never lets unversioned overwrite versioned, and audits `sync.stale_ignored`.
-5. **Timeout / retry / failure & zero-invention read seam:** `HttpExternalProductSourceAdapter` retries bounded transient 5xx/connection errors, fails closed immediately on 4xx/malformed payloads with sanitized `audit_logs(sync.fetch_failed)` (zero token/body). `AuthoritativeCatalogQueryService` scopes strictly to `(tenant_id, shop_id)`, returns `null` on unknown/inactive/cross-tenant/live-deactivated products, and live-refreshes expired `external_api` items or fails closed (`503` / `ProductSourceUnavailableException`) with zero stale/fabricated fallback.
+## 3. Requirements (Reviewer M2.5 Checklist)
+1. **HMAC verify BEFORE JSON parse (`CI-02`, `OS-07`):** `VerifyMetaWebhookSignature` & `VerifyMerchantWebhookSignature` verify raw body (`$request->getContent()`) via constant-time `HmacSignatureVerifier::verifySha256` / `verifyTimestampedSha256` BEFORE controller JSON parsing; missing/invalid signatures or stale replay timestamps (>300s) return `403` with zero DB writes, zero jobs, and zero secret leaks.
+2. **Tenant-safe server routing (`CI-07`):** Messenger resolves active `Channel(type=messenger, external_identifier=page_id)`; WhatsApp resolves active `Channel(type=whatsapp, external_identifier=phone_number_id)`; Merchant Sync uses middleware-verified `ProductSource` from route `{productSource}`. Forged `tenant_id`/`shop_id` fields in payloads are ignored & stripped; unknown/inactive channels drop cleanly (`200`) with zero rows/jobs.
+3. **Async ingestion & DB-enforced idempotency/dedup (`CI-03`, `OS-08`):** `WebhookIngestionService` persists verified `webhook_events` guarded by MySQL composite unique keys (`uq_we_channel_dedup`, `uq_we_source_dedup`), catches `1062` duplicates cleanly returning `200`/`ignored_duplicate` with zero jobs dispatched, and dispatches queued `TenantAwareJob`s returning fast `202` (zero sync LLM/Graph I/O). Messenger echoes & WhatsApp status callbacks create zero customer messages and zero AI jobs (`CI-04`).
+4. **`TenantAwareJob` workers, retries/timeouts/failed jobs & ordering (`NT-07`, `OS-09`):** `ProcessChannelWebhookJob` and `ProcessMerchantSyncWebhookJob` implement `TenantAwareJob` with `EnsureJobTenantContext` (`finally` clear + cross-tenant `job.tenant_mismatch` abort), `$tries=3`/`$timeout=30`/`$backoff=[5,15,60]`, sanitized `failed()` handlers (zero secrets), `lockForUpdate` idempotency & conversation timestamp monotonicity (`out_of_order` flag without regression), and Flow C `StaleEventGuard` via `CatalogSyncService`.
+5. **`HUMAN`-blocked & `CLOSED` cannot trigger automated sending (`P02`, `CH-01`, `CI-05`):** `ProcessChannelWebhookJob` audits `ai.reply_blocked_human` / `ai.reply_blocked_closed` and never invokes `InboundAutomationDispatcher` when `handling_mode !== 'ai'` or `inbox_status === 'closed'`; default `GuardedAutomationDispatcher` re-checks `Conversation` under `lockForUpdate` before dispatch.
 
-## 4. Proposed Changes (`m2/node-2-4-merchant-integration` from `3c38477`)
-- **Domain (`platform/app/Domain/Catalog/`):** `Contracts/{ProductSourceAdapter,ProductSourceResolver}.php`, `DTOs/{NormalizedCatalogItem,SyncOutcome}.php`, `Enums/{AuthorityMode,AvailabilityStatus}.php`, `Exceptions/{ExternalAuthorityViolationException,InvalidCatalogPayloadException,ProductSourceUnavailableException}.php`, `Services/StaleEventGuard.php`.
-- **Infrastructure (`platform/app/Infrastructure/Catalog/`):** `CatalogPayloadNormalizer.php`, `InternalProductSourceAdapter.php`, `HttpExternalProductSourceAdapter.php`, `ProductSourceAdapterResolver.php`, plus container binding in `platform/app/Providers/AppServiceProvider.php`.
-- **Application & HTTP:** `platform/app/Application/Catalog/{CatalogSyncService,AuthoritativeCatalogQueryService}.php`, `platform/app/Http/Controllers/M2/ProductSourceController.php`, `platform/routes/m2.php`.
-- **Tests & CI:** `platform/tests/M2/MerchantIntegrationTest.php`, `.github/workflows/ci.yml` (Pint gate extended to `app/Application` & `app/Infrastructure`).
+## 4. Proposed Changes (`m2/node-2-5-webhooks` from `29453c3`)
+- **Config, Domain & Middleware:** `platform/config/webhooks.php`, `platform/app/Domain/Channels/Services/HmacSignatureVerifier.php`, `platform/app/Domain/Conversations/Contracts/InboundAutomationDispatcher.php`, `platform/app/Http/Middleware/M2/{VerifyMetaWebhookSignature,VerifyMerchantWebhookSignature}.php`.
+- **Application, Jobs, Controller & Routing:** `platform/app/Application/Channels/WebhookIngestionService.php`, `platform/app/Application/Channels/Jobs/{ProcessChannelWebhookJob,ProcessMerchantSyncWebhookJob}.php`, `platform/app/Application/Conversations/GuardedAutomationDispatcher.php`, `platform/app/Http/Controllers/M2/WebhookIngestionController.php`, `platform/app/Providers/AppServiceProvider.php`, `platform/bootstrap/app.php`, `platform/routes/m2.php`.
+- **MySQL 8.4 Tests:** `platform/tests/M2/{WebhookSignatureAndRoutingTest,WebhookWorkerIsolationTest}.php`.
 
 ## 5. Affected Modules
-- `Catalog` (Domain/Application/Infrastructure), `Http/Controllers/M2/ProductSourceController`, `routes/m2.php`, `AppServiceProvider`, `tests/M2/MerchantIntegrationTest`, `.github/workflows/ci.yml`, and state/handoff docs.
-- **Untouched:** `main` (`c5cfc0a`), `archive/pre-rebuild-v1` (`711f55e`), M2.2 25-table migrations/models, M2.3 auth/policies/controllers, v1 code/views, `tools/*`, legacy Python.
+- `Channels` (verification, ingestion, queued jobs), `Conversations` (`InboundAutomationDispatcher` contract + `GuardedAutomationDispatcher`), `Http/Middleware/M2`, `Http/Controllers/M2/WebhookIngestionController`, `routes/m2.php`, `bootstrap/app.php`, `config/webhooks.php`, `AppServiceProvider`, `tests/M2/*`, and handoff docs.
+- **Untouched:** `main` (`c5cfc0a`), `archive/pre-rebuild-v1` (`711f55e`), M2.2–M2.4 schema/auth/catalog logic, v1 code/views, `tools/*`, legacy Python.
 
 ## 6. Architectural Implications
-- Clean `Controller -> Application -> Domain <- Infrastructure` boundary ready for M2.5 webhook ingestion (which will verify HMAC/dedup and delegate directly to `CatalogSyncService::applyExternalUpdate()`) and M2.7/M2.8 AI & Order layers (which will read strictly through `AuthoritativeCatalogQueryService`).
+- Completes the async, tenant-safe, HMAC-verified ingestion pipeline cleanly ahead of M2.6 (D3 Inbox) and M2.7 (AI + Handoff plugging into `InboundAutomationDispatcher`).
 
 ## 7. Risks
-- External webhook signature verification (`X-Hub-Signature-256` / merchant HMAC) and dedup ledger belong to M2.5 and are intentionally excluded from M2.4; authenticated merchant endpoints in M2.4 remain protected by `ResolveTenantContext` + `ResolveShopContext` + D2 `Gate::authorize`.
+- Outbound Graph/WhatsApp sending and real AI orchestration belong to M2.6–M2.7; in M2.5 `GuardedAutomationDispatcher` performs only the locked eligibility recheck and audit without outbound network calls.
 
 ## 8. Research References
-- Implemented strictly from accepted `ADR 0006`, `ADR 0009` (`D1`/`P06`, `OS-06`, `OS-09`), and `docs/architecture/CRITICAL_FLOWS.md` Flow C.
+- Implemented strictly from accepted `ADR 0006`, `ADR 0007`, `ADR 0009`, `CRITICAL_FLOWS.md`, and `GOLDEN_TEST_SPECS.md` (`CI-02`–`CI-04`, `CI-07`, `OS-06`–`OS-09`, `NT-07`).
 
 ## 9. Test Strategy
-- Real MySQL 8.4 (`phpunit.m2.xml`): `DatabaseSchemaIsolationTest` + `AuthRoleIsolationTest` + `MerchantIntegrationTest` (D1 internal/409, D1 external/422/HTTPS/masked creds, Flow C stale + clock skew + unversioned fallback, retry/timeout/malformed fail-closed w/ zero secret leaks, authoritative query + live-deactivation + inactive-source 409 + cross-tenant 404 + Staff 403/404).
+- Real MySQL 8.4 (`phpunit.m2.xml`): `WebhookSignatureAndRoutingTest` (invalid/missing HMAC `403` before JSON parse, hub challenge, replay window `403`, duplicate `mid`/merchant dedup, forged `tenant_id`/`shop_id` ignored, unknown channel drop, Messenger echo & WhatsApp status no-op) + `WebhookWorkerIsolationTest` (`HUMAN`/`CLOSED` block automated sending, `GuardedAutomationDispatcher` lock recheck, out-of-order monotonicity, Flow C stale ordering, D1 internal `409`, cross-tenant job abort, `finally` reset, sanitized `failed()` handler).
 - Legacy v1 regression (`phpunit.xml`): all 164 v1 PHPUnit tests pass.
 - Style & governance: Pint `--test`, `validate.py`, `test_validator.py`, `run_fake.py`, `eval/run_eval.py`.
 
 ## 10. Implementation Evidence
-- **Implemented:** `Domain/Catalog` contracts/DTOs/enums/exceptions/`StaleEventGuard`, `Infrastructure/Catalog` adapters/normalizer/resolver, `Application/Catalog` sync + authoritative query services, `ProductSourceController`, `routes/m2.php`, `AppServiceProvider` binding, `MerchantIntegrationTest`, CI Pint update.
-- **Tests written:** `platform/tests/M2/MerchantIntegrationTest.php` (5 end-to-end MySQL 8.4 integration tests covering D1 internal/external, Flow C stale/clock-skew, retry/timeout/malformed fail-closed, secret masking, authoritative read seam, tenant & Staff isolation).
-- **Tests executed & passed:** Full MySQL 8.4 `phpunit.m2.xml` (`17/17`, `266` assertions) + re-verified `MerchantIntegrationTest` after hardening + v1 `164/164` PHPUnit + Pint `--test` + `validate.py` + `test_validator.py` + `run_fake.py` + `eval/run_eval.py`; exact GitHub Actions CI run IDs reported in Notion `LATEST`.
+- **Implemented:** `config/webhooks.php`, `HmacSignatureVerifier`, `VerifyMetaWebhookSignature`, `VerifyMerchantWebhookSignature`, `WebhookIngestionService`, `WebhookIngestionController`, `ProcessChannelWebhookJob`, `ProcessMerchantSyncWebhookJob`, `InboundAutomationDispatcher`, `GuardedAutomationDispatcher`, route/CSRF/provider wiring, and MySQL 8.4 tests.
+- **Tests written:** `WebhookSignatureAndRoutingTest.php` (4 tests) + `WebhookWorkerIsolationTest.php` (2 tests) covering invalid sig, replay, duplicate, cross-tenant, echo/status, `HUMAN`/`CLOSED` blocks, ordering, stale sync, worker `finally` reset, and failed job sanitization.
+- **Tests executed & passed:** Real MySQL 8.4 M2.5 tests + v1 `164/164` PHPUnit + Pint `--test` + `validate.py` + `test_validator.py` + `run_fake.py` + `eval/run_eval.py`; full `23/23` M2 MySQL 8.4 CI run IDs recorded in Notion `LATEST`.
 - **Tests failed:** `0`.
-- **Not tested:** Public webhook HMAC/dedup ingestion, channel adapters, inbox, AI/handoff, order/payment flows (deferred to M2.5–M2.8).
-- **Independently reviewed:** Not yet (awaits Reviewer approval before M2.5).
+- **Not tested:** D3 inbox endpoints, live AI/policy orchestration, outbound Graph delivery, orders/payments (deferred to M2.6–M2.8).
+- **Independently reviewed:** Not yet (awaits Reviewer approval before M2.6).
 - **UI changes / Deployed:** `No` / `No`.
 
 ## 11. Open Questions
-- None blocking M2.4.
+- None blocking M2.5.
 
 ## 12. Required Approvals
-- **Reviewer (Architecture Authority):** Approve M2.4 (interfaces, adapters, sync/query services, MySQL 8.4 tests, green CI) and authorize **M2.5**.
+- **Reviewer (Architecture Authority):** Approve M2.5 (webhook handlers/jobs/middleware/MySQL 8.4 tests/green CI) and authorize **M2.6**.
