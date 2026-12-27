@@ -54,10 +54,10 @@ An **open-source (MIT), multi-tenant AI Sales Assistant platform** built as a mo
 - **Provider-neutral AI & typed conversation state machine:** Separate AI transport, prompt versioning, context preparation, explicit state machine with typed slots (distinguishing AI-inferred, customer-provided, merchant-verified, and authoritative data), validation, tools, and channel delivery.
 - **Queues & webhook reliability:** Inbound webhooks verify signatures/identities, persist idempotent events, dispatch queued jobs, and return promptly; duplicate events/retries produce no duplicate business effects.
 
-## 8. Open Business Decisions (Deferred to M1 — Topu Approval Required)
-The following business policies are explicitly **OPEN** (approved by Topu & Reviewer on 2026-12-26 to remain OPEN during M0 and resolve in M1):
-1. **Refunds & returns policy defaults** (and post-confirmation cancellation rules).
-2. **Human handoff SLA & notification channels** (dashboard-only vs email/push/webhook alerts).
-3. **Partial advance payment verification flow** (manual proof capture vs payment link integration for bKash/Nagad + remaining COD).
-4. **Data retention & automated Meta/customer data-deletion execution policy**.
-5. **Multi-shop team permission scope** (tenant-wide roles vs shop-scoped staff assignments).
+## 8. Locked M1 Policy Baseline (`P01–P08`) & Decisions (`D1–D3`)
+- **Locked Policy Baseline (`P01–P08`, 2026-12-27):** See [docs/product/BUSINESS_RULES.md](docs/product/BUSINESS_RULES.md) and [docs/architecture/M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md) — refunds merchant-policy only else handoff / AI never approves (P01), unknown→`HUMAN` + admin AI/HUMAN control + `HUMAN` blocks AI with pre-send recheck (P02), configurable handoff timeout with single idempotent apology & no auto-return (P03), AI never verifies payment / claim≠verified / order `PENDING` / admin confirms (P04), normalized phone primary + conversation ID + duplicate=warning (P05), external authority with verified idempotent stale-protected webhooks (P06), order never delete / cancel only (P07), and scoped RBAC-ready with full RBAC deferred (P08).
+- **Locked Decisions (`D1–D3`, 2026-12-27):**
+  - **D1:** Merchant site/DB is merchant-owned; exact data fetched/synced via secure API with external system authoritative; no website ⇒ our DB authoritative; **no anonymization engine in M1**; order cancel-only.
+  - **D2:** `Owner` (full tenant), `Admin` (delegated), `Staff` (assigned scope: tenant / multi-shop / shop); full RBAC deferred.
+  - **D3:** Inbox handoff indicator + unanswered count + takeover status + timeout/apology status only; **no notification center**.
+- **Open Business Decisions:** None blocking M1 (`P01–P08` and `D1–D3` locked; full RBAC, notification center, anonymization engine, and SaaS billing remain explicitly deferred).

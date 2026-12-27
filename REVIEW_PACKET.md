@@ -1,117 +1,59 @@
-# Review Packet (`REVIEW_PACKET.md`) — M0: Engineering Operating System First (APPROVED & MERGED)
+# Review Packet (`REVIEW_PACKET.md`) — M1 Phase B5 & M1 Exit Review
 
-> **Status:** **M0 APPROVED (#1–#29) & MERGED INTO `main` (`abed743`)** on 2026-12-26 (Reviewer APPROVED #1–#28; Topu #29 sign-off & merge approval). **M1 is NOT yet authorized.**
+> **Status:** M1 Phase A & B1–B4 **APPROVED** (`ADR 0006–0009` Accepted, kept intact); **B5 complete** (`channel integration, keep B1-B4 intact, tests+CI evidence, then M1 review`). Submitting **B5 + Complete M1 Exit Package** on `m1/phase-b-design`. Zero app code, zero migrations, zero UI changes, zero deploy. **M2 NOT authorized.**
 
 ## 1. Objective
-Record the completed and approved **M0 — Engineering Operating System First** package merged from `m0/engineering-os` (`0879004`) into `main` (`abed743`). Zero app code, zero UI changes, zero deployment.
+Deliver M1 Phase B5 (3-channel thin adapter integration flows, unified 46-test golden/negative specification + 164 v1 salvage test map, and M1 stack validation) while keeping B1–B4 intact, and close **M1 — Domain & Architecture Foundation** for Reviewer approval and Topu sign-off.
 
 ## 2. Business Context
-- Topu approved a **scratch rebuild** (zero real production users/customer data) to replace structural debt in v1 `platform/`.
-- On 2026-12-26, Reviewer independently audited `m0/engineering-os` and **APPROVED all Criteria #1–#28** (including R1–R4 and final #28 CI-status sync on `0879004`), and Topu gave **#29 sign-off** authorizing merge into `main`.
+- Locked Policy Baseline `P01–P08` & Locked Decisions `D1–D3` in [BUSINESS_RULES.md](docs/product/BUSINESS_RULES.md) and [INTENT.md](INTENT.md).
+- Locked hierarchy `TENANT -> MULTIPLE SHOPS -> CHANNELS` (Website, Facebook Messenger, WhatsApp sharing one sales core).
 
-## 3. Requirements & Complete 29-Item M0 Acceptance Checklist
-All M0 work strictly adheres to: no app code, no UI changes (`UI changes: No`), no deploy, no pull to `test-sales`/`sales`, no destructive Git, and **M1 NOT authorized**.
-
-| # | Criterion | Status | Evidence |
+## 3. Requirements & M1 Exit Acceptance Checklist ([M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md) §7)
+| # | M1 Criterion | Status | Evidence |
 |---:|---|---|---|
-| 1 | Repository reconnaissance complete | **Approved (Reviewer)** | 22-section read-only audit approved by Topu & Reviewer |
-| 2 | Git history preserved | **Approved (Reviewer)** | Full history intact; `archive/pre-rebuild-v1` on `711f55e` pushed & `git archive` verified |
-| 3 | Local UI changes protected | **Approved (Reviewer)** | Remote VM clean on `main`; Topu explicitly excluded local PC 40+ UI files |
-| 4 | Existing tests inventoried | **Approved (Reviewer)** | 164 PHPUnit tests (27 files) + 6 Python evals in `docs/project/SALVAGE_INVENTORY.md` |
-| 5 | Business rules inventoried | **Approved (Reviewer)** | `docs/product/BUSINESS_RULES.md` + `INTENT.md` |
-| 6 | Database knowledge extracted | **Approved (Reviewer)** | 17 migrations / 12 tables mapped in `docs/project/SALVAGE_INVENTORY.md` |
-| 7 | Messenger behavior documented | **Approved (Reviewer)** | Graph v25 quirks, HMAC, `debug_token`, 24h window in `SALVAGE_INVENTORY.md` |
-| 8 | Legacy Python assets assessed | **Approved (Reviewer)** | 18 files / 1,031 lines assessed with M2 retirement plan |
-| 9 | Product intent documented | **Approved (Reviewer)** | Root `INTENT.md` |
-| 10 | `AGENTS.md` operational | **Approved (Reviewer)** | Concise universal entrypoint (`AGENTS.md`) |
-| 11 | `INTENT.md` authoritative | **Approved (Reviewer)** | Root `INTENT.md` ranked in document hierarchy |
-| 12 | `CURRENT_STATE.md` accurate | **Approved (Reviewer)** | Root `CURRENT_STATE.md` updated post-merge on `main`; `PROJECT_STATE.md` retired |
-| 13 | `REVIEW_PACKET.md` supports independent review | **Approved (Reviewer)** | Self-contained 12-section packet + full 29-item checklist |
-| 14 | Three-stage workflow documented | **Approved (Reviewer)** | `docs/engineering/AGENT_WORKFLOW.md` |
-| 15 | Five initial skills created & validated | **Approved (Reviewer)** | All 5 core skills upgraded in `.agents/skills/*/SKILL.md` and validated |
-| 16 | Engineering Guardian rules operational | **Approved (Reviewer)** | `.agents/skills/engineering-guardian/SKILL.md` (before/after + 6 gates) |
-| 17 | Risk and approval policies documented | **Approved (Reviewer)** | `docs/engineering/CHANGE_RISK_POLICY.md` + `DECISION_POLICY.md` |
-| 18 | Laravel ecosystem research complete | **Approved (Reviewer, R1)** | `docs/engineering/research/LARAVEL_ECOSYSTEM.md` — M0 recommendations pending M1/M2 validation (`4a7fc47`) |
-| 19 | Nuno Maduro practices evaluated | **Approved (Reviewer, R1)** | `docs/engineering/research/NUNO_MADURO_PRACTICES.md` — M0 recommendations pending M1/M2 validation (`4a7fc47`) |
-| 20 | Adopt/reject/defer decisions documented | **Approved (Reviewer, R1)** | Recommend / Reject / Defer matrices in both research docs (`4a7fc47`) |
-| 21 | Testing standards established | **Approved (Reviewer)** | `docs/engineering/QUALITY_STRATEGY.md` |
-| 22 | Engineering OS validator exists | **Approved (Reviewer)** | `scripts/engineering-os/validate.py` |
-| 23 | CI validates required structure | **Approved (Reviewer, R2)** | `.github/workflows/engineering-os.yml` (+ safe `prod-cutover.sh` dry-run/validation checks) & `.github/workflows/ci.yml` |
-| 24 | Valid repository passes validation | **Approved (Reviewer)** | `validate.py` & `test_validator.py::test_valid_repository_passes` PASS |
-| 25 | Deliberately malformed fixture fails validation | **Approved (Reviewer)** | `test_validator.py` (5 malformed fixture tests PASS) |
-| 26 | Fresh independent agent understands project without chat history | **Approved (Reviewer, R4)** | Implementer-spawned zero-context subagent check PASSED; independently separated from external Reviewer verification |
-| 27 | Independent review complete | **Approved (Reviewer)** | Independent ChatGPT Reviewer audit complete |
-| 28 | Critical findings resolved or formally accepted | **Approved (Reviewer)** | R1–R4 + #28 CI sync (`0879004`, CI PASS `51948080659` & `51948080639`) approved by Reviewer |
-| 29 | Topu approves M0 completion | **Approved (Topu)** | Topu #29 sign-off granted; `m0/engineering-os` (`0879004`) merged into `main` (`abed743`) |
+| 1 | Phase A approved & Phase B authorized | **Approved (Reviewer)** | `f9b38e1` APPROVED; B1–B4 APPROVED (`d0890f2`, `4feabae`, `dc3edbf`, `a3da069`) |
+| 2 | `P01–P08` & `D1–D3` consistent, zero contradictions | **Ready for M1 Review** | `INTENT.md`, `BUSINESS_RULES.md`, `TENANCY_AND_ROLES.md`, `ADR 0006–0009` |
+| 3 | All 7 mandatory safeguards codified in ADRs, flows & tests | **Ready for M1 Review** | [GOLDEN_TEST_SPECS.md](docs/engineering/GOLDEN_TEST_SPECS.md) §2 (46 deterministic tests: `NT` 8, `CH` 10, `PA` 10, `OS` 10, `CI` 8) |
+| 4 | B1–B5 exit criteria & M1 stack evaluation (`laravel/ai`, Inertia/Vue) | **Ready for M1 Review** | `ADR 0006–0009` + [CRITICAL_FLOWS.md](docs/architecture/CRITICAL_FLOWS.md) §3 + 164 v1 test buckets mapped |
+| 5 | Local checks + CI green; zero app/UI/prod changes | **Ready for M1 Review** | `validate.py`, `test_validator.py` (6/6), `run_fake.py`, `eval` (6/6), `git diff main --stat`, CI on pushed HEAD |
+| 6 | Independent Reviewer M1 approval & Topu M1 sign-off | **Pending** | Awaits Reviewer ChatGPT M1 verdict + Topu sign-off before M2 |
 
-## 4. Proposed Changes (All Logical Commits on `m0/engineering-os`)
-All commits authored and committed solely as `topukhan <topukhan735@gmail.com>` with zero co-author trailers:
-- **Preservation tag:** `archive/pre-rebuild-v1` on `711f55e` (pushed to `origin`, verified via `git archive`).
-- **Initial M0 commits (`10319e3` -> `11df40a`, CI PASS `51943079823` & `51943079814`):**
-  1. `10319e3` — `M0: establish root constitution, ADR 0005, and retire PROJECT_STATE.md`
-  2. `711a988` — `M0: upgrade 3-stage workflow, standards, risk matrix, quality and product docs`
-  3. `3f18548` — `M0: upgrade 5 core agent skills to full operational protocols`
-  4. `bcde726` — `M0: add Laravel 13 ecosystem research, Nuno Maduro evaluation, and salvage inventory`
-  5. `f5b789a` — `M0: upgrade validator with fixture tests, fix CI build order, sanitize prod-cutover.sh`
-  6. `e1f9ea5` — `M0: align skill governance, ADR/PR templates, and reviewer guide after fresh-agent audit`
-  7. `11df40a` — `M0: finalize CURRENT_STATE.md, REVIEW_PACKET.md with 29-item checklist, and HANDOFF.md`
-- **Reviewer-approved R1–R4 commits (`4a7fc47` -> `ac3217e`, CI PASS `51945833599` & `51945833586`):**
-  8. `4a7fc47` — `M0 (R1): frame Laravel 13 and laravel/ai findings as M0 recommendations pending M1 validation`
-  9. `efa71fc` — `M0 (R2): harden prod-cutover.sh with dry-run, explicit confirmation, env allowlist, and safe substitution`
-  10. `ac3217e` — `M0 (R3/R4): update CURRENT_STATE.md, REVIEW_PACKET.md, and HANDOFF.md with CI status and verification distinction`
-- **Final #28 state-sync commit (this commit):**
-  11. `M0 (#28): record green CI on ac3217e and remove stale pending-CI wording` (`CURRENT_STATE.md`, `REVIEW_PACKET.md`, `docs/project/HANDOFF.md`)
+## 4. Proposed Changes (B5 + Flow C fix on `m1/phase-b-design` on top of approved B1–B4 `a3da069`)
+- **Added / Fixed:** [docs/architecture/CRITICAL_FLOWS.md](docs/architecture/CRITICAL_FLOWS.md) (Website/Messenger/WhatsApp thin adapter table, end-to-end sequences preserving B1–B4, **Flow C fixed**: `source_version` strictly authoritative whenever available, `occurred_at` used ONLY if no version, timestamp skew never rejects a higher version; M1 stack evaluation), [docs/engineering/GOLDEN_TEST_SPECS.md](docs/engineering/GOLDEN_TEST_SPECS.md) (`CI-01`–`CI-08`, 7-safeguard traceability, 164 v1 + 6 Python eval salvage map).
+- **Updated:** [docs/decisions/0009-orders-identity-payments-and-external-sync.md](docs/decisions/0009-orders-identity-payments-and-external-sync.md) (`Accepted` only — B1–B4 decisions 100% intact), [docs/decisions/README.md](docs/decisions/README.md), [CURRENT_STATE.md](CURRENT_STATE.md), [REVIEW_PACKET.md](REVIEW_PACKET.md), [docs/project/HANDOFF.md](docs/project/HANDOFF.md).
 
 ## 5. Affected Modules
-- Final #28 sync touches only `CURRENT_STATE.md`, `REVIEW_PACKET.md`, and `docs/project/HANDOFF.md`.
-- **Untouched throughout M0:** All `platform/app/*`, `platform/resources/*`, `platform/database/*`, `platform/tests/*`, and legacy Python prototype code.
+- Design, ADR, and governance docs only (`docs/architecture/`, `docs/decisions/`, `docs/engineering/`, `docs/product/`, `docs/project/`, root `INTENT.md`, `CURRENT_STATE.md`, `REVIEW_PACKET.md`).
+- **Untouched throughout M1:** `main` (`d5c4ba0`), `archive/pre-rebuild-v1` (`711f55e`), all `platform/*`, `tools/*`, `.github/*`, legacy Python code.
 
-## 6. Architectural Implications & Locked M1 Guardrails
-- **R1 (Approved):** M0 research findings (Laravel 13, `laravel/ai`, Pest + `arch()`, Pint, Larastan, selective strict defaults excluding `Model::unguard()`, thin Meta Graph/WhatsApp HTTP adapters) are **research recommendations only**, subject to M1 architecture validation and M2 technical verification.
-- **Locked M1 Guardrails (M1 NOT yet authorized):**
-  - Preserve full Git history and salvage baseline (`archive/pre-rebuild-v1`).
-  - Zero production changes without explicit Topu approval.
-  - Explicit server-side tenant isolation and authorization from day one.
-  - One shared sales domain across Website, Messenger, and WhatsApp.
-  - AI never authorizes prices, discounts, waivers, or orders — Topu owns business rules.
-  - M1 = architecture & domain design only (no scaffolding); M2 = technical foundation/implementation.
+## 6. Architectural Implications
+- Unifies Website, Messenger, and WhatsApp through one `InboundChannelMessageDTO -> SalesConversationOrchestrator -> OrderService -> OutboundChannelAdapter` pipeline with zero adapter-level business logic.
+- Closes M0 R1 cleanly: `laravel/ai` vs thin HTTP client stays swappable behind `AiGatewayContract` (`ADR 0008`) for an M2 spike; Inertia.js v2 + Vue 3 + strict TS recommended for Merchant Dashboard with standalone minimal Widget JS.
 
 ## 7. Risks
-- `tools/prod-cutover.sh` hardened with `--dry-run` default, strict env allowlists, zero unsafe interpolation, explicit `CONFIRM_PROD_CUTOVER=YES` + interactive TTY confirmation, and DO-NOT-EXECUTE-IN-M0/M1 guard (R2 approved).
-- Historical v1 docs remain in `docs/architecture/` strictly as salvage references subordinate to `AGENTS.md` / `INTENT.md` / ADR 0005.
+- Meta/WhatsApp 24h window expiry (`CI-06`) and MySQL 8.x composite FK enforcement (`NT-08`) must be verified in M2 CI against real MySQL 8.x containers.
+- `laravel/ai` runtime per-merchant BYOK key switching must pass an M2 spike before adoption; fallback is a thin `Http` client adapter behind `AiGatewayContract`.
 
-## 8. Research References (Directly Consulted 2026-12-26)
-- Official Laravel 13 Release Notes (`https://laravel.com/php/docs/releases`), Laravel AI SDK (`https://laravel.com/php/docs/ai-sdk`), Pest PHP (`pestphp.com`), Larastan v3 (`github.com/larastan/larastan`), Nuno Maduro Essentials (`github.com/nunomaduro/essentials`), Spatie Permission v8 (`spatie.be`), Meta WhatsApp Cloud API PHP docs.
-- Full recommendation matrices in [docs/engineering/research/LARAVEL_ECOSYSTEM.md](docs/engineering/research/LARAVEL_ECOSYSTEM.md) and [docs/engineering/research/NUNO_MADURO_PRACTICES.md](docs/engineering/research/NUNO_MADURO_PRACTICES.md).
+## 8. Research References
+- Grounded in M0 research (`LARAVEL_ECOSYSTEM.md`, `NUNO_MADURO_PRACTICES.md`, `SALVAGE_INVENTORY.md`), approved Phase A (`M1_PHASE_A_DESIGN.md`), and accepted `ADR 0006–0009`.
 
 ## 9. Test Strategy
-- Structural & malformed-fixture governance tests (`validate.py` + `test_validator.py`).
-- `tools/prod-cutover.sh` dry-run, allowlist rejection, and `--execute` guard checks (verified locally and in `engineering-os.yml`).
-- Baseline Python eval check (`run_fake.py` + `eval/run_eval.py`).
-- Full GitHub Actions CI (`engineering-os.yml` and `ci.yml` incl. 164 platform tests + Vite build + MySQL 8.4 migrate).
+- M1 verification: `validate.py`, `test_validator.py` (6/6), `run_fake.py`, `eval/run_eval.py` (6/6), `git diff main --stat`, and GitHub Actions CI (`engineering-os.yml`, `ci.yml`).
+- M2/M3 executable gate: all 46 deterministic specs in `GOLDEN_TEST_SPECS.md` + migrated 164 v1 behavioral buckets & 6 Bangla/Banglish evals.
 
 ## 10. Implementation Evidence
-- **Implemented:** Complete M0 Engineering OS + Reviewer-approved R1–R4 + final #28 CI-status sync on `m0/engineering-os` + preservation tag `archive/pre-rebuild-v1` on `711f55e`.
-- **Tests written:** `scripts/engineering-os/test_validator.py` (6 tests) + R2 `prod-cutover.sh` dry-run/validation CI assertions in `.github/workflows/engineering-os.yml`.
-- **Verified GitHub Actions CI on `ac3217e` — BOTH SUCCEEDED:**
-  - `engineering-os` ([run 51945833599](https://github.com/topukhan/ai-sales-system/actions/runs/51945833599)): **PASS**
-  - `ci` ([run 51945833586](https://github.com/topukhan/ai-sales-system/actions/runs/51945833586)): **PASS** (`validate` + `platform` 164/164 PHPUnit tests + Vite build + MySQL 8.4 `migrate:fresh --force`)
-- **Local checks on final #28 sync tree (executed prior to commit):**
-  - `python3 scripts/engineering-os/validate.py` -> **PASSED** (`41 required files, 8 skills`, 0 broken links)
-  - `python3 scripts/engineering-os/test_validator.py` -> **PASSED** (`6/6 tests OK`)
-  - `python3 run_fake.py` -> **PASSED** (`Validator: OK`)
-  - `python3 eval/run_eval.py` -> **PASSED** (`6/6 passed`)
+- **Implemented:** Complete M1 Phase A + B1–B5 design package (`ADR 0006–0009`, `CRITICAL_FLOWS.md`, `GOLDEN_TEST_SPECS.md`, synced docs) on `m1/phase-b-design`. B1–B4 intact.
+- **Tests written:** 46 deterministic behavioral/negative test specs across `ADR 0006–0009` and `GOLDEN_TEST_SPECS.md` (no app code in M1).
+- **Tests executed & passed (local prior to commit):** `validate.py`, `test_validator.py` (6/6), `run_fake.py`, `eval/run_eval.py` (6/6).
 - **Tests failed:** `0`.
-- **Not tested locally:** `platform/` PHPUnit suite (`platform/vendor` not installed in M0; verified green on GitHub Actions `ci` run `51945833586`).
-- **Onboarding & independent review status:**
-  - **Fresh zero-context subagent check (implementer-spawned, same platform, zero chat history):** **PASSED**.
-  - **Independently reviewed (ChatGPT Reviewer, external session):** R1–R4 and Criteria #1–#27 **APPROVED**; final #28 confirmation pending on final HEAD.
-- **UI changes:** **No.**
-- **Deployed:** **No** (`test-sales` and `sales` untouched; `prod-cutover.sh` not executed).
+- **Not tested locally:** `platform/` PHPUnit suite (untouched in M1; verified green in GitHub Actions `ci.yml` on push).
+- **Independently reviewed:** Phase A & B1–B4 APPROVED; B5 & overall M1 Exit await Reviewer ChatGPT final approval.
+- **UI changes / Deployed:** `No` / `No`.
 
 ## 11. Open Questions
-- None for M0. The 5 `OPEN` business policies in [INTENT.md](INTENT.md) §8 remain deferred to M1 upon Topu's explicit M1 authorization.
+- None blocking M1 exit (`P01–P08` & `D1–D3` locked; `laravel/ai` vs thin HTTP adapter deferred cleanly to M2 spike behind `AiGatewayContract`).
 
 ## 12. Required Approvals
-- **Reviewer (Architecture Authority):** Final confirmation of #28 on the final pushed HEAD + green CI.
-- **Topu (Product Owner):** Formal M0 completion sign-off (#29), approval to merge `m0/engineering-os` into `main`, and separate explicit authorization before starting M1.
+- **Reviewer (Architecture Authority):** Approve B5 (`CRITICAL_FLOWS.md`, `GOLDEN_TEST_SPECS.md`) and grant **M1 Final Approval**.
+- **Topu (Product Owner):** Grant **M1 Exit Sign-Off**, authorize merge of `m1/phase-b-design` into `main`, and explicitly authorize **M2 — Technical Foundation** when ready.
