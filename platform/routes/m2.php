@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\M2\InboxController;
 use App\Http\Controllers\M2\ProductSourceController;
 use App\Http\Controllers\M2\ShopAccessController;
 use App\Http\Controllers\M2\ShopOperationsController;
@@ -55,6 +56,13 @@ Route::middleware('auth')->prefix('m2')->group(function (): void {
             Route::post('/products', [ShopAccessController::class, 'storeProduct']);
             Route::patch('/products/{product}/availability', [ProductSourceController::class, 'updateManualAvailability']);
             Route::get('/catalog/{product}', [ProductSourceController::class, 'showAuthoritativeProduct']);
+
+            Route::get('/inbox', [InboxController::class, 'page']);
+            Route::get('/inbox/conversations', [InboxController::class, 'index']);
+            Route::get('/inbox/conversations/{conversation}', [InboxController::class, 'show']);
+            Route::patch('/inbox/conversations/{conversation}/assign', [InboxController::class, 'assign']);
+            Route::patch('/inbox/conversations/{conversation}/status', [InboxController::class, 'updateStatus']);
+            Route::post('/inbox/conversations/{conversation}/replies', [InboxController::class, 'reply']);
 
             Route::get('/conversations/{conversation}', [ShopOperationsController::class, 'showConversation']);
             Route::get('/orders/{order}', [ShopOperationsController::class, 'showOrder']);
