@@ -4,45 +4,43 @@
 
 - **Last updated:** 2026-12-27 (Asia/Dhaka)
 - **Current milestone:** `M1 — Domain & Architecture Foundation` (**Phase A only authorized**)
-- **Current phase:** M1 Phase A design & implementation plan complete on branch `m1/phase-a-design`; **Phase B broad M1 authoring NOT started** (awaiting Reviewer review of Phase A plan + Topu approval of open decisions D1–D3; **M2 NOT authorized**)
+- **Current phase:** M1 Phase A revised per Reviewer `APPROVE WITH CHANGES` (locked D1–D3, transition guards, concurrency/idempotency, tenant isolation, webhook safeguards, 7 mandatory safeguards, testable B1–B5 criteria) on `m1/phase-a-design`; **Phase B NOT authorized yet** (**M2 NOT authorized**)
 - **Active branch:** `m1/phase-a-design` (branched from `main` at `d5c4ba0`; `main` untouched)
-- **Last verified commit:** `d5c4ba0` on `main` (M0 completed, approved #1–#29, both GitHub Actions CI workflows green: `engineering-os` `51950128439`, `ci` `51950128335`; preservation tag `archive/pre-rebuild-v1` intact at `711f55e`)
-- **UI / App / Prod changes:** `No` (zero changes to `platform/app/*`, `platform/resources/*`, `platform/database/*`, `platform/tests/*`; zero deployment; no pull to `test-sales`/`sales`)
+- **Last verified commit:** `1599598` on `m1/phase-a-design` — both GitHub Actions CI workflows **SUCCEEDED** (`engineering-os` `52054574401`, `ci` `52054574384`); `main` verified green at `d5c4ba0` (`51950128439`, `51950128335`); preservation tag `archive/pre-rebuild-v1` intact at `711f55e`
+- **UI / App / Prod changes:** `No` (zero changes to `platform/app/*`, `platform/resources/*`, `platform/database/*`, or `platform/tests/*`; zero deployment; no pull to `test-sales`/`sales`)
 
 ## Completed Work
-- **M0 — Engineering Operating System First (2026-12-26) — APPROVED (#1–#29) & MERGED TO `main` (`abed743` / `d5c4ba0`):** Full governance constitution, 5 core skills, primary-source Laravel 13 + Nuno Maduro research recommendations, salvage inventory, validator + malformed-fixture tests, green CI, hardened `tools/prod-cutover.sh`, preserved history & tag `archive/pre-rebuild-v1`.
-- **M1 Policy Baseline Locked (`P01–P08`, 2026-12-27):** Locked across [docs/product/BUSINESS_RULES.md](docs/product/BUSINESS_RULES.md), [INTENT.md](INTENT.md), and [docs/architecture/M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md).
-- **M1 Phase A Design Package (on `m1/phase-a-design`):** Authored concise M1 Domain Model (`TENANT -> MULTIPLE SHOPS -> CHANNELS`, 7 bounded modules, explicit tenant isolation), State Transitions (Conversation/Handoff/Timeout, Order/Payment, Webhook/Delivery, External Sync), staged M1 Phase B implementation plan, prioritized risks, open decisions D1–D3, M1 acceptance criteria, and [REVIEW_PACKET.md](REVIEW_PACKET.md).
+- **M0 — Engineering Operating System First (2026-12-26) — APPROVED (#1–#29) & MERGED TO `main` (`abed743` / `d5c4ba0`).**
+- **M1 Policy Baseline (`P01–P08`) & Decisions (`D1–D3`) Locked (2026-12-27):**
+  - `P01–P08` locked in [BUSINESS_RULES.md](docs/product/BUSINESS_RULES.md), [INTENT.md](INTENT.md), and [M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md).
+  - `D1` locked: merchant site/DB merchant-owned; secure API exact data; external authoritative; no website ⇒ our DB; no anonymization engine in M1; order cancel-only.
+  - `D2` locked: `Owner` full tenant, `Admin` delegated, `Staff` assigned scope (`tenant`/`multi-shop`/`shop`); full RBAC deferred.
+  - `D3` locked: inbox handoff indicator + unanswered count + takeover status + timeout/apology status only; no notification center.
+- **M1 Phase A Revised Design Package (on `m1/phase-a-design`):** Updated `M1_PHASE_A_DESIGN.md`, `BUSINESS_RULES.md`, `INTENT.md`, `RISKS.md`, `REVIEW_PACKET.md`, and `HANDOFF.md` with explicit transition guards/rejection, pre-send recheck & concurrency/idempotency controls, tenant/scope isolation, webhook safeguards, all 7 mandatory safeguards, and testable B1–B5 exit criteria.
 
 ## Active Work
-- Presenting M1 Phase A (`m1/phase-a-design`) to **Reviewer** for architecture/plan review and to **Topu** for approval of open decisions **D1–D3** before starting M1 Phase B.
+- Submitting revised M1 Phase A (`m1/phase-a-design`) + green CI to **Reviewer** for final Phase A approval and **Phase B authorization**.
 
-## Pending Work (Blocked Until Phase A Plan Review + Topu D1–D3 Approval)
-- **M1 Phase B — Detailed ADRs, Flows & Golden Test Specs (NOT STARTED):** ADRs `0006–0009` (incl. M1 validation of `laravel/ai` and Vue Router vs Inertia), `docs/architecture/CRITICAL_FLOWS.md`, `docs/engineering/GOLDEN_TEST_SPECS.md`. *(Architecture/design only — zero Laravel scaffolding or app code.)*
-- **M2 — Technical Foundation (NOT AUTHORIZED):** Stack finalization, modular monolith scaffold, auth/RBAC, explicit tenant context, MySQL schema, queues, Pest/Pint/Larastan/Arch CI, golden eval migration, legacy Python retirement (with Topu approval).
+## Pending Work (Blocked — Phase B NOT Authorized Yet)
+- **M1 Phase B — Detailed ADRs (`0006–0009`), Critical Flows & Golden Test Specs (NOT AUTHORIZED YET):** Blocked until Reviewer approves revised Phase A and authorizes Phase B. *(Architecture/design only — zero scaffolding or app code.)*
+- **M2 — Technical Foundation (NOT AUTHORIZED):** Stack finalization after M1 validation, modular monolith scaffold, auth/RBAC, explicit tenant context, MySQL schema, queues, quality/arch CI, golden eval migration, legacy Python retirement.
 - **M3+ — Product Implementation (NOT AUTHORIZED):** Incremental backend + screen-by-screen frontend across Website, Messenger, and WhatsApp.
 
 ## Blockers
-- **M1 Phase B blocked on:**
-  1. **Reviewer** review/approval of M1 Phase A plan, domain model, state transitions, and risks ([M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md) + [REVIEW_PACKET.md](REVIEW_PACKET.md)).
-  2. **Topu** approval of open decisions **D1–D3** (data deletion vs P07, minimal P08 role boundary, first-release handoff alert channel).
+- **M1 Phase B blocked on:** Reviewer final approval of revised Phase A (`REVIEW_PACKET.md` + green CI) and explicit Phase B authorization.
 
 ## Known Risks
-See [docs/architecture/M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md) §5 and [docs/project/RISKS.md](docs/project/RISKS.md):
-- **P0:** Cross-tenant/cross-shop leak across HTTP/webhooks/queued jobs; AI approving refunds (P01), replying in `HUMAN` mode (P02), or verifying payment screenshots (P04).
-- **P1:** Duplicate handoff timeout apologies or silent auto-return to AI (P03); out-of-order external inventory webhooks overwriting fresher state (P06); silent auto-merge or order rejection on duplicate phone (P05); Website/Messenger/WhatsApp pipeline divergence.
-- **P2:** P07 (order never delete) vs Meta/GDPR customer data-deletion requests (open decision D1).
+See [docs/project/RISKS.md](docs/project/RISKS.md) and [docs/architecture/M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md) §6 (all P0/P1/P2 risks mapped to the 7 mandatory safeguards, concurrency/idempotency locks, D2 scope checks, and webhook verification).
 
 ## Repository vs Runtime State
-- **Repository state:** `main` at `d5c4ba0` (green CI); `m1/phase-a-design` holds M1 Phase A design/plan docs only; `archive/pre-rebuild-v1` preserved at `711f55e`; `platform/` v1 and legacy Python remain untouched read-only salvage sources.
-- **Runtime / production state:** External `test-sales` and `sales` servers are untouched. Zero deploy, zero pull, `tools/prod-cutover.sh` not executed.
+- **Repository state:** `main` untouched at `d5c4ba0` (green CI); `m1/phase-a-design` holds revised M1 Phase A design/plan docs only; `archive/pre-rebuild-v1` intact at `711f55e`; `platform/` v1 and legacy Python remain untouched salvage sources.
+- **Runtime / production state:** External `test-sales` and `sales` servers untouched. Zero deploy, zero pull, `tools/prod-cutover.sh` not executed.
 
 ## Verification Evidence
-- **M0 `main` baseline (`d5c4ba0`):** Both CI workflows **SUCCEEDED** (`engineering-os` `51950128439`, `ci` `51950128335`).
-- **M1 Phase A (`m1/phase-a-design`) local checks:** Executed prior to commit & push (`validate.py`, `test_validator.py`, `run_fake.py`, `eval/run_eval.py`); remote CI runs automatically upon branch push and will be reported with exact run IDs.
-- **Independent review:** Not yet reviewed (awaiting Reviewer response to M1 Phase A `REVIEW_PACKET.md`).
+- **Prior Phase A commit (`1599598`) CI:** BOTH SUCCEEDED (`engineering-os` `52054574401`, `ci` `52054574384`).
+- **Revised Phase A local checks (executed prior to commit):** `validate.py` PASS (`41 required files, 8 skills`, 0 broken links), `test_validator.py` PASS (`6/6`), `run_fake.py` PASS, `eval/run_eval.py` PASS (`6/6`).
+- **Independent review:** Reviewer issued `APPROVE WITH CHANGES` on `1599598`; revised Phase A awaits Reviewer confirmation & Phase B authorization.
 
 ## Next Action
-1. Push `m1/phase-a-design` and verify both GitHub Actions workflows (`engineering-os.yml`, `ci.yml`) pass green.
-2. Submit [REVIEW_PACKET.md](REVIEW_PACKET.md) and [M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md) to **Reviewer** (plan/domain review) and **Topu** (D1–D3 approval).
-3. Wait for explicit Reviewer + Topu approval before starting M1 Phase B.
+1. Push revised Phase A commits on `m1/phase-a-design` and confirm both GitHub Actions CI workflows (`engineering-os.yml`, `ci.yml`) pass green.
+2. Submit revised [REVIEW_PACKET.md](REVIEW_PACKET.md) and CI run links to **Reviewer** & **Topu** for Phase A final approval and Phase B authorization.
