@@ -25,8 +25,11 @@ class User extends Authenticatable
     public function merchants() { return $this->belongsToMany(Merchant::class)->withPivot('role')->withTimestamps(); }
     public function currentMerchant(): ?Merchant {
         $id = session('current_merchant_id');
-        $merchant = $id ? $this->merchants()->whereKey($id)->first() : null;
-        return $merchant ?? $this->merchants()->first();
+        if (! is_numeric($id)) {
+            return null;
+        }
+
+        return $this->merchants()->whereKey((int) $id)->first();
     }
     protected function casts(): array
     {

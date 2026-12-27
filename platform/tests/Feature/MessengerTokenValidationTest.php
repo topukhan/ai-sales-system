@@ -28,7 +28,7 @@ class MessengerTokenValidationTest extends TestCase {
   $u = $this->owner();
   $this->fakeGraph(['graph.example.test/*' =>
    Http::response(['id' => '674860299054709'], 200)]);
-  $this->actingAs($u)->postJson('/messenger/pages',
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/messenger/pages',
    ['page_id' => '674860299054709',
     'page_access_token' => 'EAAB-valid-page-token-123456'])
    ->assertCreated()->assertJsonPath('has_token', true);
@@ -45,7 +45,7 @@ class MessengerTokenValidationTest extends TestCase {
   // Graph answers with the token's real page, not the entered page_id.
   $this->fakeGraph(['graph.example.test/*' =>
    Http::response(['id' => '674860299054709', 'name' => 'Kawai ne anata'], 200)]);
-  $res = $this->actingAs($u)->postJson('/messenger/pages',
+  $res = $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/messenger/pages',
    ['page_id' => '1496312671926073',
     'page_access_token' => 'EAAB-valid-page-token-123456'])
    ->assertUnprocessable()
@@ -58,12 +58,12 @@ class MessengerTokenValidationTest extends TestCase {
   $u = $this->owner();
   $this->fakeGraph(['graph.example.test/*' =>
    Http::response(['error' => ['message' => 'Invalid OAuth access token']], 400)]);
-  $m = $u->currentMerchant();
+  $m = $u->merchants()->firstOrFail();
   $page = new MessengerPage(['page_id' => '111', 'is_active' => true]);
   $page->tenant_id = $m->id;
   $page->page_access_token = 'EAAB-old-token-1234567890';
   $page->save();
-  $res = $this->actingAs($u)->patchJson("/messenger/pages/{$page->id}",
+  $res = $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->patchJson("/messenger/pages/{$page->id}",
    ['page_access_token' => 'EAAB-invalid-token-123456'])
    ->assertUnprocessable()
    ->assertJsonValidationErrors('page_access_token');
@@ -75,7 +75,7 @@ class MessengerTokenValidationTest extends TestCase {
  public function test_graph_unavailable_rejected_nothing_saved(): void {
   $u = $this->owner();
   $this->fakeGraph(['graph.example.test/*' => Http::response([], 500)]);
-  $this->actingAs($u)->postJson('/messenger/pages',
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/messenger/pages',
    ['page_id' => '111',
     'page_access_token' => 'EAAB-valid-page-token-123456'])
    ->assertUnprocessable()
@@ -89,7 +89,7 @@ class MessengerTokenValidationTest extends TestCase {
   $this->fakeGraph(['graph.example.test/*' => Http::response(
    ['error' => ['message' => 'secret-echo EAAB-invalid-token-123456',
     'type' => 'OAuthException', 'code' => 190, 'error_subcode' => 467]], 400)]);
-  $this->actingAs($u)->postJson('/messenger/pages',
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/messenger/pages',
    ['page_id' => '111', 'page_access_token' => 'EAAB-invalid-token-123456'])
    ->assertUnprocessable();
   Log::shouldHaveReceived('warning')->once()->withArgs(
@@ -119,7 +119,7 @@ class MessengerTokenValidationTest extends TestCase {
  public function test_debug_token_valid_page_token_is_saved(): void {
   $u = $this->owner();
   $this->fakeDebugToken($this->debugData());
-  $this->actingAs($u)->postJson('/messenger/pages',
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/messenger/pages',
    ['page_id' => '674860299054709',
     'page_access_token' => 'EAAB-valid-page-token-123456'])
    ->assertCreated()->assertJsonPath('has_token', true);
@@ -132,7 +132,7 @@ class MessengerTokenValidationTest extends TestCase {
   $u = $this->owner();
   $this->fakeDebugToken($this->debugData(
    ['profile_id' => '1496312671926073']));
-  $res = $this->actingAs($u)->postJson('/messenger/pages',
+  $res = $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/messenger/pages',
    ['page_id' => '674860299054709',
     'page_access_token' => 'EAAB-valid-page-token-123456'])
    ->assertUnprocessable()->assertJsonValidationErrors('page_access_token');
@@ -145,7 +145,7 @@ class MessengerTokenValidationTest extends TestCase {
   $this->fakeDebugToken($this->debugData(
    ['type' => 'USER', 'profile_id' => null,
     'scopes' => ['pages_messaging']]));
-  $res = $this->actingAs($u)->postJson('/messenger/pages',
+  $res = $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/messenger/pages',
    ['page_id' => '674860299054709',
     'page_access_token' => 'EAAB-user-token-1234567890'])
    ->assertUnprocessable()->assertJsonValidationErrors('page_access_token');
@@ -157,7 +157,7 @@ class MessengerTokenValidationTest extends TestCase {
   $u = $this->owner();
   $this->fakeDebugToken($this->debugData(['is_valid' => false,
    'error' => ['code' => 190, 'message' => 'Invalid OAuth access token']]));
-  $this->actingAs($u)->postJson('/messenger/pages',
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/messenger/pages',
    ['page_id' => '674860299054709',
     'page_access_token' => 'EAAB-invalid-token-123456'])
    ->assertUnprocessable()->assertJsonValidationErrors('page_access_token');
@@ -166,7 +166,7 @@ class MessengerTokenValidationTest extends TestCase {
  public function test_debug_token_missing_scope_rejected(): void {
   $u = $this->owner();
   $this->fakeDebugToken($this->debugData(['scopes' => ['public_profile']]));
-  $res = $this->actingAs($u)->postJson('/messenger/pages',
+  $res = $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/messenger/pages',
    ['page_id' => '674860299054709',
     'page_access_token' => 'EAAB-valid-page-token-123456'])
    ->assertUnprocessable()->assertJsonValidationErrors('page_access_token');
@@ -177,7 +177,7 @@ class MessengerTokenValidationTest extends TestCase {
  public function test_debug_token_wrong_app_rejected(): void {
   $u = $this->owner();
   $this->fakeDebugToken($this->debugData(['app_id' => '111222']));
-  $res = $this->actingAs($u)->postJson('/messenger/pages',
+  $res = $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/messenger/pages',
    ['page_id' => '674860299054709',
     'page_access_token' => 'EAAB-valid-page-token-123456'])
    ->assertUnprocessable()->assertJsonValidationErrors('page_access_token');
@@ -188,7 +188,7 @@ class MessengerTokenValidationTest extends TestCase {
  public function test_page_without_token_still_connects(): void {
   $u = $this->owner();
   Http::fake(); Http::preventStrayRequests();
-  $this->actingAs($u)->postJson('/messenger/pages', ['page_id' => '111'])
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/messenger/pages', ['page_id' => '111'])
    ->assertCreated()->assertJsonPath('has_token', false);
  }
 }

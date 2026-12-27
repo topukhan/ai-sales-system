@@ -230,13 +230,13 @@ class MessengerContextTest extends TestCase {
   $m->users()->attach($owner->id, ['role' => 'owner']);
   $other = User::factory()->create();
   Merchant::factory()->create()->users()->attach($other->id, ['role' => 'owner']);
-  $this->actingAs($other)
+  $this->actingAsMerchant($other, $other->merchants()->firstOrFail())
    ->patchJson("/inbox/conversations/{$c->id}/handling", ['handling_mode' => 'ai'])
    ->assertNotFound();
-  $this->actingAs($owner)->getJson("/inbox/conversations/{$c->id}")
+  $this->actingAsMerchant($owner, $owner->merchants()->firstOrFail())->getJson("/inbox/conversations/{$c->id}")
    ->assertOk()->assertJsonPath('handling_mode', 'human')
    ->assertJsonPath('active_order.status', 'pending');
-  $this->actingAs($owner)
+  $this->actingAsMerchant($owner, $owner->merchants()->firstOrFail())
    ->patchJson("/inbox/conversations/{$c->id}/handling", ['handling_mode' => 'ai'])
    ->assertOk()->assertJsonPath('handling_mode', 'ai');
   $this->send('dam koto?');
@@ -248,14 +248,14 @@ class MessengerContextTest extends TestCase {
   $m = $this->shop();
   $u = User::factory()->create();
   $m->users()->attach($u->id, ['role' => 'owner']);
-  $this->actingAs($u)->getJson('/pricing')
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->getJson('/pricing')
    ->assertOk()->assertJsonPath('ai_waive_limit', '0.00');
-  $this->actingAs($u)->putJson('/pricing', [
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->putJson('/pricing', [
    'delivery_charge' => 60, 'free_delivery_threshold' => 2000,
    'cod_enabled' => true, 'cod_fee' => 0, 'ai_waive_limit' => 80,
   ])->assertOk()->assertJsonPath('ai_waive_limit', '80.00');
   // Omitting it (older client) keeps the saved limit.
-  $this->actingAs($u)->putJson('/pricing', [
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->putJson('/pricing', [
    'delivery_charge' => 60, 'free_delivery_threshold' => null,
    'cod_enabled' => true, 'cod_fee' => 0,
   ])->assertOk()->assertJsonPath('ai_waive_limit', '80.00');

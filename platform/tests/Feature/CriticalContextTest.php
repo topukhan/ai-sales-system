@@ -116,22 +116,22 @@ class CriticalContextTest extends TestCase {
   $o = $this->placeOrder(confirmed: true);
   $c = Conversation::first();
   $other = $this->ownerOf(Merchant::factory()->create());
-  $this->actingAs($other)->getJson("/inbox/conversations/{$c->id}")->assertNotFound();
-  $this->actingAs($other)->postJson("/inbox/conversations/{$c->id}/read")->assertNotFound();
-  $this->actingAs($other)->postJson("/inbox/conversations/{$c->id}/reply",
+  $this->actingAsMerchant($other, $other->merchants()->firstOrFail())->getJson("/inbox/conversations/{$c->id}")->assertNotFound();
+  $this->actingAsMerchant($other, $other->merchants()->firstOrFail())->postJson("/inbox/conversations/{$c->id}/read")->assertNotFound();
+  $this->actingAsMerchant($other, $other->merchants()->firstOrFail())->postJson("/inbox/conversations/{$c->id}/reply",
    ['body' => 'hi'])->assertNotFound();
-  $this->actingAs($other)->patchJson("/inbox/conversations/{$c->id}/status",
+  $this->actingAsMerchant($other, $other->merchants()->firstOrFail())->patchJson("/inbox/conversations/{$c->id}/status",
    ['status' => 'closed'])->assertNotFound();
-  $this->actingAs($other)->patchJson("/inbox/conversations/{$c->id}/handling",
+  $this->actingAsMerchant($other, $other->merchants()->firstOrFail())->patchJson("/inbox/conversations/{$c->id}/handling",
    ['handling_mode' => 'human'])->assertNotFound();
-  $this->actingAs($other)->patchJson("/inbox/conversations/{$c->id}/assign",
+  $this->actingAsMerchant($other, $other->merchants()->firstOrFail())->patchJson("/inbox/conversations/{$c->id}/assign",
    ['assigned_user_id' => $other->id])->assertNotFound();
-  $this->actingAs($other)->patchJson("/inbox/orders/{$o->id}/status",
+  $this->actingAsMerchant($other, $other->merchants()->firstOrFail())->patchJson("/inbox/orders/{$o->id}/status",
    ['status' => 'cancelled'])->assertNotFound();
-  $orders = $this->actingAs($other)->getJson('/inbox/orders')->assertOk()->json();
+  $orders = $this->actingAsMerchant($other, $other->merchants()->firstOrFail())->getJson('/inbox/orders')->assertOk()->json();
   $this->assertSame([], $orders['data'] ?? $orders);
   // Search must not leak the other tenant's conversation/order either.
-  $found = $this->actingAs($other)
+  $found = $this->actingAsMerchant($other, $other->merchants()->firstOrFail())
    ->getJson('/inbox/conversations?search=Rahim')->assertOk()->json();
   $this->assertSame(0, $found['conversations']['total'] ?? $found['total'] ?? -1);
   $this->assertSame([], $found['conversations']['data'] ?? $found['data'] ?? []);
@@ -157,7 +157,7 @@ class CriticalContextTest extends TestCase {
   $this->placeOrder();
   $c = Conversation::first();
   $owner = $this->ownerOf($m);
-  $this->actingAs($owner)
+  $this->actingAsMerchant($owner, $owner->merchants()->firstOrFail())
    ->patchJson("/inbox/conversations/{$c->id}/handling", ['handling_mode' => 'human'])
    ->assertOk();
   $sent = count($this->client->sent);

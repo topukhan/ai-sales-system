@@ -46,18 +46,18 @@ class OrderFlowTest extends TestCase {
   $id = $this->propose($w,$s,['visitor_token'=>$s['visitor_token'],'idempotency_key'=>'o1',
    'items'=>[['product_id'=>$p->id,'quantity'=>1]]])->assertCreated()->json('order.id');
   // Merchant cannot confirm before customer confirmation.
-  $this->actingAs($u)->patchJson("/inbox/orders/{$id}/status",['status'=>'confirmed'])
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->patchJson("/inbox/orders/{$id}/status",['status'=>'confirmed'])
    ->assertUnprocessable();
   $this->withHeader('Origin','https://shop.example')
    ->postJson("/api/widget/{$w->public_id}/conversations/{$s['conversation_id']}/orders/{$id}/confirm",
     ['visitor_token'=>$s['visitor_token']])->assertOk()
    ->assertJson(fn ($j)=>$j->where('order.customer_confirmed_at',fn ($v)=>$v!==null)->etc());
-  $this->actingAs($u)->getJson('/inbox/orders')->assertOk()
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->getJson('/inbox/orders')->assertOk()
    ->assertJsonPath('data.0.id',$id);
-  $this->actingAs($u)->patchJson("/inbox/orders/{$id}/status",['status'=>'confirmed'])
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->patchJson("/inbox/orders/{$id}/status",['status'=>'confirmed'])
    ->assertOk()->assertJsonPath('order.status','confirmed');
   // Terminal state cannot move again.
-  $this->actingAs($u)->patchJson("/inbox/orders/{$id}/status",['status'=>'cancelled'])
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->patchJson("/inbox/orders/{$id}/status",['status'=>'cancelled'])
    ->assertUnprocessable();
   $this->assertDatabaseHas('audit_logs',['event'=>'order.customer_confirmed']);
   $this->assertDatabaseHas('audit_logs',['event'=>'order.status_changed']);
@@ -67,9 +67,9 @@ class OrderFlowTest extends TestCase {
   [, , $otherUser] = $this->shop();
   $id = $this->propose($w,$s,['visitor_token'=>$s['visitor_token'],'idempotency_key'=>'o2',
    'items'=>[['product_id'=>$p->id,'quantity'=>1]]])->assertCreated()->json('order.id');
-  $this->actingAs($otherUser)->getJson('/inbox/orders')->assertOk()
+  $this->actingAsMerchant($otherUser, $otherUser->merchants()->firstOrFail())->getJson('/inbox/orders')->assertOk()
    ->assertJsonPath('data',[]);
-  $this->actingAs($otherUser)->patchJson("/inbox/orders/{$id}/status",['status'=>'cancelled'])
+  $this->actingAsMerchant($otherUser, $otherUser->merchants()->firstOrFail())->patchJson("/inbox/orders/{$id}/status",['status'=>'cancelled'])
    ->assertNotFound();
   $this->assertSame('pending',Order::find($id)->status);
  }
@@ -77,7 +77,7 @@ class OrderFlowTest extends TestCase {
   [, $w, $u, $p, $s] = $this->shop();
   $id = $this->propose($w,$s,['visitor_token'=>$s['visitor_token'],'idempotency_key'=>'o3',
    'items'=>[['product_id'=>$p->id,'quantity'=>1]]])->assertCreated()->json('order.id');
-  $this->actingAs($u)->patchJson("/inbox/orders/{$id}/status",['status'=>'cancelled'])
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->patchJson("/inbox/orders/{$id}/status",['status'=>'cancelled'])
    ->assertOk()->assertJsonPath('order.status','cancelled');
  }
 }

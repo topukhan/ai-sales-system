@@ -45,17 +45,17 @@ class AvailabilityPricingTest extends TestCase {
  public function test_count_source_derives_status_and_enforces_quantity(): void {
   [, , $u] = $this->shop();
   foreach ([[0,'out_of_stock'],[3,'low_stock'],[5,'low_stock'],[6,'in_stock']] as [$count,$status]) {
-   $this->actingAs($u)->postJson('/products',['name'=>"Item {$count}",'price'=>100,
+   $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/products',['name'=>"Item {$count}",'price'=>100,
      'availability_source'=>'count','stock_count'=>$count,
      'availability_status'=>'in_stock']) // sent status ignored for count source
     ->assertCreated()->assertJsonPath('availability_status',$status)
     ->assertJsonPath('stock_count',$count);
   }
   // Count source without a count is rejected, never guessed.
-  $this->actingAs($u)->postJson('/products',['name'=>'No Count','price'=>100,
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/products',['name'=>'No Count','price'=>100,
     'availability_source'=>'count'])->assertUnprocessable();
   // Status source clears any count.
-  $this->actingAs($u)->postJson('/products',['name'=>'Status Only','price'=>100,
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/products',['name'=>'Status Only','price'=>100,
      'availability_source'=>'status','availability_status'=>'low_stock','stock_count'=>9])
    ->assertCreated()->assertJsonPath('availability_status','low_stock')
    ->assertJsonPath('stock_count',null);
@@ -93,7 +93,7 @@ class AvailabilityPricingTest extends TestCase {
    ->assertJsonPath('order.payment_method','cod');
   // Snapshot: later catalog/config edits never recalculate the order.
   $p->update(['price'=>'5.00']);
-  $this->actingAs($u)->putJson('/pricing',['delivery_charge'=>1,
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->putJson('/pricing',['delivery_charge'=>1,
     'free_delivery_threshold'=>null,'cod_enabled'=>true,'cod_fee'=>1])->assertOk();
   $order = Order::find($r->json('order.id'));
   $this->assertSame('2100.00',$order->grand_total);
@@ -138,26 +138,26 @@ class AvailabilityPricingTest extends TestCase {
   [$mb,,$ub] = $this->shop([],['delivery_charge'=>'10.00']);
   $zoneB = $this->zone($mb,'Other Zone','999.00');
   // Config read/update touches only the caller's merchant.
-  $this->actingAs($ua)->getJson('/pricing')->assertOk()
+  $this->actingAsMerchant($ua, $ua->merchants()->firstOrFail())->getJson('/pricing')->assertOk()
    ->assertJsonPath('delivery_charge','60.00')->assertJsonPath('zones',[]);
-  $this->actingAs($ua)->putJson('/pricing',['delivery_charge'=>70,
+  $this->actingAsMerchant($ua, $ua->merchants()->firstOrFail())->putJson('/pricing',['delivery_charge'=>70,
     'free_delivery_threshold'=>null,'cod_enabled'=>false,'cod_fee'=>0])->assertOk()
    ->assertJsonPath('delivery_charge','70.00')->assertJsonPath('cod_enabled',false);
   $this->assertSame('10.00',$mb->fresh()->delivery_charge);
   // Cross-tenant zone update/delete are 404; zone stays intact.
-  $this->actingAs($ua)->putJson("/pricing/zones/{$zoneB->id}",
+  $this->actingAsMerchant($ua, $ua->merchants()->firstOrFail())->putJson("/pricing/zones/{$zoneB->id}",
     ['name'=>'Hacked','charge'=>1])->assertNotFound();
-  $this->actingAs($ua)->deleteJson("/pricing/zones/{$zoneB->id}")->assertNotFound();
+  $this->actingAsMerchant($ua, $ua->merchants()->firstOrFail())->deleteJson("/pricing/zones/{$zoneB->id}")->assertNotFound();
   $this->assertDatabaseHas('delivery_zones',['id'=>$zoneB->id,'name'=>'Other Zone']);
   // Own zone CRUD works.
-  $zoneA = $this->actingAs($ua)->postJson('/pricing/zones',
+  $zoneA = $this->actingAsMerchant($ua, $ua->merchants()->firstOrFail())->postJson('/pricing/zones',
     ['name'=>'Inside','charge'=>50])->assertCreated()->json();
-  $this->actingAs($ua)->putJson("/pricing/zones/{$zoneA['id']}",
+  $this->actingAsMerchant($ua, $ua->merchants()->firstOrFail())->putJson("/pricing/zones/{$zoneA['id']}",
     ['name'=>'Inside Dhaka','charge'=>55])->assertOk()
    ->assertJsonPath('charge','55.00');
-  $this->actingAs($ub)->getJson('/pricing')->assertOk()
+  $this->actingAsMerchant($ub, $ub->merchants()->firstOrFail())->getJson('/pricing')->assertOk()
    ->assertJsonCount(1,'zones')->assertJsonPath('zones.0.name','Other Zone');
-  $this->actingAs($ua)->deleteJson("/pricing/zones/{$zoneA['id']}")->assertNoContent();
+  $this->actingAsMerchant($ua, $ua->merchants()->firstOrFail())->deleteJson("/pricing/zones/{$zoneA['id']}")->assertNoContent();
   // Another merchant's zone in an order is rejected, not priced.
   $this->propose($wa,$sa,['delivery_zone_id'=>$zoneB->id,
     'items'=>[['product_id'=>$pa->id,'quantity'=>1]]])->assertUnprocessable();
@@ -166,18 +166,18 @@ class AvailabilityPricingTest extends TestCase {
 
  public function test_availability_and_pricing_validation(): void {
   [, $w, $u, $p, $s] = $this->shop();
-  $this->actingAs($u)->postJson('/products',['name'=>'X','price'=>1,
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/products',['name'=>'X','price'=>1,
     'availability_status'=>'plenty'])->assertUnprocessable();
-  $this->actingAs($u)->postJson('/products',['name'=>'X','price'=>1,
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/products',['name'=>'X','price'=>1,
     'availability_source'=>'warehouse'])->assertUnprocessable();
-  $this->actingAs($u)->postJson('/products',['name'=>'X','price'=>1,
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/products',['name'=>'X','price'=>1,
     'availability_source'=>'count','stock_count'=>-1])->assertUnprocessable();
-  $this->actingAs($u)->putJson('/pricing',['delivery_charge'=>-5,
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->putJson('/pricing',['delivery_charge'=>-5,
     'free_delivery_threshold'=>null,'cod_enabled'=>true,'cod_fee'=>0])
    ->assertUnprocessable();
-  $this->actingAs($u)->postJson('/pricing/zones',['name'=>'','charge'=>10])
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/pricing/zones',['name'=>'','charge'=>10])
    ->assertUnprocessable();
-  $this->actingAs($u)->postJson('/pricing/zones',['name'=>'Z','charge'=>-1])
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/pricing/zones',['name'=>'Z','charge'=>-1])
    ->assertUnprocessable();
   $this->propose($w,$s,['payment_method'=>'card',
     'items'=>[['product_id'=>$p->id,'quantity'=>1]]])->assertUnprocessable();

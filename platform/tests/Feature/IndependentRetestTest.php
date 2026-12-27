@@ -42,9 +42,9 @@ class IndependentRetestTest extends TestCase {
  // P1-6a: price cap.
  public function test_product_price_capped(): void {
   [$u] = $this->shop();
-  $this->actingAs($u)->postJson('/products',['name'=>'X','price'=>100000001])
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/products',['name'=>'X','price'=>100000001])
    ->assertUnprocessable()->assertJsonValidationErrors('price');
-  $this->actingAs($u)->postJson('/products',['name'=>'X','price'=>100000000])
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/products',['name'=>'X','price'=>100000000])
    ->assertCreated();
  }
  // P1-6b: inbox detail capped at latest 200, oldest dropped, order kept.
@@ -54,7 +54,7 @@ class IndependentRetestTest extends TestCase {
   for ($i=1;$i<=205;$i++)
    Message::create(['tenant_id'=>$m->id,'conversation_id'=>$c->id,
     'role'=>'visitor','body'=>"m$i"]);
-  $res = $this->actingAs($u)->getJson("/inbox/conversations/{$c->id}")
+  $res = $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->getJson("/inbox/conversations/{$c->id}")
    ->assertOk()->json();
   $this->assertCount(200,$res['messages']);
   $this->assertSame('m6',$res['messages'][0]['body']);
@@ -72,7 +72,7 @@ class IndependentRetestTest extends TestCase {
    ->assertStatus(202);
   $this->assertDatabaseCount('messages',1); // visitor message not lost
   // Merchant can still reply manually while AI is down.
-  $this->actingAs($u)
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())
    ->postJson("/inbox/conversations/{$s['conversation_id']}/reply",['body'=>'Manual help'])
    ->assertCreated();
   // Order proposal during outage, duplicated submit -> one order.

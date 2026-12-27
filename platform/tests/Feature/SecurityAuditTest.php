@@ -48,9 +48,10 @@ class SecurityAuditTest extends TestCase {
   $a->users()->attach($u->id,['role'=>'owner']);
   $b->users()->attach($u->id,['role'=>'owner']);
   $p = new Product(['name'=>'B item','price'=>'5.00']); $p->tenant_id=$b->id; $p->save();
-  // Current merchant is A (first); B's product is not reachable through it.
+  // Explicit merchant A context cannot reach B's product; missing session also fails closed (403).
   $this->actingAs($u)->getJson("/products/{$p->id}")->assertForbidden();
-  $this->actingAs($u)->deleteJson("/products/{$p->id}")->assertForbidden();
+  $this->actingAs($u)->withSession(['current_merchant_id'=>$a->id])->getJson("/products/{$p->id}")->assertForbidden();
+  $this->actingAs($u)->withSession(['current_merchant_id'=>$a->id])->deleteJson("/products/{$p->id}")->assertForbidden();
   $this->assertDatabaseHas('products',['id'=>$p->id]);
  }
  public function test_ai_failure_audit_has_no_provider_message(): void {

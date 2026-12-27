@@ -11,6 +11,7 @@ use App\Http\Controllers\AiKeyController;
 use App\Http\Controllers\MessengerPageController;
 use App\Http\Controllers\MessengerWebhookController;
 use App\Http\Controllers\WidgetController;
+use App\Http\Middleware\EnsureCurrentMerchant;
 use App\Http\Middleware\WidgetCors;
 use Illuminate\Support\Facades\Route;
 Route::view('/privacy','legal.privacy')->name('legal.privacy');
@@ -26,9 +27,9 @@ Route::middleware('guest')->group(function () {
  Route::get('/reset-password/{token}',[PasswordResetController::class,'edit'])->name('password.reset');
  Route::post('/reset-password',[PasswordResetController::class,'update'])->middleware('throttle:auth-reset')->name('password.update');
 });
-Route::middleware('auth')->group(function () {
+Route::middleware('auth')->post('/logout',[LoginController::class,'destroy']);
+Route::middleware(['auth', EnsureCurrentMerchant::class])->group(function () {
  Route::get('/',function () { return view('dashboard',['merchant'=>auth()->user()->currentMerchant()]); });
- Route::post('/logout',[LoginController::class,'destroy']);
  Route::get('/products/import-template',[ProductController::class,'importTemplate']);
  Route::post('/products/import',[ProductController::class,'import']);
  Route::resource('products',ProductController::class)->except(['create','edit']);
@@ -70,3 +71,5 @@ Route::middleware(WidgetCors::class)->prefix('api/widget/{publicId}')->group(fun
 });
 Route::get('/api/messenger/webhook',[MessengerWebhookController::class,'verify'])->middleware('throttle:messenger-webhook');
 Route::post('/api/messenger/webhook',[MessengerWebhookController::class,'handle'])->middleware('throttle:messenger-webhook');
+
+require __DIR__.'/m2.php';
