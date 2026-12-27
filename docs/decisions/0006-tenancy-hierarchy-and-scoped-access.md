@@ -1,7 +1,7 @@
 # ADR 0006 — Tenancy Hierarchy, Composite Isolation & Scoped Access
 
 - **Date:** 2026-12-27 (Asia/Dhaka)
-- **Status:** Proposed (M1 Phase B1 — awaiting Reviewer approval before B2)
+- **Status:** Accepted (Reviewer approved 2026-12-27)
 - **Extends:** [ADR 0004 — Tenant isolation](0004-tenant-isolation.md) and [ADR 0005 — Scratch rebuild & M0 OS](0005-scratch-rebuild-and-m0-os.md)
 - **Authority Inputs:** [INTENT.md](../../INTENT.md), [M1_PHASE_A_DESIGN.md](../architecture/M1_PHASE_A_DESIGN.md), [BUSINESS_RULES.md](../product/BUSINESS_RULES.md) (`P01–P08`, `D1–D3`)
 

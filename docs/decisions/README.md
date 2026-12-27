@@ -6,4 +6,5 @@ One file per decision: status, context, decision, alternatives, consequences, re
 - [0003 M1 architecture](0003-m1-architecture.md) — v1 baseline (superseded for scratch rebuild scope by 0005)
 - [0004 Tenant isolation](0004-tenant-isolation.md) — foundational security invariants
 - [0005 Scratch rebuild & M0 Engineering OS](0005-scratch-rebuild-and-m0-os.md) — **Active**
-- [0006 Tenancy hierarchy, composite isolation & scoped access](0006-tenancy-hierarchy-and-scoped-access.md) — **Proposed (M1 Phase B1)**; extends 0004
+- [0006 Tenancy hierarchy, composite isolation & scoped access](0006-tenancy-hierarchy-and-scoped-access.md) — **Accepted** (extends 0004)
+- [0007 Conversation, handoff & AI safeguards](0007-conversation-handoff-and-ai-safeguards.md) — **Proposed (M1 Phase B2)**
