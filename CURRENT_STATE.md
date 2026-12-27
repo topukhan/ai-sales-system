@@ -3,44 +3,44 @@
 > **Authority:** Single authoritative execution snapshot for the repository (replaces retired `docs/project/PROJECT_STATE.md`, approved by Topu & Reviewer on 2026-12-26). Update in the same change that modifies reality, with verifiable evidence. Never mark planned work completed.
 
 - **Last updated:** 2026-12-27 (Asia/Dhaka)
-- **Current milestone:** `M1 — Domain & Architecture Foundation` (**Phase A only authorized**)
-- **Current phase:** M1 Phase A revised per Reviewer `APPROVE WITH CHANGES` (locked D1–D3, transition guards, concurrency/idempotency, tenant isolation, webhook safeguards, 7 mandatory safeguards, testable B1–B5 criteria) on `m1/phase-a-design`; **Phase B NOT authorized yet** (**M2 NOT authorized**)
-- **Active branch:** `m1/phase-a-design` (branched from `main` at `d5c4ba0`; `main` untouched)
-- **Last verified commit:** `1599598` on `m1/phase-a-design` — both GitHub Actions CI workflows **SUCCEEDED** (`engineering-os` `52054574401`, `ci` `52054574384`); `main` verified green at `d5c4ba0` (`51950128439`, `51950128335`); preservation tag `archive/pre-rebuild-v1` intact at `711f55e`
-- **UI / App / Prod changes:** `No` (zero changes to `platform/app/*`, `platform/resources/*`, `platform/database/*`, or `platform/tests/*`; zero deployment; no pull to `test-sales`/`sales`)
+- **Current milestone:** `M1 — Domain & Architecture Foundation` (**Phase A APPROVED; Phase B AUTHORIZED — Batch B1 submitted**)
+- **Current phase:** M1 Phase B — **Batch B1** (`ADR 0006`: Tenancy Hierarchy, Composite Isolation & Scoped Access) authored on `m1/phase-b-design`; **B2–B5 paused until B1 verification/review** (**M2 NOT authorized**)
+- **Active branch:** `m1/phase-b-design` (branched from approved `m1/phase-a-design` at `f9b38e1`; `main` untouched at `d5c4ba0`)
+- **Last verified commit:** `f9b38e1` on `m1/phase-a-design` — both GitHub Actions CI workflows **SUCCEEDED** (`engineering-os` `52059406574`, `ci` `52059406644`); `main` verified green at `d5c4ba0` (`51950128439`, `51950128335`); preservation tag `archive/pre-rebuild-v1` intact at `711f55e`
+- **UI / App / Prod changes:** `No` (zero changes to `platform/*`, `tools/*`, `.github/*`, or legacy Python; zero deployment; `test-sales`/`sales` untouched)
 
 ## Completed Work
-- **M0 — Engineering Operating System First (2026-12-26) — APPROVED (#1–#29) & MERGED TO `main` (`abed743` / `d5c4ba0`).**
-- **M1 Policy Baseline (`P01–P08`) & Decisions (`D1–D3`) Locked (2026-12-27):**
-  - `P01–P08` locked in [BUSINESS_RULES.md](docs/product/BUSINESS_RULES.md), [INTENT.md](INTENT.md), and [M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md).
-  - `D1` locked: merchant site/DB merchant-owned; secure API exact data; external authoritative; no website ⇒ our DB; no anonymization engine in M1; order cancel-only.
-  - `D2` locked: `Owner` full tenant, `Admin` delegated, `Staff` assigned scope (`tenant`/`multi-shop`/`shop`); full RBAC deferred.
-  - `D3` locked: inbox handoff indicator + unanswered count + takeover status + timeout/apology status only; no notification center.
-- **M1 Phase A Revised Design Package (on `m1/phase-a-design`):** Updated `M1_PHASE_A_DESIGN.md`, `BUSINESS_RULES.md`, `INTENT.md`, `RISKS.md`, `REVIEW_PACKET.md`, and `HANDOFF.md` with explicit transition guards/rejection, pre-send recheck & concurrency/idempotency controls, tenant/scope isolation, webhook safeguards, all 7 mandatory safeguards, and testable B1–B5 exit criteria.
+- **M0 — Engineering Operating System First (2026-12-26):** APPROVED (#1–#29) & merged to `main` (`abed743` / `d5c4ba0`).
+- **M1 Phase A — Policy Baseline (`P01–P08`), Locked Decisions (`D1–D3`), Domain & State Design (`f9b38e1`):** **APPROVED** by Reviewer ChatGPT on 2026-12-27; Phase B authorized (`Start B1, tests before B2`).
+- **M1 Phase B1 — Tenancy, Hierarchy & Scoped Access (`ADR 0006`):**
+  - Authored [ADR 0006](docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md): complete 25-table tenant ownership & MySQL 8.x composite `(id, tenant_id)` FK matrix, fail-closed `TenantContext`/`ShopContext` resolution (Dashboard, Widget, Webhooks), unambiguous `D2`/`P08` `Role × Scope × Action` matrix, `TenantAwareJob` worker context reset (`finally`) contract, and 8 mandatory negative test cases (`NT-01`–`NT-08`).
+  - Registered `ADR 0006` in [docs/decisions/README.md](docs/decisions/README.md) and synced [docs/product/TENANCY_AND_ROLES.md](docs/product/TENANCY_AND_ROLES.md) with locked `D2`/`P08`.
 
 ## Active Work
-- Submitting revised M1 Phase A (`m1/phase-a-design`) + green CI to **Reviewer** for final Phase A approval and **Phase B authorization**.
+- Verifying B1 locally + in GitHub Actions CI on `m1/phase-b-design` and submitting B1 [REVIEW_PACKET.md](REVIEW_PACKET.md) + Notion Agent Relay page to Reviewer before starting B2.
 
-## Pending Work (Blocked — Phase B NOT Authorized Yet)
-- **M1 Phase B — Detailed ADRs (`0006–0009`), Critical Flows & Golden Test Specs (NOT AUTHORIZED YET):** Blocked until Reviewer approves revised Phase A and authorizes Phase B. *(Architecture/design only — zero scaffolding or app code.)*
-- **M2 — Technical Foundation (NOT AUTHORIZED):** Stack finalization after M1 validation, modular monolith scaffold, auth/RBAC, explicit tenant context, MySQL schema, queues, quality/arch CI, golden eval migration, legacy Python retirement.
-- **M3+ — Product Implementation (NOT AUTHORIZED):** Incremental backend + screen-by-screen frontend across Website, Messenger, and WhatsApp.
+## Pending Work (Paused Until B1 Tests + Review Pass)
+- **M1 Phase B2:** `ADR 0007` (Customer Identity, `ChannelIdentity`, `AdAttribution`, P05) & `ADR 0008` (Orders/Payments P04/P07, External Sync D1/P06).
+- **M1 Phase B3:** `ADR 0009` (Provider-neutral AI, typed slots, P01–P03/D3 handoff, `laravel/ai` & Vue Router/Inertia M1 evaluation).
+- **M1 Phase B4:** `docs/architecture/CRITICAL_FLOWS.md` & `docs/engineering/GOLDEN_TEST_SPECS.md` (all 7 mandatory safeguards + 164 v1 test buckets).
+- **M1 Phase B5:** Final M1 verification & exit review packet before M2 authorization.
+- **M2+ (NOT AUTHORIZED):** Technical foundation & product implementation.
 
 ## Blockers
-- **M1 Phase B blocked on:** Reviewer final approval of revised Phase A (`REVIEW_PACKET.md` + green CI) and explicit Phase B authorization.
+- **M1 Phase B2 paused on:** B1 local/CI tests passing and Reviewer ChatGPT review of B1 (`ADR 0006`).
 
 ## Known Risks
-See [docs/project/RISKS.md](docs/project/RISKS.md) and [docs/architecture/M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md) §6 (all P0/P1/P2 risks mapped to the 7 mandatory safeguards, concurrency/idempotency locks, D2 scope checks, and webhook verification).
+See [docs/project/RISKS.md](docs/project/RISKS.md) and [ADR 0006](docs/decisions/0006-tenancy-hierarchy-and-scoped-access.md) (cross-tenant/out-of-scope leaks, MySQL 8.x vs SQLite composite FK gap, worker context bleed).
 
 ## Repository vs Runtime State
-- **Repository state:** `main` untouched at `d5c4ba0` (green CI); `m1/phase-a-design` holds revised M1 Phase A design/plan docs only; `archive/pre-rebuild-v1` intact at `711f55e`; `platform/` v1 and legacy Python remain untouched salvage sources.
+- **Repository state:** `main` untouched at `d5c4ba0`; approved Phase A preserved on `m1/phase-a-design` (`f9b38e1`); B1 design docs on `m1/phase-b-design`; `archive/pre-rebuild-v1` intact at `711f55e`; `platform/` v1 and legacy Python untouched.
 - **Runtime / production state:** External `test-sales` and `sales` servers untouched. Zero deploy, zero pull, `tools/prod-cutover.sh` not executed.
 
 ## Verification Evidence
-- **Prior Phase A commit (`1599598`) CI:** BOTH SUCCEEDED (`engineering-os` `52054574401`, `ci` `52054574384`).
-- **Revised Phase A local checks (executed prior to commit):** `validate.py` PASS (`41 required files, 8 skills`, 0 broken links), `test_validator.py` PASS (`6/6`), `run_fake.py` PASS, `eval/run_eval.py` PASS (`6/6`).
-- **Independent review:** Reviewer issued `APPROVE WITH CHANGES` on `1599598`; revised Phase A awaits Reviewer confirmation & Phase B authorization.
+- **Approved Phase A (`f9b38e1`) CI:** BOTH SUCCEEDED (`engineering-os` `52059406574`, `ci` `52059406644`).
+- **Phase B1 local checks:** Executed prior to commit (`validate.py`, `test_validator.py` 6/6, `run_fake.py`, `eval/run_eval.py` 6/6); GitHub Actions CI run IDs recorded on Agent Relay upon push.
+- **Independent review:** Phase A APPROVED; B1 (`ADR 0006`) awaits Reviewer sign-off before B2.
 
 ## Next Action
-1. Push revised Phase A commits on `m1/phase-a-design` and confirm both GitHub Actions CI workflows (`engineering-os.yml`, `ci.yml`) pass green.
-2. Submit revised [REVIEW_PACKET.md](REVIEW_PACKET.md) and CI run links to **Reviewer** & **Topu** for Phase A final approval and Phase B authorization.
+1. Run local checks, push `m1/phase-b-design`, and verify green GitHub Actions CI (`engineering-os.yml`, `ci.yml`).
+2. Post concise B1 summary as a new named child page under Notion **Agent Relay** for Reviewer verification before starting B2.
