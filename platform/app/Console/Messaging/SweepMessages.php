@@ -21,7 +21,7 @@ final class SweepMessages extends Command
         array_map(SettingWarning::log(...), $settings->problems());
 
         $done = $work->handOut();
-        $this->info("Handed out {$done['events']} events, {$done['replies']} replies and {$done['messages']} messages to customers. Gave up {$done['given_up']}.");
+        $this->info("Handed out {$done['events']} events, {$done['replies']} replies and {$done['messages']} messages to customers. Apologies for a long wait: {$done['apologies']}. Gave up {$done['given_up']}.");
 
         return self::SUCCESS;
     }

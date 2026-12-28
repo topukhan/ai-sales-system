@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Application\Deliveries;
 
 use App\Application\Conversations\ConversationAudit;
+use App\Application\Conversations\Handoffs;
 use App\Application\Conversations\Turns\TurnQueue;
 use App\Domain\Channels\Inbound\InboundEvent;
 use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Enums\InboxStatus;
 use App\Domain\Conversations\Models\Conversation;
-use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Customers\Models\ChannelIdentity;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final class OutsideAnswers
 {
-    public function __construct(private readonly Outbox $outbox) {}
+    public function __construct(private readonly Outbox $outbox, private readonly Handoffs $handoffs) {}
 
     public function record(WebhookEvent $event, ChannelIdentity $identity, InboundEvent $echo): void
     {
@@ -38,8 +38,7 @@ final class OutsideAnswers
                 'inbox_status' => InboxStatus::WaitingCustomer->value,
                 'waiting_reason' => null,
             ]);
-            HandoffEpisode::query()->where('conversation_id', $chat->id)->whereNull('resolved_at')->whereNull('first_human_reply_at')
-                ->update(['first_human_reply_at' => now()]);
+            $this->handoffs->answered($chat);
         }
         $this->outbox->skipOutdated($chat);
     }

@@ -17,6 +17,8 @@ use App\Domain\Tenancy\Models\TenantMembership;
 
 final class TeamMembershipService
 {
+    private const BATCH = 500;
+
     public function __construct(
         private readonly AuditedTransaction $transaction,
         private readonly TeamGuard $guard,
@@ -42,7 +44,7 @@ final class TeamMembershipService
                 $this->audit('membership.access_changed', $target, $actorUserId, [
                     'from' => $before->toArray(),
                     'to' => $grant->toArray(),
-                    'unassigned_conversations' => $this->unassignChats($target, $grant),
+                    'unassigned_conversations' => $this->unassignChats($target, $actorUserId, 'access_changed', $grant),
                 ]);
             }
 
@@ -63,7 +65,7 @@ final class TeamMembershipService
             $this->guard->requireRole($actor, Role::from((string) $target->role));
             $this->keepAnOwner($target, $actorUserId, 'remove');
 
-            $unassigned = $this->unassignChats($target);
+            $unassigned = $this->unassignChats($target, $actorUserId, 'member_removed');
             $target->delete();
 
             $this->audit('membership.removed', $target, $actorUserId, ['role' => $target->role, 'unassigned_conversations' => $unassigned]);
@@ -110,18 +112,32 @@ final class TeamMembershipService
         }
     }
 
-    /** Frees the chats the person can no longer see, all of them when no access is left, so another member can take them. */
-    private function unassignChats(TenantMembership $target, ?AccessGrant $remaining = null): int
+    /** Frees the chats the person can no longer see, all of them when no access is left, so another member can take them. Each gets an audit row. */
+    private function unassignChats(TenantMembership $target, int $actorUserId, string $reason, ?AccessGrant $remaining = null): int
     {
         if ($remaining?->scopeType === ScopeType::Tenant) {
             return 0;
         }
 
-        return Conversation::query()
+        $shopOfChat = Conversation::query()
             ->where('tenant_id', $target->tenant_id)
             ->where('assigned_user_id', $target->user_id)
             ->whereNotIn('shop_id', $remaining->shopIds ?? [])
-            ->update(['assigned_user_id' => null]);
+            ->orderBy('id')->lockForUpdate()->pluck('shop_id', 'id');
+        foreach ($shopOfChat->chunk(self::BATCH) as $chats) {
+            Conversation::query()->whereKey($chats->keys())->update(['assigned_user_id' => null]);
+            AuditLog::recordMany($chats->map(static fn (int $shopId, int $chatId): AuditEntry => new AuditEntry(
+                tenantId: (int) $target->tenant_id,
+                event: 'conversation.unassigned',
+                subjectType: 'conversation',
+                subjectId: $chatId,
+                actorUserId: $actorUserId,
+                shopId: $shopId,
+                metadata: ['user_id' => (int) $target->user_id, 'reason' => $reason],
+            ))->values()->all());
+        }
+
+        return $shopOfChat->count();
     }
 
     private function grantOf(TenantMembership $membership): AccessGrant

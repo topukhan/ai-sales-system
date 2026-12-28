@@ -12,6 +12,7 @@ use App\Domain\Conversations\Enums\HandlingMode;
 use App\Domain\Conversations\Enums\InboxStatus;
 use App\Domain\Conversations\Enums\MessageOrigin;
 use App\Domain\Conversations\Models\Conversation;
+use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Conversations\Models\MessageDelivery;
 
@@ -33,9 +34,13 @@ final class DeliveryCheck
             // A website shows what is in the chat. Nothing is sent to it.
             return null;
         }
-        $isOutdated = $delivery->origin === MessageOrigin::Ai ? $this->outdated($chat, $delivery->message) : null;
+        $outdated = match ($delivery->origin) {
+            MessageOrigin::Ai => $this->outdated($chat, $delivery->message),
+            MessageOrigin::System => $this->needless($chat, $delivery->message),
+            MessageOrigin::Member => null,
+        };
 
-        return $isOutdated ?? $this->channelRefusal($chat, $delivery->channel);
+        return $outdated ?? $this->channelRefusal($chat, $delivery->channel);
     }
 
     private function outdated(Conversation $chat, Message $reply): ?string
@@ -50,6 +55,17 @@ final class DeliveryCheck
             $this->settings->autoReply() === AutoReply::Off => 'auto_reply_off',
             default => null,
         };
+    }
+
+    /** Facts are sent whatever happens in the chat. Only an apology for the wait makes no sense once the wait is over. */
+    private function needless(Conversation $chat, Message $fact): ?string
+    {
+        if (($fact->metadata['kind'] ?? null) !== HandoffEpisode::APOLOGY) {
+            return null;
+        }
+        $episode = HandoffEpisode::query()->where('conversation_id', $chat->id)->where('episode_id', $fact->metadata['episode_id'])->firstOrFail();
+
+        return $episode->needsApology() ? null : 'wait_is_over';
     }
 
     private function channelRefusal(Conversation $chat, Channel $channel): ?string

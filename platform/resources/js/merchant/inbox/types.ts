@@ -2,7 +2,9 @@ export type InboxStatus = 'open' | 'waiting_customer' | 'waiting_merchant' | 'cl
 export type HandlingMode = 'ai' | 'human';
 export type MessageRole = 'customer' | 'assistant' | 'merchant' | 'system';
 export type AttachmentType = 'image' | 'audio' | 'video' | 'file' | 'sticker' | 'location' | 'unknown';
-export type StatusFilter = '' | 'open' | 'human' | 'waiting_merchant' | 'closed';
+/** `unassigned`: not closed, and nobody takes care of it. */
+export type StatusFilter = '' | 'open' | 'human' | 'waiting_merchant' | 'unassigned' | 'closed';
+export type ApologyStatus = 'disabled' | 'pending' | 'apology_sent' | 'apology_not_sent' | 'apology_unclear' | 'human_replied';
 
 export interface ConversationSummary {
   id: number;
@@ -11,9 +13,13 @@ export interface ConversationSummary {
   inbox_status: InboxStatus;
   handling_mode: HandlingMode;
   assigned_user_id: number | null;
+  assigned_to: string | null;
   waiting_reason: string | null;
+  /** Why the chat went to a person. Null when no handover is open. */
+  handoff_reason: string | null;
   takeover_status: string;
-  timeout_apology_status: string;
+  timeout_apology_status: ApologyStatus;
+  last_customer_message_at: string | null;
 }
 
 export interface AdReference { source: string | null; ad_id: string | null; title: string | null; ref: string | null }
@@ -39,6 +45,8 @@ export interface PageInfo { current_page: number; last_page: number; total: numb
 export interface ConversationPage {
   unanswered_handoff_count: number;
   unprocessed_messages: number;
+  /** The worker or the scheduler stopped. That concerns every shop on the server. */
+  server_problems: string[];
   channel_problems: string[];
   data: ConversationSummary[];
   meta: PageInfo;

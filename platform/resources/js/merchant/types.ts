@@ -45,6 +45,8 @@ export interface ShopSetup {
   channels: Channel[];
   ai_key: SecretPreview & { provider: string };
   status: StatusRow[];
+  /** Whole sentences from the server. Empty when it works. */
+  server_problems: string[];
 }
 
 export interface Member { id: number; role: Role; scope_type: string; shop_scopes: { shop_id: number }[]; user: { id: number; name: string; email: string } }

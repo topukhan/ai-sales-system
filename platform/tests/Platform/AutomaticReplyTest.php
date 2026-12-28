@@ -137,7 +137,7 @@ In size M'));
 
         $this->setChat('ai');
         $this->messenger(self::says('ann', 'mid.2', 'Thank you'))->assertOk();
-        $this->assertSame(['customer: I want a refund now', 'customer: Thank you', 'assistant: An answer.'], $this->lines());
+        $this->assertSame(['customer: I want a refund now', 'system: Okay, a person from the shop will reply from now on. Please wait a moment.', 'customer: Thank you', 'assistant: An answer.'], $this->lines());
     }
 
     public function test_a_new_message_in_a_chat_with_a_person_waits_for_that_person(): void

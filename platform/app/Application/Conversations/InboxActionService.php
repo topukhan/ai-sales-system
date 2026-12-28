@@ -16,8 +16,10 @@ use App\Domain\Conversations\Enums\InboxStatus;
 use App\Domain\Conversations\Enums\MessageOrigin;
 use App\Domain\Conversations\Exceptions\DomainTransitionException;
 use App\Domain\Conversations\Models\Conversation;
-use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
+use App\Domain\Tenancy\Authorization\RoleScopeAuthorizer;
+use App\Domain\Tenancy\Enums\Permission;
+use Illuminate\Auth\Access\AuthorizationException;
 
 final class InboxActionService
 {
@@ -26,13 +28,14 @@ final class InboxActionService
         private readonly AuditedTransaction $transaction,
         private readonly TenantLock $tenantLock,
         private readonly TenantContextResolver $contexts,
-        private readonly HandoffOpener $handoffs,
+        private readonly RoleScopeAuthorizer $authorizer,
+        private readonly Handoffs $handoffs,
     ) {}
 
     public function assign(int $tenantId, int $shopId, int $conversationId, ?int $targetUserId, int $actorUserId): Conversation
     {
         return $this->transaction->run(function () use ($tenantId, $shopId, $conversationId, $targetUserId, $actorUserId): Conversation {
-            $conversation = $this->lockConversation($tenantId, $shopId, $conversationId);
+            $conversation = $this->lockConversation($tenantId, $shopId, $conversationId, $actorUserId);
 
             if ($targetUserId !== null && ! $this->isAuthorizedShopMember($tenantId, $shopId, $targetUserId)) {
                 $this->reject($conversation, $actorUserId, 'unauthorized_assignee', 'Assignee is not authorized for this shop.', [
@@ -55,7 +58,7 @@ final class InboxActionService
         $normalized = strtolower(trim($targetStatus));
 
         return $this->transaction->run(function () use ($tenantId, $shopId, $conversationId, $normalized, $actorUserId): Conversation {
-            $conversation = $this->lockConversation($tenantId, $shopId, $conversationId);
+            $conversation = $this->lockConversation($tenantId, $shopId, $conversationId, $actorUserId);
 
             return match ($normalized) {
                 'human' => $this->transitionToHuman($conversation, $actorUserId),
@@ -81,7 +84,7 @@ final class InboxActionService
 
         return $this->transaction->run(function () use ($tenantId, $shopId, $conversationId, $trimmed, $actorUserId, $clientMessageId): Message {
             // Pre-send recheck under lockForUpdate: enforces CLOSED & HUMAN restrictions atomically.
-            $conversation = $this->lockConversation($tenantId, $shopId, $conversationId);
+            $conversation = $this->lockConversation($tenantId, $shopId, $conversationId, $actorUserId);
 
             if ($conversation->inbox_status === InboxStatus::Closed->value) {
                 $this->reject($conversation, $actorUserId, 'reply_on_closed', 'Cannot reply to a closed conversation.');
@@ -106,23 +109,11 @@ final class InboxActionService
 
             // The chat first: when the reply is skipped at once, the chat says why it waits.
             $conversation->update(['inbox_status' => InboxStatus::WaitingCustomer->value, 'waiting_reason' => null]);
+            $this->handoffs->answered($conversation);
             $message = $this->outbox->add($conversation, MessageOrigin::Member, $trimmed, [
                 'client_message_id' => $clientMessageId !== '' ? $clientMessageId : null,
                 'metadata' => ['sent_by_user_id' => $actorUserId],
             ]);
-
-            $openEpisode = HandoffEpisode::query()
-                ->where('tenant_id', $tenantId)
-                ->where('shop_id', $shopId)
-                ->where('conversation_id', $conversation->id)
-                ->whereNull('resolved_at')
-                ->orderByDesc('id')
-                ->lockForUpdate()
-                ->first();
-
-            if ($openEpisode !== null && $openEpisode->first_human_reply_at === null) {
-                $openEpisode->update(['first_human_reply_at' => now()]);
-            }
 
             $this->audit($tenantId, $shopId, $actorUserId, 'conversation.manual_reply', $conversation->id, [
                 'message_id' => (int) $message->id,
@@ -130,7 +121,7 @@ final class InboxActionService
             ]);
 
             return $message->fresh(['delivery', 'channel']);
-        }, attempts: 1);
+        });
     }
 
     private function transitionToHuman(Conversation $conversation, int $actorUserId): Conversation
@@ -139,7 +130,7 @@ final class InboxActionService
             $this->reject($conversation, $actorUserId, 'human_on_closed', 'Reopen closed conversation before switching to HUMAN mode.');
         }
 
-        $this->handoffs->open($conversation, 'manual_takeover', 'merchant');
+        $this->handoffs->open($conversation, 'manual_takeover', Handoffs::BY_MEMBER);
 
         $this->audit((int) $conversation->tenant_id, (int) $conversation->shop_id, $actorUserId, 'handoff.mode_toggled', (int) $conversation->id, [
             'handling_mode' => HandlingMode::Human->value,
@@ -151,14 +142,6 @@ final class InboxActionService
     private function transitionToOpenOrAi(Conversation $conversation, int $actorUserId): Conversation
     {
         $wasClosed = $conversation->inbox_status === InboxStatus::Closed->value;
-
-        HandoffEpisode::query()
-            ->where('tenant_id', $conversation->tenant_id)
-            ->where('shop_id', $conversation->shop_id)
-            ->where('conversation_id', $conversation->id)
-            ->whereNull('resolved_at')
-            ->update(['resolved_at' => now()]);
-
         $conversation->update([
             ...TurnQueue::none(),
             // What came before was the person's business. The AI answers from the next message on.
@@ -168,6 +151,7 @@ final class InboxActionService
             'inbox_status' => InboxStatus::Open->value,
             'waiting_reason' => null,
         ]);
+        $this->handoffs->resolve($conversation);
 
         $this->audit(
             (int) $conversation->tenant_id,
@@ -187,15 +171,8 @@ final class InboxActionService
             $this->reject($conversation, $actorUserId, 'already_closed', 'Conversation is already closed.');
         }
 
-        HandoffEpisode::query()
-            ->where('tenant_id', $conversation->tenant_id)
-            ->where('shop_id', $conversation->shop_id)
-            ->where('conversation_id', $conversation->id)
-            ->whereNull('resolved_at')
-            ->update(['resolved_at' => now()]);
-
         $conversation->update([...TurnQueue::none(), 'inbox_status' => InboxStatus::Closed->value, 'waiting_reason' => null]);
-        $this->outbox->skipOutdated($conversation);
+        $this->handoffs->resolve($conversation);
 
         $this->audit((int) $conversation->tenant_id, (int) $conversation->shop_id, $actorUserId, 'conversation.closed', (int) $conversation->id, [
             'inbox_status' => InboxStatus::Closed->value,
@@ -204,17 +181,28 @@ final class InboxActionService
         return $conversation->fresh();
     }
 
-    /** The tenant lock comes first, so the team cannot change until this conversation is done. */
-    private function lockConversation(int $tenantId, int $shopId, int $conversationId): Conversation
+    /**
+     * The tenant lock comes first, so the team cannot change until this conversation is done. The person's rights are
+     * read again: they may have been taken away since the request began.
+     *
+     * @throws AuthorizationException
+     */
+    private function lockConversation(int $tenantId, int $shopId, int $conversationId, int $actorUserId): Conversation
     {
         $this->tenantLock->shared($tenantId);
-
-        return Conversation::query()
+        $conversation = Conversation::query()
             ->where('id', $conversationId)
             ->where('tenant_id', $tenantId)
             ->where('shop_id', $shopId)
             ->lockForUpdate()
             ->firstOrFail();
+        // Only now: MySQL answers every later question of a transaction as of its first plain read, and that must not be from before the wait.
+        $actor = $this->contexts->resolve($tenantId, $actorUserId);
+        if ($actor === null || ! $this->authorizer->allows($actor, Permission::ManageInbox, $shopId)) {
+            throw new AuthorizationException;
+        }
+
+        return $conversation;
     }
 
     private function isAuthorizedShopMember(int $tenantId, int $shopId, int $userId): bool

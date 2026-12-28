@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { statusLabel, waitingLabel } from './labels';
+import { reasonLabels, statusLabel, timeLabel } from './labels';
 import type { ConversationSummary, PageInfo } from './types';
 
 defineProps<{ chats: ConversationSummary[]; page: PageInfo; selectedId: number | null; busy: boolean; problem: string }>();
@@ -25,7 +25,9 @@ defineEmits<{ open: [id: number]; go: [page: number] }>();
             <span class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-xs">{{ chat.handling_mode === 'human' ? 'Person' : 'AI' }}</span>
           </span>
           <span class="block text-xs text-slate-600">{{ chat.channel_type }} · {{ statusLabel(chat) }}</span>
-          <span v-if="chat.waiting_reason" class="block text-xs text-amber-800">{{ waitingLabel(chat) }}</span>
+          <span v-if="chat.last_customer_message_at" class="block text-xs text-slate-600">Customer wrote: {{ timeLabel(chat.last_customer_message_at) }}</span>
+          <span v-if="chat.inbox_status !== 'closed'" class="block text-xs text-slate-600">Assigned to: {{ chat.assigned_to ?? 'nobody' }}</span>
+          <span v-for="reason in reasonLabels(chat)" :key="reason" class="block text-xs text-amber-800">{{ reason }}</span>
         </button>
       </li>
     </ul>

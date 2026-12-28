@@ -26,8 +26,8 @@ class TypeCheckTest extends TestCase
     public static function mistakes(): array
     {
         return [
-            'a value that may be missing' => ['import { attachmentLabel, roleLabel } from \'./labels\';', "\nconst broken: string = null;", 'TS2322'],
-            'in the script' => ['import { attachmentLabel, roleLabel } from \'./labels\';', "\nconst broken: number = roleLabel('customer');", 'TS2322'],
+            'a value that may be missing' => ['import type { Message } from \'./types\';', "\nconst broken: string = null;", 'TS2322'],
+            'in the script' => ['import type { Message } from \'./types\';', "\nconst broken: number = roleLabel('customer');", 'TS2322'],
             'in the template' => ['{{ message.body }}', '{{ message.boddy }}', 'TS2551'],
         ];
     }

@@ -6,7 +6,7 @@ namespace App\Application\Conversations\Turns;
 
 use App\Application\Conversations\ChatLock;
 use App\Application\Conversations\ConversationAudit;
-use App\Application\Conversations\HandoffOpener;
+use App\Application\Conversations\Handoffs;
 use App\Application\Deliveries\Outbox;
 use App\Application\Messaging\MessagingSettings;
 use App\Application\Messaging\WorkFailed;
@@ -29,7 +29,7 @@ final class ConversationTurns
         private readonly TurnResponder $responder,
         private readonly TurnReader $reader,
         private readonly TurnCommit $commit,
-        private readonly HandoffOpener $handoffs,
+        private readonly Handoffs $handoffs,
         private readonly TurnQueue $queue,
         private readonly Outbox $outbox,
         private readonly ChatLock $chats,
@@ -116,7 +116,7 @@ final class ConversationTurns
             return $this->leaveWaiting($conversation, 'auto_reply_off');
         }
 
-        $this->handoffs->open($conversation, $result->handoffReason, 'ai');
+        $this->handoffs->open($conversation, $result->handoffReason, Handoffs::BY_AI);
         ConversationAudit::write($conversation, $result->handoffEvent, ['reason' => $result->handoffReason]);
 
         return "handoff_{$result->handoffReason}";

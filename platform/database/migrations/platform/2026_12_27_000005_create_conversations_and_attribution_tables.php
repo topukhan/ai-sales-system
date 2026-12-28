@@ -82,13 +82,15 @@ return new class extends Migration
             $table->string('triggered_by', 32);
             $table->timestamp('started_at');
             $table->timestamp('timeout_at')->nullable();
+            // When the scheduler looks whether an apology is due. Null: there is none to write any more.
+            $table->timestamp('next_check_at')->nullable();
             $table->timestamp('first_human_reply_at')->nullable();
             $table->timestamp('apology_sent_at')->nullable();
             $table->timestamp('resolved_at')->nullable();
             $table->timestamps();
 
             $table->unique(['conversation_id', 'episode_id'], 'uq_he_conv_episode');
-            $table->index(['tenant_id', 'shop_id', 'resolved_at', 'timeout_at'], 'idx_he_timeout_scan');
+            $table->index('next_check_at', 'idx_he_next_check');
             $table->foreign(['conversation_id', 'tenant_id'], 'fk_he_conv_tenant')
                 ->references(['id', 'tenant_id'])->on('conversations')->restrictOnDelete();
             $table->foreign(['shop_id', 'tenant_id'], 'fk_he_shop_tenant')

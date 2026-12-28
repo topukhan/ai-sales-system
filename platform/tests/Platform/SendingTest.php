@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
-use App\Application\Conversations\Jobs\ProcessHandoffTimeoutJob;
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Channels\Contracts\ChannelSender;
 use App\Domain\Channels\Sending\OutgoingMessage;
@@ -185,9 +184,9 @@ class SendingTest extends MessagingTestCase
     {
         $this->messenger(self::says('ann', 'mid.1'))->assertOk();
         $this->setChat('human');
-        HandoffEpisode::query()->sole()->update(['timeout_at' => now()->subMinute()]);
+        HandoffEpisode::query()->sole()->update(['timeout_at' => now()->subMinute(), 'next_check_at' => now()->subMinute()]);
         foreach (range(1, 2) as $_) {
-            ProcessHandoffTimeoutJob::dispatchSync($this->a['tenant']->id, $this->a['shop']->id, (int) HandoffEpisode::query()->sole()->id, 'test');
+            $this->artisan('messages:sweep')->assertSuccessful();
         }
 
         $this->assertCount(2, $this->meta->texts());

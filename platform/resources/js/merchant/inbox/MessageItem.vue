@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { attachmentLabel, roleLabel } from './labels';
+import { attachmentLabel, isTrouble, roleLabel, timeLabel } from './labels';
 import type { Message } from './types';
 
 defineProps<{ message: Message }>();
 </script>
 
 <template>
-  <article class="rounded border bg-white p-2 text-sm">
+  <article class="rounded border p-2 text-sm" :class="isTrouble(message) ? 'border-red-300 bg-red-50' : 'bg-white'">
     <div class="flex flex-wrap justify-between gap-x-2 text-xs text-slate-600">
-      <span class="font-medium">{{ roleLabel(message.role) }}</span>
-      <span v-if="message.delivery">{{ message.delivery.label }}</span>
+      <span><span class="font-medium">{{ roleLabel(message.role) }}</span> · {{ timeLabel(message.created_at) }}</span>
+      <span v-if="message.delivery" :class="{ 'font-medium text-red-800': isTrouble(message) }">{{ message.delivery.label }}</span>
     </div>
     <!-- The type only. The address comes from outside, so the server does not send it and nothing is loaded. -->
     <p v-for="(attachment, index) in message.attachments" :key="index" class="mt-1 text-slate-700">

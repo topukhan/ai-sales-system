@@ -33,6 +33,17 @@ class AuditLog extends Model
         return self::query()->create($entry->toAttributes());
     }
 
+    /** @param  list<AuditEntry>  $entries  One statement for all of them. */
+    public static function recordMany(array $entries): void
+    {
+        $now = now();
+        self::query()->insert(array_map(static fn (AuditEntry $entry): array => [
+            ...$entry->toAttributes(),
+            'metadata' => json_encode($entry->metadata, JSON_THROW_ON_ERROR),
+            'created_at' => $now,
+        ], $entries));
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {

@@ -22,6 +22,7 @@ final class DiesAt
         'message' => ['insert into `messages`', 'customer'],
         'claim' => ['update `conversations` set', '`turn_claim`', '`turn_claimed_until`'],
         'reply' => ['insert into `messages`', 'assistant'],
+        'apology' => ['insert into `messages`', 'handoff_apology'],
         'sending' => ['update `message_deliveries` set', '"sending"'],
         'sent' => ['update `message_deliveries` set', '"sent"'],
         'waiting' => ['update `conversations` set', 'waiting_merchant'],

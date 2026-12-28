@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Setup;
 
 use App\Application\Channels\ConnectionText;
+use App\Application\Messaging\Heartbeats;
 use App\Domain\Channels\Models\Channel;
 use App\Domain\Orders\Models\DeliveryZone;
 use App\Domain\Tenancy\Models\Shop;
@@ -17,6 +18,7 @@ final class ShopSetupQuery
     public function __construct(
         private readonly SetupStatus $status,
         private readonly AiKey $aiKey,
+        private readonly Heartbeats $heartbeats,
     ) {}
 
     /** @return array<string, mixed> */
@@ -33,6 +35,7 @@ final class ShopSetupQuery
                 ->map(self::channel(...))->all(),
             'ai_key' => $this->aiKey->preview($tenantId, $shopId),
             'status' => $this->status->for($tenantId, $shopId),
+            'server_problems' => $this->heartbeats->problems(),
         ];
     }
 

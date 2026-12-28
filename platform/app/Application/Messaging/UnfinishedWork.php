@@ -6,6 +6,7 @@ namespace App\Application\Messaging;
 
 use App\Application\Channels\Inbound\InboundEventProcessor;
 use App\Application\Channels\Jobs\ProcessInboundEventJob;
+use App\Application\Conversations\HandoffTimeouts;
 use App\Application\Conversations\Jobs\AnswerConversationJob;
 use App\Application\Conversations\Turns\ConversationTurns;
 use App\Application\Deliveries\DeliverySender;
@@ -15,6 +16,7 @@ use App\Domain\Channels\Models\Channel;
 use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Enums\DeliveryState;
 use App\Domain\Conversations\Models\Conversation;
+use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\MessageDelivery;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -43,9 +45,10 @@ final class UnfinishedWork
         private readonly InboundEventProcessor $events,
         private readonly ConversationTurns $turns,
         private readonly DeliverySender $sender,
+        private readonly HandoffTimeouts $timeouts,
     ) {}
 
-    /** @return array{events: int, replies: int, messages: int, given_up: int} */
+    /** @return array{events: int, replies: int, apologies: int, messages: int, given_up: int} */
     public function handOut(): array
     {
         $this->stopAt = microtime(true) + self::RUN_SECONDS;
@@ -65,6 +68,13 @@ final class UnfinishedWork
             fn (Conversation $chat) => AnswerConversationJob::dispatch((int) $chat->id),
         );
 
+        $apologies = $this->takeDue(
+            HandoffEpisode::query()->whereNull('resolved_at')->whereNull('first_human_reply_at'),
+            'next_check_at',
+            static fn (): bool => false,
+            static fn () => null,
+            fn (HandoffEpisode $episode) => $this->timeouts->apologise((int) $episode->id),
+        );
         $deliveries = $this->takeDue(
             // Nothing can go out through a channel that is not connected. Its messages wait without being touched.
             MessageDelivery::query()->where(static fn (Builder $q): Builder => $q->whereNotIn('state', DeliveryState::waiting())
@@ -78,6 +88,7 @@ final class UnfinishedWork
         return [
             'events' => $events['handed_out'],
             'replies' => $replies['handed_out'],
+            'apologies' => $apologies['handed_out'],
             'messages' => $deliveries['handed_out'],
             'given_up' => $events['given_up'] + $replies['given_up'] + $deliveries['given_up'],
         ];

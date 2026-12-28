@@ -4,7 +4,7 @@ import { send } from '../api';
 import { useForm } from '../useForm';
 import MessageItem from './MessageItem.vue';
 import ReplyForm from './ReplyForm.vue';
-import { adLabel, statusLabel, waitingLabel } from './labels';
+import { adLabel, reasonLabels, statusLabel } from './labels';
 import type { ConversationDetail } from './types';
 
 const props = defineProps<{ detail: ConversationDetail; chatUrl: string }>();
@@ -39,11 +39,11 @@ function assign(event: Event): Promise<void> {
       <div class="min-w-0">
         <h2 class="truncate text-sm font-semibold">{{ chat.customer_label }}</h2>
         <p class="text-xs text-slate-600">{{ statusLabel(chat) }} · answered by {{ isHuman ? 'a person' : 'the AI' }}</p>
-        <p v-if="chat.waiting_reason" class="text-xs text-amber-800">{{ waitingLabel(chat) }}</p>
+        <p v-for="reason in reasonLabels(chat)" :key="reason" class="text-xs text-amber-800">{{ reason }}</p>
         <p v-if="chat.ad_reference" class="break-words text-xs text-slate-600">Came through: {{ adLabel(chat.ad_reference) }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2 text-xs">
-        <label for="assignee" class="sr-only">Assigned to</label>
+        <label for="assignee">Assigned to</label>
         <select id="assignee" class="rounded border px-2 py-1" :value="chat.assigned_user_id ?? ''" :disabled="busy" @change="assign">
           <option value="">Nobody</option>
           <option v-for="person in detail.authorized_assignees" :key="person.user_id" :value="person.user_id">{{ person.name }} ({{ person.role }})</option>

@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Application\Messaging\Heartbeats;
 use App\Console\Messaging\CheckMessaging;
 use App\Console\Messaging\EraseMessageContent;
 use App\Console\Messaging\SweepMessages;
 use App\Infrastructure\Database\DatabaseVersionGuard;
 use App\Infrastructure\Database\GuardSchemaCommands;
 use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Queue\Events\JobPopping;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
@@ -24,6 +27,8 @@ final class AppVersionServiceProvider extends ServiceProvider
             $app->make('db'),
             (bool) config('app.legacy_v1'),
         ));
+        // Shared, because it remembers when it last wrote.
+        $this->app->singleton(Heartbeats::class);
     }
 
     public function boot(): void
@@ -34,6 +39,8 @@ final class AppVersionServiceProvider extends ServiceProvider
 
         if (! config('app.legacy_v1')) {
             $this->commands([SweepMessages::class, EraseMessageContent::class, CheckMessaging::class]);
+            Event::listen(JobPopping::class, fn (JobPopping $look) => $this->app->make(Heartbeats::class)->onLooking($look));
+            Event::listen(ScheduledTaskFinished::class, fn (ScheduledTaskFinished $finished) => $this->app->make(Heartbeats::class)->onTaskFinished($finished));
             $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
                 // Two runs at once are safe, so a run that hangs must not keep the next ones from starting.
                 $schedule->command('messages:sweep')->everyMinute();

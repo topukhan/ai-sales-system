@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
-use App\Application\Conversations\HandoffTimeoutService;
 use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Channels\Models\Channel;
 use App\Domain\Channels\Models\WebhookEvent;
@@ -186,15 +185,14 @@ class SetupStatusTest extends ShopSetupTestCase
         $this->assertMissing('handoff_timeout', 'No apology is sent when a person takes long to reply.', null);
         $this->customerAsks('Give me a refund');
         $this->travel(30)->days();
-        $this->assertSame('skipped_not_due', $this->processHandoff());
+        $this->assertSame(0, $this->apologies());
 
         $this->putJson("{$this->shop}/policy", ['handoff_timeout_minutes' => 15])->assertOk();
         $this->assertSet('handoff_timeout');
         HandoffEpisode::query()->delete();
         $this->customerAsks('Give me a refund');
         $this->travel(16)->minutes();
-        $this->assertNotSame('skipped_not_due', $this->processHandoff());
-        $this->assertSame(1, Message::query()->where('body', HandoffTimeoutService::APOLOGY_TEXT)->count());
+        $this->assertSame(1, $this->apologies());
     }
 
     public function test_without_an_ai_key_the_ai_is_off_and_people_handle_the_chats(): void
@@ -290,9 +288,11 @@ class SetupStatusTest extends ShopSetupTestCase
         return $this->aiAnswers($this->a['conversation'])['outcome'];
     }
 
-    private function processHandoff(): string
+    private function apologies(): int
     {
-        return app(HandoffTimeoutService::class)->processEpisode($this->a['tenant']->id, $this->a['shop']->id, HandoffEpisode::query()->sole()->id);
+        $this->artisan('messages:sweep')->assertSuccessful();
+
+        return Message::query()->where('client_message_id', 'like', 'handoff_apology:%')->count();
     }
 
     private function fakeAiAnswer(): void

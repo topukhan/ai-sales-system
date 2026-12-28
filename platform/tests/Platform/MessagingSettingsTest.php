@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AppProcess;
 
@@ -16,6 +18,23 @@ class MessagingSettingsTest extends MessagingTestCase
         parent::setUp();
 
         config()->set(['webhooks.meta_app_secret' => self::APP_SECRET, 'webhooks.meta_verify_token' => 'fake-verify-token', 'meta.app_id' => '4242', 'meta.test_url' => null]);
+        DB::table('server_heartbeats')->insert(['name' => 'scheduler', 'seen_at' => now()]);
+    }
+
+    /** The first command somebody runs on a new server. */
+    public function test_a_database_that_is_not_ready_is_explained_in_plain_words(): void
+    {
+        Schema::rename('server_heartbeats', 'server_heartbeats_gone');
+        try {
+            $this->artisan('messages:check')->expectsOutput('The database has no tables yet, or old ones. Run: php artisan migrate')->assertFailed();
+        } finally {
+            Schema::rename('server_heartbeats_gone', 'server_heartbeats');
+        }
+
+        $connection = (string) config('database.default');
+        config()->set(['database.connections.gone' => ['port' => 1] + config("database.connections.{$connection}"), 'database.default' => 'gone']);
+        $this->artisan('messages:check')->expectsOutput('The database cannot be reached. Check the DB_ settings, and whether the database server runs.')->assertFailed();
+        config()->set('database.default', $connection);
     }
 
     public function test_the_defaults_are_complete_and_safe(): void

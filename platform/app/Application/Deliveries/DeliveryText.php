@@ -18,6 +18,7 @@ final class DeliveryText
         'chat_closed' => 'the chat was closed',
         'newer_message' => 'the customer wrote again first',
         'answered_by_person' => 'a person answered first',
+        'wait_is_over' => 'the wait was over before it was sent',
         'auto_reply_off' => 'automatic replies were switched off',
         'window_closed' => 'the customer last wrote more than 24 hours ago',
         'channel_off' => 'the channel is switched off',

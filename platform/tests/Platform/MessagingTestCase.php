@@ -90,6 +90,13 @@ abstract class MessagingTestCase extends PlatformTestCase
         ]];
     }
 
+    /** @return array<string, mixed> The page inbox of Facebook sends no reference of ours. */
+    protected static function answersOnFacebook(string $customer, string $mid, string $text = 'We are here.', ?int $atMs = null): array
+    {
+        return ['sender' => ['id' => 'page'], 'recipient' => ['id' => $customer], 'timestamp' => $atMs ?? now()->getTimestampMs(),
+            'message' => ['mid' => $mid, 'text' => $text, 'is_echo' => true, 'app_id' => 26390203743090]];
+    }
+
     /** @return list<string> The state of everything we ever wrote to customers. */
     protected function states(): array
     {

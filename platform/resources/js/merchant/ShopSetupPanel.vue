@@ -33,6 +33,7 @@ onMounted(load);
     <p v-if="problem" role="alert" class="alert-error">{{ problem }}</p>
     <p v-if="!setup && !problem" role="status">Loading…</p>
     <template v-if="setup">
+      <p v-for="text in setup.server_problems" :key="text" role="alert" class="alert-error">{{ text }}</p>
       <SetupStatusList :rows="setup.status" />
       <ShopDetailsForm :url="url" :shop="setup.shop" @saved="load" />
       <section class="card space-y-4" aria-labelledby="channels-title">

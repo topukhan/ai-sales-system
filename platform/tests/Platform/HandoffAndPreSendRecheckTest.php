@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Platform;
 
 use App\Application\Conversations\InboxActionService;
-use App\Application\Conversations\Jobs\ProcessHandoffTimeoutJob;
 use App\Domain\Ai\Contracts\AiGatewayContract;
 use App\Domain\Ai\DTOs\AiCredentials;
 use App\Domain\Ai\DTOs\AiGenerationRequest;
@@ -113,13 +112,12 @@ class HandoffAndPreSendRecheckTest extends PlatformTestCase
         $ep1 = HandoffEpisode::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id,
             'episode_id' => (string) Str::uuid(), 'reason' => 'unknown_query', 'triggered_by' => 'ai',
-            'started_at' => now()->subMinutes(20), 'timeout_at' => now()->subMinutes(5),
+            'started_at' => now()->subMinutes(20), 'timeout_at' => now()->subMinutes(5), 'next_check_at' => now()->subMinutes(5),
         ]);
 
-        // CH-04 & CH-05: Timeout job saves exactly ONE idempotent apology, NEVER reopens HUMAN->AI, clears ContextStore.
-        $job = new ProcessHandoffTimeoutJob($a['tenant']->id, $a['shop']->id, $ep1->id, 'corr-p03-1');
-        $this->runThroughMiddleware($job);
-        $this->runThroughMiddleware($job);
+        // CH-04 & CH-05: The scheduler saves exactly ONE idempotent apology, NEVER reopens HUMAN->AI, clears ContextStore.
+        $this->artisan('messages:sweep')->assertSuccessful();
+        $this->artisan('messages:sweep')->assertSuccessful();
 
         $this->assertSame(1, Message::query()->where('conversation_id', $a['conversation']->id)->where('role', 'system')->count());
         $this->assertSame('human', $a['conversation']->fresh()->handling_mode, 'P03: timeout MUST NEVER auto-switch HUMAN -> AI.');
@@ -132,13 +130,13 @@ class HandoffAndPreSendRecheckTest extends PlatformTestCase
         $ep2 = HandoffEpisode::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id,
             'episode_id' => (string) Str::uuid(), 'reason' => 'manual_takeover', 'triggered_by' => 'merchant',
-            'started_at' => now()->subMinutes(20), 'timeout_at' => now()->subMinutes(1),
+            'started_at' => now()->subMinutes(20), 'timeout_at' => now()->subMinutes(1), 'next_check_at' => now()->subMinutes(1),
         ]);
 
         app(InboxActionService::class)->sendManualReply($a['tenant']->id, $a['shop']->id, $a['conversation']->id, 'Hi, I am here!', $a['user']->id);
         $this->assertNotNull($ep2->fresh()->first_human_reply_at);
 
-        $this->runThroughMiddleware(new ProcessHandoffTimeoutJob($a['tenant']->id, $a['shop']->id, $ep2->id, 'corr-p03-2'));
+        $this->artisan('messages:sweep')->assertSuccessful();
         $this->assertNull($ep2->fresh()->apology_sent_at);
         $this->assertSame(1, Message::query()->where('conversation_id', $a['conversation']->id)->where('role', 'system')->count());
         $this->assertSame('human', $a['conversation']->fresh()->handling_mode);

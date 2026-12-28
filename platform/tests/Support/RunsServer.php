@@ -52,7 +52,7 @@ trait RunsServer
     private function minutesPass(int $minutes): void
     {
         foreach (['webhook_events' => ['received_at', 'processed_at', 'next_attempt_at', 'content_stored_at'], 'conversations' => ['needs_reply_since', 'reply_due_at', 'turn_claimed_until', 'turn_next_check_at'],
-            'message_deliveries' => ['claimed_at', 'not_before', 'next_check_at']] as $table => $columns) {
+            'message_deliveries' => ['claimed_at', 'not_before', 'next_check_at'], 'handoff_episodes' => ['started_at', 'timeout_at', 'next_check_at'], 'server_heartbeats' => ['seen_at']] as $table => $columns) {
             DB::table($table)->update(array_combine($columns, array_map(static fn (string $column) => DB::raw("{$column} - INTERVAL {$minutes} MINUTE"), $columns)));
         }
         foreach (['available_at', 'reserved_at', 'created_at'] as $column) {

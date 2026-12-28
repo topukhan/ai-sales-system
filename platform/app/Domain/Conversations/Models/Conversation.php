@@ -12,6 +12,7 @@ use App\Domain\Customers\Models\ChannelIdentity;
 use App\Domain\Customers\Models\Customer;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Tenancy\Models\Shop;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -96,6 +97,12 @@ class Conversation extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class, 'customer_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function assignee(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_user_id');
     }
 
     /** @return HasMany<ConversationSlot, $this> */

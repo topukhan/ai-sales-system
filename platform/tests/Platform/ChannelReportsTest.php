@@ -218,11 +218,4 @@ class ChannelReportsTest extends MessagingTestCase
     {
         return ['sender' => ['id' => $customer], 'recipient' => ['id' => 'page'], 'timestamp' => $throughMs, $kind => ['watermark' => $throughMs] + ($mids === [] ? [] : ['mids' => $mids])];
     }
-
-    /** @return array<string, mixed> The page inbox of Facebook sends no reference of ours. */
-    private static function answersOnFacebook(string $customer, string $mid, string $text = 'We are here.', ?int $atMs = null): array
-    {
-        return ['sender' => ['id' => 'page'], 'recipient' => ['id' => $customer], 'timestamp' => $atMs ?? now()->getTimestampMs(),
-            'message' => ['mid' => $mid, 'text' => $text, 'is_echo' => true, 'app_id' => 26390203743090]];
-    }
 }

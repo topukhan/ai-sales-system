@@ -13,6 +13,8 @@ use App\Domain\Conversations\Enums\HandlingMode;
 use App\Domain\Conversations\Enums\InboxStatus;
 use App\Domain\Conversations\Enums\MessageOrigin;
 use App\Domain\Conversations\Models\Conversation;
+use App\Domain\Conversations\Models\HandoffEpisode;
+use App\Domain\Conversations\Models\Message;
 use App\Domain\Conversations\Models\MessageDelivery;
 use App\Domain\Customers\Models\ChannelIdentity;
 
@@ -56,6 +58,7 @@ final class DeliveryResults
         $isNew = $delivery->moveTo(DeliveryState::Sent, ['provider_message_id' => $providerMessageId, 'sent_at_ms' => $sentAtMs ?? now()->getTimestampMs()]);
         if ($isNew) {
             ConversationAudit::write($chat, 'message.sent', $this->facts($delivery) + ['provider_message_id' => $providerMessageId]);
+            $this->noteApology($chat, $delivery->message);
         } elseif ($sentAtMs !== null) {
             // Its reports use its own clock, so that time replaces ours.
             $delivery->update(['sent_at_ms' => $sentAtMs]);
@@ -65,6 +68,14 @@ final class DeliveryResults
         $this->seenThrough($identity, $delivery);
         if ($isNew && $wasUnknown) {
             $this->noLongerUnknown($chat, $delivery);
+        }
+    }
+
+    private function noteApology(Conversation $chat, Message $message): void
+    {
+        if (($message->metadata['kind'] ?? null) === HandoffEpisode::APOLOGY) {
+            HandoffEpisode::query()->where('conversation_id', $chat->id)->where('episode_id', $message->metadata['episode_id'])->update(['apology_sent_at' => now()]);
+            ConversationAudit::write($chat, 'handoff.apology_sent', ['episode_id' => $message->metadata['episode_id'], 'message_id' => (int) $message->id]);
         }
     }
 

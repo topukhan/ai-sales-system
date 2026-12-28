@@ -6,20 +6,23 @@ namespace App\Application\Conversations;
 
 use App\Application\Channels\ConnectionText;
 use App\Application\Deliveries\DeliveryText;
+use App\Application\Messaging\Heartbeats;
 use App\Domain\Channels\Enums\ChannelConnection;
 use App\Domain\Channels\Inbound\EventKind;
 use App\Domain\Channels\Models\Channel;
 use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Models\Conversation;
-use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Tenancy\Enums\ScopeType;
 use App\Domain\Tenancy\Models\TenantMembership;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 
 final class InboxQueryService
 {
+    public function __construct(private readonly Heartbeats $heartbeats) {}
+
     /**
      * D3 minimal scoped inbox listing: returns ONLY handoff indicator, unanswered handoff count,
      * takeover status, timeout/apology status, and paginated minimal conversation summaries.
@@ -34,12 +37,7 @@ final class InboxQueryService
         $query = Conversation::query()
             ->where('tenant_id', $tenantId)
             ->where('shop_id', $shopId)
-            ->with([
-                'channel:id,type,name',
-                'customer:id,display_name,normalized_phone',
-                'channelIdentity:id,external_user_id',
-                'handoffEpisodes' => fn ($q) => $q->whereNull('resolved_at')->orderByDesc('id'),
-            ]);
+            ->with(ChatSummary::relations());
 
         $this->applyFilters($query, $filters, $actorUserId);
 
@@ -56,18 +54,14 @@ final class InboxQueryService
             ->whereHas('handoffEpisodes', fn (Builder $q) => $q->whereNull('resolved_at')->whereNull('first_human_reply_at'))
             ->count();
 
-        $items = [];
-        foreach ($paginator->items() as $conversation) {
-            $items[] = $this->formatSummary($conversation);
-        }
-
         return [
             'unanswered_handoff_count' => $unansweredHandoffCount,
             // Every attempt failed. The customer wrote, but it is in no chat: look at the channel itself.
             'unprocessed_messages' => WebhookEvent::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)
                 ->where('status', WebhookEvent::FAILED_PERMANENT)->whereNotNull('content_stored_at')->whereIn('kind', [EventKind::Message, EventKind::Postback])->count(),
+            'server_problems' => $this->heartbeats->problems(),
             'channel_problems' => $this->channelProblems($tenantId, $shopId),
-            'data' => $items,
+            'data' => ChatSummary::all($paginator->getCollection()),
             'meta' => [
                 'current_page' => $paginator->currentPage(),
                 'last_page' => $paginator->lastPage(),
@@ -93,12 +87,7 @@ final class InboxQueryService
             ->where('id', $conversationId)
             ->where('tenant_id', $tenantId)
             ->where('shop_id', $shopId)
-            ->with([
-                'channel:id,type,name,status,connection',
-                'customer:id,display_name,normalized_phone',
-                'channelIdentity:id,external_user_id',
-                'handoffEpisodes' => fn ($q) => $q->whereNull('resolved_at')->orderByDesc('id'),
-            ])
+            ->with(ChatSummary::relations())
             ->firstOrFail();
 
         $msgQuery = Message::query()->with('delivery')
@@ -120,7 +109,7 @@ final class InboxQueryService
         $nextBeforeId = $hasMore && $slice->isNotEmpty() ? (int) $slice->first()->id : null;
 
         return [
-            'conversation' => [...$this->formatSummary($conversation), 'ad_reference' => $this->adReference($conversation)],
+            'conversation' => [...ChatSummary::all(new Collection([$conversation]))[0], 'ad_reference' => $this->adReference($conversation)],
             'messages' => $slice->map(fn (Message $m): array => [
                 'id' => (int) $m->id,
                 'role' => (string) $m->role,
@@ -165,32 +154,6 @@ final class InboxQueryService
         }
     }
 
-    /** @return array<string, mixed> */
-    private function formatSummary(Conversation $conversation): array
-    {
-        /** @var HandoffEpisode|null $activeEpisode */
-        $activeEpisode = $conversation->handoffEpisodes->first();
-
-        return [
-            'id' => (int) $conversation->id,
-            'shop_id' => (int) $conversation->shop_id,
-            'channel_type' => (string) ($conversation->channel?->type ?? 'website'),
-            'customer_label' => (string) ($conversation->customer?->display_name
-                ?? $conversation->customer?->normalized_phone
-                ?? $conversation->channelIdentity?->external_user_id
-                ?? "Customer #{$conversation->id}"),
-            'inbox_status' => (string) $conversation->inbox_status,
-            'handling_mode' => (string) $conversation->handling_mode,
-            'conversation_mode' => (string) $conversation->conversation_mode,
-            'assigned_user_id' => $conversation->assigned_user_id !== null ? (int) $conversation->assigned_user_id : null,
-            'waiting_reason' => $conversation->waiting_reason,
-            'takeover_status' => $this->resolveTakeoverStatus($conversation, $activeEpisode),
-            'timeout_apology_status' => $this->resolveTimeoutApologyStatus($activeEpisode),
-            'last_customer_message_at' => $conversation->last_customer_message_at?->toIso8601String(),
-            'updated_at' => $conversation->updated_at?->toIso8601String(),
-        ];
-    }
-
     /** @return ?array{source: ?string, ad_id: ?string, title: ?string, ref: ?string} The advertisement or link the customer came from last. */
     private function adReference(Conversation $conversation): ?array
     {
@@ -202,36 +165,6 @@ final class InboxQueryService
             'title' => $ad->referral_payload['title'] ?? null,
             'ref' => $ad->referral_payload['ref'] ?? null,
         ];
-    }
-
-    private function resolveTakeoverStatus(Conversation $conversation, ?HandoffEpisode $episode): string
-    {
-        if ($conversation->inbox_status === 'closed') {
-            return 'closed';
-        }
-        if ($conversation->handling_mode !== 'human') {
-            return 'ai_active';
-        }
-        if ($episode?->first_human_reply_at !== null) {
-            return 'human_replied';
-        }
-
-        return $conversation->assigned_user_id !== null ? 'assigned_waiting' : 'unassigned_waiting';
-    }
-
-    private function resolveTimeoutApologyStatus(?HandoffEpisode $episode): string
-    {
-        if ($episode === null || $episode->timeout_at === null) {
-            return 'disabled';
-        }
-        if ($episode->first_human_reply_at !== null) {
-            return 'human_replied';
-        }
-        if ($episode->apology_sent_at !== null) {
-            return 'apology_sent';
-        }
-
-        return 'pending';
     }
 
     /** @return list<array{user_id: int, name: string, role: string}> */
