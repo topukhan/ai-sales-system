@@ -3,6 +3,8 @@
 - **Milestone:** `M1 — Domain & Architecture Foundation` (**Batch B5 — M2 Verification Gate**)
 - **Rule:** Assert deterministic state, HTTP status, DB rows, outbound send counts, and audit events — **never** brittle AI prose. Every case below is mandatory in M2/M3 CI (MySQL 8.x for composite FK & lock tests).
 
+> **Amended 2026-12-28.** For R1–R8 the binding list is [V2_ACCEPTANCE_CRITERIA.md](V2_ACCEPTANCE_CRITERIA.md), including its rules for a PASS. The specs here stay valid unless an ADR amendment changes them. Changed: `CH-01`, `PA-07`, `PA-09`, `OS-03`, `OS-04`, `CI-04` (an echo without our delivery ID is saved as a merchant message). What M2 really proved is in the [gate report §0](../project/M2_RELEASE_GATE_REPORT.md).
+
 ## 1. Channel Integration Test Specs (`CI-01`–`CI-08`)
 | ID | Given | When | Deterministic Expected Outcome |
 |---|---|---|---|
