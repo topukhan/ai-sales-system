@@ -2,7 +2,8 @@
 
 > **Authority:** Single authoritative execution snapshot for the repository (replaces retired `docs/project/PROJECT_STATE.md`, approved by Topu & Reviewer on 2026-12-26). Update in the same change that modifies reality, with verifiable evidence. Never mark planned work completed.
 
-- **Last updated:** 2026-12-27 (Asia/Dhaka)
+- **Last updated:** 2026-12-28
+- **Review in progress (supersedes the M2 completion status below):** the from-scratch Opus review of `88ef574` found that several M2 `PASS` items do not hold in behaviour. See [docs/reviews/V2_ARCHITECTURE_REVIEW.md](docs/reviews/V2_ARCHITECTURE_REVIEW.md). Do not merge or deploy M2.10. Next action: Reviewer verdict on that report, then node R0. Not independently reviewed.
 - **Current milestone:** `M2 — Technical Foundation` (**Nodes 2.1–2.9 APPROVED; Node 2.10 Final Release Readiness submitted**)
 - **Current phase:** M2 Node **2.10 — Final Integration & Release Readiness** (M1->M2 complete traceability matrix across `ADR 0006`–`0009` + `P01`–`P08` + `D1`–`D3`, resolution/verification plans for all 4 release conditions — live external APIs, v1 coexist/cutover, Topu local UI review, Redis/prod config — dedicated M2 deployment/migration/queue/rollback runbook, `.env.example` M2 keys & automated config-safety check, PASS/BLOCKED release checklist, and Topu owner decisions) on `m2/node-2-10-release-readiness`; **Merge to `main`, staging deploy, and M3 paused until Reviewer approves M2.10 and Topu signs off**
 - **Active branch:** `m2/node-2-10-release-readiness` (branched from approved `m2/node-2-9-release-gate` `7e38a61`; `main` untouched at `c5cfc0a`)

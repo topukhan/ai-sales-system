@@ -1,5 +1,7 @@
 # Review Packet (`REVIEW_PACKET.md`) — M2 Node 2.10 (Final Integration & Release Readiness)
 
+> **Active review (2026-12-28):** [docs/reviews/V2_ARCHITECTURE_REVIEW.md](docs/reviews/V2_ARCHITECTURE_REVIEW.md), docs only. Reviewer: approve or correct the verdict, the ADR 0010/0011 direction, and node order R0–R8. The M2.10 packet below is historical.
+
 > **Status:** M2.1–M2.9 **APPROVED** (`7e38a61`); **M2.10 AUTHORIZED** (`M1/M2 traceability matrix, ADRs+P01-P08 vs impl, resolve/document release conditions (live external tests, v1 coexist/cutover, Topu UI review, Redis rate-limit), live API verification plan no credentials exposed, v1 coexist/rollback/cutover procedures, Redis+prod config verify, deployment/migration/rollback runbooks, readiness checklist PASS/BLOCKED, risks+owner decisions needed. NO production deploy, NO auto cutover, no weakening, no secrets.`).
 
 ## 1. Objective
