@@ -1,46 +1,47 @@
-# Review Packet — R1: foundation and setup
+# Review Packet — R2: Messenger in and out
 
 ## 1. Objective
-Give v2 its own database, protected access and a setup the merchant can finish alone, before Messenger, AI and orders are rebuilt.
+A Messenger message is never lost, gets one answer, and the merchant sees what happened to it, also when the queue, the database, a worker or Meta fails.
 
 ## 2. Business Context
-Topu's decisions Q1–Q8. Any AI key is accepted unchecked, the advance rule is per shop, and nothing is taken over from v1.
+Topu's decisions Q1–Q8. Nothing automatic reaches a customer unless switched on. Topu tests B1 and B2 on `test-sales` with a real page.
 
 ## 3. Requirements
-`AC-R1-01` to `AC-R1-14` in [V2_ACCEPTANCE_CRITERIA.md](docs/engineering/V2_ACCEPTANCE_CRITERIA.md), within the scope the Reviewer authorized.
+`AC-R2-01` to `AC-R2-35` in [V2_ACCEPTANCE_CRITERIA.md](docs/engineering/V2_ACCEPTANCE_CRITERIA.md), [ADR 0011](docs/decisions/0011-reliable-inbound-and-outbound-messages.md), [R2 plan](docs/project/R2_PLAN.md).
 
 ## 4. Proposed Changes
 | Commit | Content |
 |---|---|
-| `7c01932` | v1/v2 switch, wrong-database guard, neutral names, CI on two databases |
-| `f48c0c5` | Last owner, member removal, invitations, audit after rollback, access tests |
-| `5f0eaef` | Create a business, setup, secrets, setup status, external catalog off, setup page |
+| `07d7a15` | Strict TypeScript check required in CI |
+| `00679aa` | B1: encrypted events, jobs by ID, sweep every minute, one reply per turn, erasure |
+| `d53e5c8` | B2: outbox, Messenger sending, echoes and reports, 24-hour window, page ownership |
+| `8ce8960` | B3: handoff notice and apology, heartbeats, rights read again under the lock, freed chats, inbox |
 
 ## 5. Affected Modules
-Tenancy, Audit, Setup (new), Channels (settings only), Http, migrations, CI. Orders, payments and chats changed only in how a refusal is audited.
+Messaging and Deliveries (new), Conversations, Channels, Setup, Tenancy (freed chats), Audit, Infrastructure/Meta (new), migrations, CI. Orders and payments: not changed.
 
 ## 6. Architectural Implications
-One lock order (tenant, shop, invitation, membership, conversation, order). `AuditedTransaction` refuses to start inside a plain transaction, because its audit row could be lost.
+The database is the record, the queue only makes it faster. One `Outbox` creates every message that leaves. Lock order: tenant, identity, chat, delivery.
 
 ## 7. Risks
-High-risk area (access, secrets), so independent review is required. The known gaps are in the [R1 report](docs/project/R1_REPORT.md).
+High-risk area (customer messages, tokens), so independent review is required. The largest risk: Meta behaves differently from the stand-in. Unknown answers are shown and never repeated.
 
 ## 8. Research References
-None new.
+Meta's documentation, listed in the [R2 plan](docs/project/R2_PLAN.md). Read through search results only.
 
 ## 9. Test Strategy
-Public entry points, two real processes for same-moment cases, and a protection removed for each to see its test fail.
+Public entry points, real processes that are killed at each step, two processes for same-moment cases, and protections removed to see the tests fail.
 
 ## 10. Implementation Evidence
-- **Implemented / tests written:** yes, all 14 criteria.
-- **Tests executed and passed:** v2 288/288 on both databases, v1 166/166, `validate.py`, `test_validator.py`.
-- **Tests failed:** none. **Partly met:** AC-R1-05.
-- **Not tested:** real Gemini, Meta, WhatsApp, SMTP.
-- **Independently reviewed:** No. **Deployed:** No.
+- **Implemented / tests written:** yes, all 35 criteria.
+- **Tests executed and passed:** v2 526/526 on MySQL 8.4 and MariaDB 10.11, v1 166/166, `validate.py`, `test_validator.py`.
+- **Tests failed:** none. **Depends on a choice:** AC-R2-11, AC-R2-35.
+- **Not tested:** real Meta, Gemini, WhatsApp, SMTP. B3 on PHP 8.4 and MariaDB 11.8.
+- **Independently reviewed:** No. **Deployed:** No. `bfb4453` (B1, B2) is installed for a test on `test-sales`.
 
 ## 11. Open Questions
-The four choices in the [R1 report](docs/project/R1_REPORT.md), and the two new criteria AC-R2-31 and AC-R2-32.
+The three choices for the Reviewer in the [R2 report](docs/project/R2_REPORT.md).
 
 ## 12. Required Approvals
-- **Reviewer:** R1, merging it to `v2`, and permission to start R2.
-- **Topu:** nothing now. Merge to `main` and deploy stay unauthorized.
+- **Reviewer:** R2, merging it to `v2`, and permission to start R3.
+- **Topu:** the three choices in the report, none blocks the review. Merge to `main` and deploy stay unauthorized.

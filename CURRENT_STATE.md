@@ -4,10 +4,10 @@
 
 - **Last updated:** 2026-12-28
 - **Current milestone:** v2 rebuild plan, nodes R0–R8 ([ROADMAP](docs/project/ROADMAP.md))
-- **Current phase:** **R2 — Messenger in and out**, authorized on 2026-12-28. Plan: [R2_PLAN.md](docs/project/R2_PLAN.md).
+- **Current phase:** **R2 — Messenger in and out**, built, waiting for the Reviewer. See [R2_REPORT.md](docs/project/R2_REPORT.md).
 - **Active branch:** `r2/messenger-delivery`. `v2` holds approved R0 and R1. `main` is untouched at `c5cfc0a`.
-- **Last verified commit:** `5f0eaef`
-- **UI changes:** Yes, a minimal merchant setup page. **Production changes:** No
+- **Last verified commit:** `8ce8960`
+- **UI changes:** Yes, a minimal merchant setup page and inbox. **Production changes:** No
 
 ## Completed Work
 - M0 and M1: approved and merged to `main`.
@@ -16,7 +16,7 @@
 - R1 (approved): v1 and v2 separated, access protected, invitations, audit of refused changes, full setup in the app. See [R1 report](docs/project/R1_REPORT.md).
 
 ## Active Work
-- R2 in three batches.
+- R2: review. Topu tests `bfb4453` (without B3) on `test-sales` with a real page.
 
 ## Pending Work
 - R3 to R6, then R8. R7 comes after the first release.
@@ -28,21 +28,21 @@
 - Merge to `main`, deploy and cutover: not authorized. Topu's explicit approval is required.
 
 ## Known Risks
-- Six known gaps wait for R2–R4, listed in the [R1 report](docs/project/R1_REPORT.md).
+- Known gaps are listed in the [R1](docs/project/R1_REPORT.md) and [R2](docs/project/R2_REPORT.md) reports.
 - An AI can still phrase something false that no check catches (ADR 0010 §4). R3 measures it with a real model.
 - Real Gemini, Meta and WhatsApp accounts have never been tested with v2.
 - A v1 server that gets this code must set `APP_LEGACY_V1=true`, or it starts as v2.
 - See also [RISKS.md](docs/project/RISKS.md).
 
 ## Repository vs Runtime State
-- **Repository:** v1 is still the only version that takes a chat order and sends to Messenger.
-- **Runtime:** `test-sales` and `sales` servers untouched.
+- **Repository:** v1 is still the only version that takes a chat order. v2 sends to Messenger, tried only with a stand-in for Meta.
+- **Runtime:** `test-sales` runs v2 at `bfb4453` for a test since 2026-12-28 (installed by Muse, `AUTO_REPLY=off`). `sales` untouched. v1 of `test-sales` is kept for the way back.
 
 ## Verification Evidence
-- At `5f0eaef`: v2 288/288 on MySQL 8.4 and MariaDB 10.11; v1 166/166; setup flow in Chromium at 360 px and 1280 px.
-- R1 criteria: 13 of 14 pass, AC-R1-05 partly.
-- **Independent review:** the Reviewer approved R1 with conditions.
+- At `8ce8960`: v2 526/526 on MySQL 8.4 and MariaDB 10.11; v1 166/166; inbox and setup in Chromium at 360 px and 1280 px.
+- R2 criteria: all 35 have passing tests; AC-R2-11 and AC-R2-35 depend on a choice of the Reviewer. AC-R1-05 partly.
+- **Independent review:** R1 approved with conditions. R2 not reviewed yet.
 
 ## Next Action
-1. Build R2, tests first, against `AC-R2-01` to `AC-R2-35`.
-2. Reviewer approves or corrects R2.
+1. Reviewer approves or corrects R2 and settles its three choices.
+2. Topu's test with a real page; what it shows is fixed in R2.
