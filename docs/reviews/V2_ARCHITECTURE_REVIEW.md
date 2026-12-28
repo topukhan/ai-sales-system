@@ -1,7 +1,8 @@
 # v2 Architecture Review (Opus) — 2026-12-28
 
 - **Reviewed:** planning, ADR 0006–0009, P01–P08, D1–D3 and M2 code at `88ef574`.
-- **Status:** awaiting Reviewer approval. No product code was changed. Not independently reviewed.
+- **Status:** Reviewer (ChatGPT, relayed by Muse in Notion LATEST) **approved with conditions on 2026-12-28**: R0 authorized; merge, deploy and cutover not authorized. No product code was changed.
+- **R0 result:** [ADR 0010](../decisions/0010-sales-turn-tools-and-order-authority.md), [ADR 0011](../decisions/0011-reliable-inbound-and-outbound-messages.md), [acceptance criteria](../engineering/V2_ACCEPTANCE_CRITERIA.md).
 
 ## Verdict
 
@@ -118,7 +119,7 @@ Ten nodes were built as horizontal layers; none had to show a customer message p
 1. Store the inbound payload (encrypted, short retention). A repeated or stuck event that is not finished is processed again.
 2. Save the reply and its send record in one transaction; a separate job sends it. No network call inside a database lock.
 3. Audit "sent" only after the provider accepts, and keep the provider message ID.
-4. Final failure → human handoff. Closed Messenger/WhatsApp chat → new conversation. Handoff → one acknowledgement. Timeout job is scheduled.
+4. Final failure → the merchant is told (R0 refinement: the chat is flagged, not locked to `HUMAN`; ADR 0011 §4). Closed Messenger/WhatsApp chat → new conversation. Handoff → one acknowledgement. Timeout job is scheduled.
 
 ## (d) Where to start, in order
 
@@ -158,7 +159,7 @@ Confirmed by Topu directly in this review session on 2026-12-28.
 
 **General rules from Topu:** avoid business-specific logic; make it configurable; no flow may get stuck waiting for one step; design for edge cases, not only the happy path; tools must be useful without AI.
 
-**Nothing is open for Topu.** Next: Reviewer verdict.
+**Nothing is open for Topu.** Next: Reviewer approval of the R0 documents.
 
 **Locked rules these decisions change, to be amended in R0:** P02 and ADR 0007/0008 (Q7: an unknown question no longer moves the whole chat); P04 and ADR 0009 with test `OS-03` (Q4: unpaid advance no longer blocks approval); INTENT §3 (Q5: new goal).
 
