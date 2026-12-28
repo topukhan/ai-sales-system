@@ -136,6 +136,8 @@ Start from a new integration branch at `88ef574`, not from `main` and not by mer
 | **R7** | External catalog background refresh: 21 | No merchant API call per chat message; order still rechecks stock |
 | **R8** | Release gate, UI handover, cutover plan | Topu decides on deploy |
 
+Proposed changes, not yet confirmed: CSV product import joins R3 (section (h)); R7 moves to after the first release.
+
 Messenger goes first because Topu's own Page already exists for testing. First coding node after R0 is **R1**.
 
 ## (e) Decisions needed from Topu (OWNER_DECISION)
@@ -146,8 +148,10 @@ Messenger goes first because Topu's own Page already exists for testing. First c
 | Q2 | If a merchant has no AI key, does the platform pay, or is AI off? | AI off, chats go to human | R3 |
 | Q3 | After the customer clearly says yes to the final summary, may AI create the order as *pending*, for the merchant to confirm? | Yes | R4 |
 | Q4 | Advance payment: fixed amount, percentage, or delivery charge only? | Fixed amount per shop | R4 |
-
 | Q5 | Add the goal in section (f) to INTENT §3? | Yes, with the shorter wording | R0 wording only |
+| Q6 | May a merchant use a *free* Gemini key for real customer chats? See section (g) | No: free key for testing, billed key for live chats | R3 go-live |
+
+**Status:** another session reports that Topu accepted the recommendations for Q1–Q5, and moving backup AI and R7 to later, on a call on 2026-12-28. This review has not seen that reply itself, so they stay open until Topu confirms. Q6 is new.
 
 None of these blocks the Reviewer's reading of this report.
 
@@ -180,3 +184,55 @@ Rule: an area belongs in the product only if the sales chat or the order produce
 | R4 | Every quote version sent, never overwritten, linked to its order; customer linked to chat; cancel reason code | Customers who stopped after seeing price or delivery charge; returning customers |
 
 "Left without ordering" is calculated from a quote with no order. The system must not store a guessed reason. No analytics tables, dashboards or event pipeline are built before the first release.
+
+## (g) Attachable AI providers and tools
+
+Added 2026-12-28. **Topu's direction:** one AI running at the start is enough, but the architecture must let others be attached later. Topu asked for this design to be checked and put in this review.
+
+```mermaid
+flowchart LR
+  C[Customer message] --> M[Main system<br/>one main AI + its profile]
+  M -->|calls when needed| T[Tools shelf]
+  T -->|result| M
+  M --> R[Reply]
+  P[AI providers shelf<br/>merchant's own key] --> M
+  subgraph Tool[Inside one tool]
+    A[1 Fetch data] --> B[2 Adapter: our format] --> D[3 Optional: own AI<br/>merchant tools only] --> E[4 Result]
+  end
+  T --- Tool
+  P -.-> D
+```
+
+**Judgement: it fits** the intent, ADR 0010 and ADR 0008, with the four limits below. It belongs in this system, not a separate project.
+
+**Today's code does not allow it yet:** the AI provider comes from one global setting, only Gemini and a fake exist, tool names are a fixed list, and tools run through name checks in one class.
+
+| Part | Design | Attach later by |
+|---|---|---|
+| AI provider | Chosen per shop from the merchant's saved provider and key, behind `AiGatewayContract`. The contract must also carry tool calls and tool results | One new gateway class, one registry line |
+| Tool | One class: name, description, input rules, risk level, `run` | One new class, one line in the profile that may use it |
+| Agent profile | Prompt, tone, knowledge, allowed tools, provider. One profile at the start | One new profile |
+
+**Limits, and where I disagree with the proposal:**
+1. **"New file, no other change" is one step too loose.** A tool must also be listed by hand in a profile. That line is the safety check ADR 0008 requires; tools are never discovered automatically or uploaded by merchants. The core code still does not change.
+2. **ADR 0008's fixed list becomes one list per profile.** The forbidden tools stay forbidden for every profile, and a test checks this. Tenant and shop always come from the server. Price, order and payment rules stay in the domain services, so no tool or AI can bypass them.
+3. **A tool with its own AI is for merchant-side work only**, such as reports. Customer-chat tools stay plain code: a second AI call adds delay, cost and a new place to invent facts. Without a key for that provider, the tool is off.
+4. **A provider is offered to merchants only after it passes** the same contract tests and the Bangla/Banglish/English sales cases. Attaching is easy; being reliable is not automatic.
+
+**Shopping, product and order stay one agent**, because they are one conversation. Merchant-side agents (inventory, marketing, finance, analysis) can be added as profiles after the first release. They read and explain; section (f)'s limits on campaigns and bookkeeping do not change.
+
+**Free AI keys — risk.** Google's [Gemini API terms](https://ai.google.dev/gemini-api/terms) say human reviewers may read input on unpaid services, and tell users not to submit personal information there. Order chats contain names, phones and addresses. Paid use is treated differently: prompts are not used to improve products. Hence Q6. Check the terms of every provider added later.
+
+**Do now:** R0 writes this into ADR 0010 and amends ADR 0008. R3 builds the provider registry, tool interface and one profile, with Gemini and the catalog tools. R4 adds the order tools the same way; if that needs a change in the core, the design has failed its test.
+**Wait:** second provider, more agents, a router, any screen for creating agents.
+
+## (h) Product import by CSV
+
+**Proposal, not yet confirmed by Topu.** This is a real gap in my plan: v1 has CSV import, the salvage list says to preserve it, and M2 does not have it.
+
+- **Node: R3**, since AI answers need a real catalog. It does not delay R2.
+- **Keep from v1:** row-by-row errors, 500-row limit, template file.
+- **Change from v1:** v1 rejects existing products, so a second upload cannot update price or stock. Match by the merchant's product code (SKU), never by name; show the changes before saving.
+- **Column matching:** a simple step to pick which column is name, price and code.
+- **Sources:** each source gets a small plain-code translator into the one existing product format, and saves source + product ID. The database already has both columns; CSV must fill them, or duplicates are not blocked.
+- **WooCommerce/Shopify sync:** later, with R7. Products owned by an external system stay read-only here (P06/D1).
