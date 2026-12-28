@@ -4,7 +4,7 @@
 
 **How:** v2 gets its own folder, database and `.env`. Only nginx is switched. The v1 test installation in `ai-sales-staging` and its database `ai_sales_staging` stay complete, so going back is one file. **Never point v2 at v1's database and never copy v2 over v1's folder.** Only the commit named in Notion LATEST is installed. Never write a token, password or `.env` value into Notion, GitHub or a chat.
 
-**Rehearsed on 2026-12-28** with commit `00679aa` in containers with PHP 8.4.29, MariaDB 11.8 and nginx, without Redis and Node: migration, sign-up, channel, signed webhooks, worker, scheduler, inbox. **Not rehearsed:** the real server and its nginx file, systemd, cron and Meta.
+**Rehearsed on 2026-12-28** with commit `d53e5c8` in containers with PHP 8.4.29, MariaDB 11.8 and nginx, without Redis and Node: migration, sign-up, connecting a page, signed webhooks, worker, scheduler, inbox and sending. A local server stood in for Meta. **Not rehearsed:** the real server and its nginx file, systemd, cron and Meta.
 
 Names used below: folder `/var/www/projects/ai-sales-v2-test`, Linux user, database and database user `ai_sales_v2_test`.
 
@@ -70,11 +70,12 @@ SESSION_ENCRYPT=true
 SESSION_SECURE_COOKIE=true
 QUEUE_CONNECTION=database
 CACHE_STORE=database
+META_APP_ID=<App ID of the Meta app that is used for the test, not a secret>
 META_APP_SECRET=<secret of the Meta app that is used for the test, see C>
 META_VERIFY_TOKEN=<made up, the same as in that Meta app>
 AUTO_REPLY=off
 ```
-**Never `APP_ENV=local`, never v1's database or `APP_KEY`.** B2 may add settings; LATEST names them.
+**Never `APP_ENV=local`, never v1's database or `APP_KEY`.** After every change in `.env`: `php artisan config:cache` as in B3, then `sudo systemctl restart ai-sales-v2-test-worker`.
 
 **B3. Start.**
 ```bash
@@ -133,7 +134,10 @@ curl -so /dev/null -w '%{http_code}\n' https://sales.topukhan.pro.bd   # as befo
 ```
 
 ## C. Connect the Page (Topu)
-Sign up on `test-sales`, create business and shop, then enter Page ID and token on the setup page. Accounts of v1 do not exist in v2.
+1. In the Meta app: note App ID and app secret for step B2. Messenger, Webhooks: address `https://test-sales.topukhan.pro.bd/webhooks/messenger` and the verify token. This works only after part B.
+2. Sign up on `test-sales` and create business and shop. Accounts of v1 do not exist in v2.
+3. On the setup page enter Page ID and Page token. **The token must be made in the same Meta app** whose ID is in `.env`, with `pages_messaging`, `pages_manage_metadata` and `pages_show_list`. A token of v1's app is refused.
+4. v2 asks Meta whether the token belongs to the Page and subscribes the Page itself. The setup page and `php artisan messages:check` say what is wrong.
 
 **Which Meta app?** One app sends the messages of its Pages to one address only.
 
@@ -143,11 +147,25 @@ Sign up on `test-sales`, create business and shop, then enter Page ID and token 
 | Existing app, webhook address changed to `test-sales` | `sales` gets **no** messages any more, and those of **real customers** come to v2. Not without a clear word from Topu at that moment |
 | New app, new Page | Cleanest for automatic replies, see below |
 
-In the app: Messenger, Webhooks, address `https://test-sales.topukhan.pro.bd/webhooks/messenger` and the verify token. Then write to the Page from an account with a role in that app.
-
 **Automatic replies on the existing Page:** v1 answers the same message there. v2 will treat that as an answer by the Page owner and hold back its own. Replies written by a person in v2's inbox can be tested. For automatic replies use a new Page.
 
-What is said here about Meta comes from its documentation and was not tried. The list of things to try follows with B2.
+What is said here about Meta comes from its documentation and was not tried.
+
+### What to try
+Write from an account that has a role in the Meta app. Note time, what you did and what you saw.
+
+| # | Do | Expect |
+|---|---|---|
+| 1 | Write "Hello" to the Page | It is in the v2 inbox within seconds, once |
+| 2 | Take over, answer in the v2 inbox | Arrives once in Messenger. The inbox says Sent, then Delivered or Read |
+| 3 | Send a picture and a voice message | The inbox names the type |
+| 4 | Answer from Facebook's own inbox | Appears in the v2 inbox, once |
+| 5 | Enter a wrong token | Refused with a reason, the old connection stays |
+| 6 | Close the chat, write again | A new chat |
+| 7 | Only on a new Page: `AUTO_REPLY=fixed`, `AUTO_REPLY_TEXT="Test"`, then three quick messages | One reply after about 6 seconds |
+| 8 | Stop the worker, write, start it after 2 minutes | The message arrives late, once |
+
+Switch off Facebook's own instant replies for the Page: v2 would take them for answers by a person. Not part of this test: AI answers (R3), orders (R4), WhatsApp (R6).
 
 ## D. A new version
 While R2 is not finished its tables may still change, so a new version starts with an empty database. Accounts and chats of the test are lost, and the token has to be entered again.
