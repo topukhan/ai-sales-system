@@ -152,11 +152,15 @@ Confirmed by Topu directly in this review session on 2026-12-28.
 | Q4 | Advance payment is set per shop: on or off, and how much. **It must never block the order flow** |
 | Q5 | The sales-insight goal is accepted. Reports come after the first release |
 | Q6 | **Any key the merchant adds is used, free or paid. We do not check or block it.** If it works, it works |
+| Q7 | One unknown question goes to the merchant while AI continues the order. The whole chat still moves to a person for refunds, complaints, a request for a person, or merchant takeover |
+| Q8 | Automatic order approval comes later, off by default. For now a person approves |
 | — | CSV import is in the first release. Backup AI and external product sync (R7) come later |
 
 **General rules from Topu:** avoid business-specific logic; make it configurable; no flow may get stuck waiting for one step; design for edge cases, not only the happy path; tools must be useful without AI.
 
-**Still open:** Q7 and Q8 in section (i). They do not block R0–R2.
+**Nothing is open for Topu.** Next: Reviewer verdict.
+
+**Locked rules these decisions change, to be amended in R0:** P02 and ADR 0007/0008 (Q7: an unknown question no longer moves the whole chat); P04 and ADR 0009 with test `OS-03` (Q4: unpaid advance no longer blocks approval); INTENT §3 (Q5: new goal).
 
 ## (f) Proposed intent addition: sales insight
 
@@ -307,9 +311,6 @@ This **changes a locked rule**: P04 and ADR 0009 reject approval (`422`) while p
 | CSV with bad rows, missing codes, wrong encoding | Good rows import; bad rows are listed; nothing is deleted | R3 |
 | Any setting is missing | Safe default plus a visible warning, never a stuck order | R1–R4 |
 
-### Open questions
+### How one unknown question works (Q7)
 
-| # | Question | Recommendation | Blocks |
-|---|---|---|---|
-| Q7 | One unknown question today moves the **whole chat** to a person, and AI stays silent until someone switches it back (P02). A half-finished order then stops. May AI send only that question to the merchant and continue the order? | Yes. The whole chat still moves for refunds, complaints, a request for a person, or merchant takeover | R3 |
-| Q8 | Automatic order approval: later, as an option that is off by default? | Yes. R4 builds only manual approval | nothing now |
+The question is saved and shown to the merchant in the inbox. The customer is told the shop will answer it. AI continues with everything it does know and does not guess the answer. The merchant's answer goes to the customer in the same chat, and AI can use it there. If the unknown fact is needed for the order itself, such as the price, the order waits as a draft for that fact only.
