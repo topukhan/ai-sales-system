@@ -19,7 +19,10 @@ class ShopPolicy extends Model
         'handoff_timeout_minutes',
         'cod_enabled',
         'cod_fee',
+        'advance_rule',
+        'advance_amount',
         'advance_payment_mode',
+        'free_delivery_enabled',
         'free_delivery_threshold',
         'updated_by_user_id',
     ];
@@ -32,6 +35,8 @@ class ShopPolicy extends Model
             'handoff_timeout_minutes' => 'integer',
             'cod_enabled' => 'boolean',
             'cod_fee' => 'decimal:2',
+            'advance_amount' => 'decimal:2',
+            'free_delivery_enabled' => 'boolean',
             'free_delivery_threshold' => 'decimal:2',
         ];
     }

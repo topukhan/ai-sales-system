@@ -18,7 +18,7 @@ use Throwable;
  *   after its own commit or rollback, even if the code in between caught the exception.
  * - Inside a plain DB::transaction() it refuses to start: that transaction could still roll the row back.
  *
- * Lock order inside $work: tenant (see TenantLock), invitation, membership, conversation, order.
+ * Lock order inside $work: tenant (see TenantLock), shop (see SetupChange), invitation, membership, conversation, order.
  * $work may run again after a deadlock, so it must load what it changes itself.
  */
 final class AuditedTransaction

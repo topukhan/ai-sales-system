@@ -32,7 +32,7 @@ final class TeamMembershipController extends Controller
         Gate::authorize(Permission::ManageTeamMembership->value);
 
         return response()->json([
-            'data' => TenantMembership::query()->where('tenant_id', $tenant->tenantId)->with('shopScopes')->get(),
+            'data' => TenantMembership::query()->where('tenant_id', $tenant->tenantId)->with(['shopScopes', 'user:id,name,email'])->orderBy('id')->get(),
         ]);
     }
 

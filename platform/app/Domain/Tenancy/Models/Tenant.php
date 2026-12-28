@@ -11,7 +11,7 @@ class Tenant extends Model
 {
     protected $table = 'tenants';
 
-    protected $fillable = ['name', 'slug', 'status'];
+    protected $fillable = ['name', 'slug', 'status', 'created_by_user_id', 'creation_key'];
 
     /** @return HasMany<Shop, $this> */
     public function shops(): HasMany

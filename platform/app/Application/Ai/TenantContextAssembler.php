@@ -100,16 +100,9 @@ final class TenantContextAssembler
 
     private function resolveCredentials(int $tenantId, int $shopId): ?AiCredentials
     {
-        $config = AiProviderConfig::query()
-            ->where('tenant_id', $tenantId)
-            ->where('is_active', true)
-            ->where(function ($q) use ($shopId): void {
-                $q->where('shop_id', $shopId)->orWhereNull('shop_id');
-            })
-            ->orderByRaw('CASE WHEN shop_id IS NULL THEN 1 ELSE 0 END')
-            ->first();
+        $config = AiProviderConfig::usedBy($tenantId, $shopId);
 
-        if ($config === null || ! is_string($config->encrypted_api_key) || trim($config->encrypted_api_key) === '') {
+        if ($config === null || ! $config->hasKey()) {
             return null;
         }
 

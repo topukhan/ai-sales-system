@@ -1,0 +1,48 @@
+export type Role = 'owner' | 'admin' | 'staff';
+export type AdvanceRule = 'off' | 'ask' | 'required';
+
+export interface Business { id: number; name: string; role: Role }
+export interface ShopLink { id: number; name: string }
+export interface ActiveBusiness { id: number; role: Role; can_manage: boolean }
+
+/** All the server ever tells about a stored secret. */
+export interface SecretPreview { is_set: boolean; last_four: string | null }
+
+export interface ShopDetails { id: number; name: string; timezone: string; currency: string }
+
+export interface Policy {
+  refund_policy_text: string | null;
+  handoff_timeout_minutes: number | null;
+  cod_enabled: boolean;
+  cod_fee: string | null;
+  free_delivery_enabled: boolean | null;
+  free_delivery_threshold: string | null;
+  advance_rule: AdvanceRule | null;
+  advance_amount: string | null;
+}
+
+export interface DeliveryZone { id: number; name: string; charge: string; is_active: boolean }
+
+export interface Channel {
+  id: number;
+  type: 'website' | 'messenger' | 'whatsapp';
+  name: string;
+  external_identifier: string;
+  status: 'active' | 'inactive';
+  access_token: SecretPreview;
+}
+
+export interface StatusRow { key: string; label: string; is_missing: boolean; default: string; blocks: string | null }
+
+export interface ShopSetup {
+  shop: ShopDetails;
+  policy: Policy;
+  delivery_zones: DeliveryZone[];
+  channels: Channel[];
+  ai_key: SecretPreview & { provider: string };
+  status: StatusRow[];
+}
+
+export interface Member { id: number; role: Role; scope_type: string; shop_scopes: { shop_id: number }[]; user: { id: number; name: string; email: string } }
+export interface Invitation { id: number; email: string; role: Role; status: 'pending' | 'accepted' | 'withdrawn' | 'expired' }
+export interface NewInvitation extends Invitation { email_sent: boolean; link: string }

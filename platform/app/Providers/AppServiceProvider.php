@@ -76,6 +76,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('messenger-webhook', fn (Request $r) => Limit::perMinute(config('rate_limits.messenger_webhook'))->by($r->ip()));
         RateLimiter::for('auth-login', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_login'))->by($r->ip().'|'.Str::lower((string) $r->input('email'))));
         RateLimiter::for('auth-register', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_register'))->by($r->ip()));
+        RateLimiter::for('tenant-create', fn (Request $r) => Limit::perMinute(config('rate_limits.tenant_create'))->by((string) $r->user()?->getAuthIdentifier()));
         RateLimiter::for('invitation-create', fn (Request $r) => Limit::perMinute(config('rate_limits.invitation_create'))->by((string) $r->user()?->getAuthIdentifier()));
         RateLimiter::for('invitation-accept', fn (Request $r) => Limit::perMinute(config('rate_limits.invitation_accept'))->by($r->ip()));
         RateLimiter::for('auth-forgot', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_forgot'))->by($r->ip().'|'.Str::lower((string) $r->input('email'))));

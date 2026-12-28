@@ -15,6 +15,24 @@ class AiProviderConfig extends Model
 
     protected $hidden = ['encrypted_api_key'];
 
+    /** The configuration the AI uses for this shop: its own, or else the one for the whole business. */
+    public static function usedBy(int $tenantId, int $shopId): ?self
+    {
+        return self::query()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->where(function ($q) use ($shopId): void {
+                $q->where('shop_id', $shopId)->orWhereNull('shop_id');
+            })
+            ->orderByRaw('CASE WHEN shop_id IS NULL THEN 1 ELSE 0 END')
+            ->first();
+    }
+
+    public function hasKey(): bool
+    {
+        return trim((string) $this->encrypted_api_key) !== '';
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {

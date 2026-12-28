@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Merchant\ChannelController;
+use App\Http\Controllers\Merchant\DeliveryZoneController;
 use App\Http\Controllers\Merchant\HomeController;
 use App\Http\Controllers\Merchant\InboxController;
 use App\Http\Controllers\Merchant\InvitationAcceptController;
@@ -10,9 +12,11 @@ use App\Http\Controllers\Merchant\ProductSourceController;
 use App\Http\Controllers\Merchant\RegisterController;
 use App\Http\Controllers\Merchant\ShopAccessController;
 use App\Http\Controllers\Merchant\ShopOperationsController;
+use App\Http\Controllers\Merchant\ShopSetupController;
 use App\Http\Controllers\Merchant\TeamInvitationController;
 use App\Http\Controllers\Merchant\TeamMembershipController;
 use App\Http\Controllers\Merchant\TenantController;
+use App\Http\Controllers\Merchant\TenantCreationController;
 use App\Http\Controllers\Merchant\WebhookIngestionController;
 use App\Http\Middleware\Tenancy\ResolveShopContext;
 use App\Http\Middleware\Tenancy\ResolveTenantContext;
@@ -46,6 +50,7 @@ Route::prefix('webhooks')->middleware('throttle:messenger-webhook')->group(funct
 });
 
 Route::middleware('auth')->prefix('merchant')->group(function (): void {
+    Route::post('/tenants', [TenantCreationController::class, 'store'])->middleware('throttle:tenant-create');
     Route::post('/tenant/switch', [TenantController::class, 'switchTenant']);
 
     Route::middleware(ResolveTenantContext::class)->group(function (): void {
@@ -65,13 +70,18 @@ Route::middleware('auth')->prefix('merchant')->group(function (): void {
         Route::middleware(ResolveShopContext::class)->prefix('shops/{shop}')->group(function (): void {
             Route::get('/', [ShopAccessController::class, 'showShop']);
             Route::patch('/', [ShopAccessController::class, 'updateShop']);
-            Route::put('/secrets', [ShopAccessController::class, 'updateSecret']);
-            Route::post('/channels', [ShopAccessController::class, 'storeChannel']);
-            Route::post('/product-sources', [ShopAccessController::class, 'storeProductSource']);
+            Route::get('/setup', [ShopSetupController::class, 'show']);
+            Route::put('/secrets', [ShopSetupController::class, 'updateAiKey']);
+            Route::post('/channels', [ChannelController::class, 'store']);
+            Route::patch('/channels/{channel}', [ChannelController::class, 'update']);
+            Route::post('/delivery-zones', [DeliveryZoneController::class, 'store']);
+            Route::patch('/delivery-zones/{zone}', [DeliveryZoneController::class, 'update']);
+            Route::delete('/delivery-zones/{zone}', [DeliveryZoneController::class, 'destroy']);
+            Route::post('/product-sources', [ProductSourceController::class, 'store']);
             Route::put('/product-sources/{source}', [ProductSourceController::class, 'updateSource']);
             Route::post('/product-sources/{source}/pull', [ProductSourceController::class, 'pull']);
             Route::post('/product-sources/{source}/sync', [ProductSourceController::class, 'syncItem']);
-            Route::put('/policy', [ShopAccessController::class, 'updatePolicy']);
+            Route::put('/policy', [ShopSetupController::class, 'updatePolicy']);
             Route::get('/products', [ShopAccessController::class, 'indexProducts']);
             Route::post('/products', [ShopAccessController::class, 'storeProduct']);
             Route::patch('/products/{product}/availability', [ProductSourceController::class, 'updateManualAvailability']);

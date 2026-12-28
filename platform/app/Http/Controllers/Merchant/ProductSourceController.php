@@ -6,6 +6,9 @@ namespace App\Http\Controllers\Merchant;
 
 use App\Application\Catalog\AuthoritativeCatalogQueryService;
 use App\Application\Catalog\CatalogSyncService;
+use App\Application\Setup\ProductSources;
+use App\Application\Setup\SecretInput;
+use App\Application\Setup\ShopActor;
 use App\Domain\Catalog\Enums\AvailabilityStatus;
 use App\Domain\Catalog\Exceptions\ExternalAuthorityViolationException;
 use App\Domain\Catalog\Exceptions\InvalidCatalogPayloadException;
@@ -28,49 +31,41 @@ final class ProductSourceController extends Controller
         private readonly CatalogSyncService $syncService,
         private readonly AuthoritativeCatalogQueryService $queryService,
         private readonly CatalogPayloadNormalizer $normalizer,
+        private readonly ProductSources $sources,
     ) {}
+
+    public function store(Request $request): JsonResponse
+    {
+        $actor = ShopActor::inShop($this->contextStore);
+        Gate::authorize(Permission::ManageSecretsAndChannels->value, [$actor->shopId]);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:191'],
+            'authority_mode' => ['required', Rule::in(ProductSources::selectableModes())],
+        ]);
+
+        return response()->json($this->sources->create($actor, $data), 201);
+    }
 
     public function updateSource(Request $request, int $shop, int $source): JsonResponse
     {
-        $shopContext = $this->contextStore->requireShop();
-        Gate::authorize(Permission::ManageSecretsAndChannels->value, [$shopContext->shopId]);
-
-        $record = ProductSource::query()
-            ->where('id', $source)
-            ->where('tenant_id', $shopContext->tenantId)
-            ->where('shop_id', $shopContext->shopId)
-            ->firstOrFail();
+        $actor = ShopActor::inShop($this->contextStore);
+        Gate::authorize(Permission::ManageSecretsAndChannels->value, [$actor->shopId]);
 
         $data = $request->validate([
-            'name' => ['sometimes', 'string', 'max:191'],
-            'authority_mode' => ['sometimes', 'in:internal,external_api'],
+            'name' => ['sometimes', 'required', 'string', 'max:191'],
+            'authority_mode' => ['sometimes', 'required', Rule::in(ProductSources::selectableModes())],
             'base_url' => ['nullable', 'url:https', 'max:255'],
-            'api_token' => ['nullable', 'string', 'max:512'],
-            'webhook_secret' => ['nullable', 'string', 'max:512'],
-            'status' => ['sometimes', 'in:active,inactive'],
-        ]);
-
-        $updates = array_intersect_key($data, array_flip(['name', 'authority_mode', 'base_url', 'status']));
-        if (array_key_exists('api_token', $data)) {
-            $updates['encrypted_api_token'] = $data['api_token'];
-        }
-        if (array_key_exists('webhook_secret', $data)) {
-            $updates['encrypted_webhook_secret'] = $data['webhook_secret'];
-        }
-
-        $record->update($updates);
-        $fresh = $record->fresh();
+            'status' => ['sometimes', 'required', 'in:active,inactive'],
+            ...SecretInput::rules('api_token'),
+            ...SecretInput::rules('webhook_secret'),
+        ], SecretInput::messages('api_token') + SecretInput::messages('webhook_secret'));
+        $updated = $this->sources->update($actor, $source, $data);
 
         return response()->json([
-            'id' => $fresh->id,
-            'tenant_id' => $fresh->tenant_id,
-            'shop_id' => $fresh->shop_id,
-            'name' => $fresh->name,
-            'authority_mode' => $fresh->authority_mode,
-            'base_url' => $fresh->base_url,
-            'status' => $fresh->status,
-            'has_api_token' => $fresh->getRawOriginal('encrypted_api_token') !== null,
-            'has_webhook_secret' => $fresh->getRawOriginal('encrypted_webhook_secret') !== null,
+            ...$updated->only(['id', 'tenant_id', 'shop_id', 'name', 'authority_mode', 'base_url', 'status']),
+            'has_api_token' => $updated->encrypted_api_token !== null,
+            'has_webhook_secret' => $updated->encrypted_webhook_secret !== null,
         ]);
     }
 

@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\Setup;
+
+use App\Domain\Channels\Models\Channel;
+use App\Domain\Orders\Models\DeliveryZone;
+use App\Domain\Tenancy\Models\Shop;
+use App\Domain\Tenancy\Models\ShopPolicy;
+use App\Domain\Tenancy\SecretPreview;
+
+/** Everything the setup page shows about one shop. Secrets leave this class only as a preview. */
+final class ShopSetupQuery
+{
+    public function __construct(
+        private readonly SetupStatus $status,
+        private readonly AiKey $aiKey,
+    ) {}
+
+    /** @return array<string, mixed> */
+    public function for(Shop $shop): array
+    {
+        [$tenantId, $shopId] = [(int) $shop->tenant_id, (int) $shop->id];
+
+        return [
+            'shop' => $shop->only(['id', 'name', 'timezone', 'currency']),
+            'policy' => $this->policy($tenantId, $shopId),
+            'delivery_zones' => DeliveryZone::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->orderBy('id')->get()
+                ->map(self::zone(...))->all(),
+            'channels' => Channel::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->orderBy('id')->get()
+                ->map(self::channel(...))->all(),
+            'ai_key' => $this->aiKey->preview($tenantId, $shopId),
+            'status' => $this->status->for($tenantId, $shopId),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function zone(DeliveryZone $zone): array
+    {
+        return $zone->only(['id', 'name', 'charge', 'is_active']);
+    }
+
+    /** @return array<string, mixed> */
+    public static function channel(Channel $channel): array
+    {
+        return [
+            ...$channel->only(['id', 'type', 'name', 'external_identifier', 'status']),
+            'access_token' => SecretPreview::of($channel->encrypted_credentials),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function policy(int $tenantId, int $shopId): array
+    {
+        $policy = ShopPolicy::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->first()
+            ?? new ShopPolicy(['cod_enabled' => true]);
+
+        return array_combine(ShopPolicySettings::FIELDS, array_map($policy->getAttribute(...), ShopPolicySettings::FIELDS));
+    }
+}

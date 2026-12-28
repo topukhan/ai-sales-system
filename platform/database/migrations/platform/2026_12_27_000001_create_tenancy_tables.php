@@ -15,7 +15,14 @@ return new class extends Migration
             $table->string('name', 191);
             $table->string('slug', 191)->unique('uq_tenants_slug');
             $table->string('status', 32)->default('active');
+            // The person and the form that created it: sending the same form again finds this row instead of adding one.
+            $table->unsignedBigInteger('created_by_user_id')->nullable();
+            $table->uuid('creation_key')->nullable();
             $table->timestamps();
+
+            $table->unique(['created_by_user_id', 'creation_key'], 'uq_tenants_creator_key');
+            $table->foreign('created_by_user_id', 'fk_tenants_creator_user')
+                ->references('id')->on('users')->restrictOnDelete();
         });
 
         Schema::create('shops', function (Blueprint $table): void {
@@ -73,8 +80,13 @@ return new class extends Migration
             $table->text('refund_policy_text')->nullable();
             $table->unsignedSmallInteger('handoff_timeout_minutes')->nullable();
             $table->boolean('cod_enabled')->default(true);
-            $table->decimal('cod_fee', 12, 2)->default(0);
+            // Null in cod_fee, advance_rule and free_delivery_enabled: the merchant has not chosen yet.
+            $table->decimal('cod_fee', 12, 2)->nullable();
+            // The merchant's choice. Orders read advance_payment_mode, which AdvanceRule derives from it.
+            $table->string('advance_rule', 16)->nullable();
+            $table->decimal('advance_amount', 12, 2)->nullable();
             $table->string('advance_payment_mode', 16)->default('none');
+            $table->boolean('free_delivery_enabled')->nullable();
             $table->decimal('free_delivery_threshold', 12, 2)->nullable();
             $table->unsignedBigInteger('updated_by_user_id')->nullable();
             $table->timestamps();

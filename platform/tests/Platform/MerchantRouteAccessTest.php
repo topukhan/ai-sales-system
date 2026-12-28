@@ -6,6 +6,7 @@ namespace Tests\Platform;
 
 use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Catalog\Models\ProductSource;
+use App\Domain\Orders\Models\DeliveryZone;
 use App\Domain\Orders\Models\OrderPaymentSubmission;
 use App\Domain\Tenancy\Models\Shop;
 use App\Domain\Tenancy\Models\TenantInvitation;
@@ -23,6 +24,9 @@ class MerchantRouteAccessTest extends PlatformTestCase
     /** Routes where a person outside the shop is still allowed: choosing a business they do belong to. */
     private const OPEN_TO_EVERY_MEMBER = ['POST merchant/tenant/switch'];
 
+    /** Everybody who is signed in may create a business of their own. It never touches another one. */
+    private const OPEN_TO_EVERY_PERSON = ['POST merchant/tenants'];
+
     /** Answers the same to everybody who may enter the shop, whatever the order. */
     private const NEVER_ALLOWED = ['DELETE merchant/shops/{shop}/orders/{order}'];
 
@@ -36,6 +40,7 @@ class MerchantRouteAccessTest extends PlatformTestCase
 
         return [
             'POST merchant/tenant/switch' => ['tenant_id' => $a['tenant']->id],
+            'POST merchant/tenants' => ['name' => 'Mine', 'shop_name' => 'First', 'submission_key' => '5b0c1c3e-9d1f-4d0e-8a53-0f6f3f1f7a10'],
             'DELETE merchant/tenant' => [],
             'GET merchant/audit-logs' => [],
             'GET merchant/memberships' => [],
@@ -44,11 +49,16 @@ class MerchantRouteAccessTest extends PlatformTestCase
             'GET merchant/invitations' => [],
             'POST merchant/invitations' => ['email' => 'route@example.test'] + $access,
             'DELETE merchant/invitations/{invitation}' => [],
-            'POST merchant/shops' => ['name' => 'New', 'slug' => 'new'],
+            'POST merchant/shops' => ['name' => 'New'],
             "GET {$shop}" => [],
             "PATCH {$shop}" => ['name' => 'Renamed'],
             "PUT {$shop}/secrets" => ['provider' => 'gemini', 'api_key' => 'fake-key'],
-            "POST {$shop}/channels" => ['type' => 'website', 'name' => 'Site', 'external_identifier' => 'route-site'],
+            "GET {$shop}/setup" => [],
+            "POST {$shop}/channels" => ['type' => 'website', 'name' => 'Site', 'external_identifier' => 'route-site', 'access_token' => 'fake-token'],
+            "PATCH {$shop}/channels/{channel}" => ['access_token' => 'fake-token'],
+            "POST {$shop}/delivery-zones" => ['name' => 'Sylhet', 'charge' => '120'],
+            "PATCH {$shop}/delivery-zones/{zone}" => ['charge' => '70'],
+            "DELETE {$shop}/delivery-zones/{zone}" => [],
             "POST {$shop}/product-sources" => ['name' => 'Source', 'authority_mode' => 'internal'],
             "PUT {$shop}/product-sources/{source}" => ['name' => 'Renamed'],
             "POST {$shop}/product-sources/{source}/pull" => ['external_product_id' => 'sku-1'],
@@ -113,6 +123,9 @@ class MerchantRouteAccessTest extends PlatformTestCase
         $b = $this->business();
 
         $this->assertRefusedEverywhere($a, function (string $route) use ($a, $b): array {
+            if (in_array($route, self::OPEN_TO_EVERY_PERSON, true)) {
+                return [];
+            }
             $answers = [];
             if ($route !== 'POST merchant/tenant/switch') {
                 $answers['session forged to the other business'] = $this->send($b['user'], $a['tenant']->id, $route, $a)->getStatusCode();
@@ -135,7 +148,7 @@ class MerchantRouteAccessTest extends PlatformTestCase
         $staff = $this->member($a['tenant']->id, 'outside', 'staff', 'shop', [$other->id])->user;
 
         $this->assertRefusedEverywhere($a, function (string $route) use ($a, $other, $staff): array {
-            if (in_array($route, self::OPEN_TO_EVERY_MEMBER, true)) {
+            if (in_array($route, [...self::OPEN_TO_EVERY_MEMBER, ...self::OPEN_TO_EVERY_PERSON], true)) {
                 return [];
             }
             $answers = ['the other shop' => $this->send($staff, $a['tenant']->id, $route, $a)->getStatusCode()];
@@ -145,6 +158,19 @@ class MerchantRouteAccessTest extends PlatformTestCase
 
             return $answers;
         });
+    }
+
+    /** Staff of the very shop: they may work in it, but not see or change how it is set up. */
+    public function test_staff_of_the_shop_are_refused_on_every_setup_route(): void
+    {
+        $a = $this->business();
+        $staff = $this->member($a['tenant']->id, 'inside', 'staff', 'shop', [$a['shop']->id])->user;
+        $isSetup = fn (string $route): bool => preg_match('#^(PATCH merchant/shops/\{shop\}|POST merchant/shops|\w+ merchant/shops/\{shop\}/(setup|secrets|channels|delivery-zones|policy|product-sources)\b.*)$#', $route) === 1;
+        $this->assertCount(14, array_filter($this->merchantRoutes(), $isSetup));
+
+        $this->assertRefusedEverywhere($a, fn (string $route): array => $isSetup($route)
+            ? ['staff of this shop' => $this->send($staff, $a['tenant']->id, $route, $a)->getStatusCode()]
+            : [], [403]);
     }
 
     public function test_a_signed_out_person_is_refused_on_every_route(): void
@@ -209,6 +235,9 @@ class MerchantRouteAccessTest extends PlatformTestCase
         $a['conversation']->update(['handling_mode' => 'human']);
         $a['submission'] = OrderPaymentSubmission::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'order_id' => $a['order']->id, 'method' => 'bkash',
+        ]);
+        $a['zone'] = DeliveryZone::query()->create([
+            'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'name' => 'Dhaka', 'charge' => '60.00',
         ]);
         $a['invitation'] = TenantInvitation::query()->create([
             'tenant_id' => $a['tenant']->id, 'email' => "guest-{$suffix}@example.test", 'role' => 'staff', 'scope_type' => 'tenant', 'shop_ids' => [],

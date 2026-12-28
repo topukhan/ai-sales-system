@@ -62,7 +62,8 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
 
             $this->assertContains('auth', $middleware, "Merchant route [{$uri}] MUST require auth middleware.");
 
-            if ($uri === 'merchant/tenant/switch') {
+            // Choosing a business and creating one happen before any business is active.
+            if (in_array($uri, ['merchant/tenant/switch', 'merchant/tenants'], true)) {
                 continue;
             }
 
