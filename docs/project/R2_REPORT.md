@@ -64,6 +64,7 @@ Same-moment tests use two PHP processes. Protections were removed one at a time 
 1. **Notice when a member takes over (AC-R2-11).** The criterion says every handover. Built: only when the AI hands over, because a member who takes over is about to write. Recommended: keep it and change the criterion. One condition to change otherwise.
 2. **Apology while automatic replies are off (AC-R2-35).** Built: a shop that set a time limit still gets its one apology, because the limit is the merchant's own switch and the text is not an answer. The words "no automatic answer" can be read more strictly. If so, one condition changes.
 3. **An unknown result is never repeated**, also for the apology. A person sees it in the inbox.
+4. **"Connect with Facebook" is missing from the plan** (found after a question from Topu on 2026-12-29). One Meta app serves all merchants, so its ID, secret and verify token are set once per server, and each page has its own token, stored encrypted per channel. But a merchant has to paste that token by hand today, and can make one for our app only with a role in it. That is enough for a test and not for real merchants. INTENT asks for guided authorization where the platform supports it. Recommended: a new criterion for a connect button that fetches the token itself, required before the first real merchant, together with Meta's App Review. The Reviewer decides in which node.
 
 ## Choices for Topu
 1. Wording of the two fixed texts in Bangla, Banglish and English (`HandoffMessages.php`).
@@ -73,6 +74,7 @@ Same-moment tests use two PHP processes. Protections were removed one at a time 
 ## Known gaps
 | Gap | Where it is settled |
 |---|---|
+| Merchants cannot connect a page without a role in our Meta app | Choice 4 |
 | Real Meta never tried | Topu's test on `test-sales`, then AC-R8-02 |
 | A reply longer than 2000 characters is refused by Meta | R3, with the AI |
 | If Meta cannot be reached while a token is entered again, a working page is off until the next check | Open |

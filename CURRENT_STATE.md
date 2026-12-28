@@ -44,5 +44,5 @@
 - **Independent review:** R1 approved with conditions. R2 not reviewed yet.
 
 ## Next Action
-1. Reviewer approves or corrects R2 and settles its three choices.
+1. Reviewer approves or corrects R2 and settles its four choices.
 2. Topu's test with a real page; what it shows is fixed in R2.

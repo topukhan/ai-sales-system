@@ -40,7 +40,7 @@ Public entry points, real processes that are killed at each step, two processes 
 - **Independently reviewed:** No. **Deployed:** No. `bfb4453` (B1, B2) is installed for a test on `test-sales`.
 
 ## 11. Open Questions
-The three choices for the Reviewer in the [R2 report](docs/project/R2_REPORT.md).
+The four choices for the Reviewer in the [R2 report](docs/project/R2_REPORT.md).
 
 ## 12. Required Approvals
 - **Reviewer:** R2, merging it to `v2`, and permission to start R3.
