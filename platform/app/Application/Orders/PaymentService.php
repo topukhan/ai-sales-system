@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Application\Orders;
 
+use App\Application\Audit\AuditedTransaction;
+use App\Domain\Audit\AuditEntry;
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Orders\Enums\OrderStatus;
 use App\Domain\Orders\Enums\PaymentStatus;
 use App\Domain\Orders\Exceptions\OrderDomainException;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderPaymentSubmission;
-use Illuminate\Support\Facades\DB;
 
 final class PaymentService
 {
+    public function __construct(private readonly AuditedTransaction $transaction) {}
+
     /**
      * P04: Records customer/AI payment claim as 'submitted' ONLY.
      * NEVER modifies Order.status or Order.advance_paid.
@@ -28,7 +31,7 @@ final class PaymentService
         string $actorType = 'customer',
         ?int $actorUserId = null,
     ): OrderPaymentSubmission {
-        return DB::transaction(function () use ($tenantId, $shopId, $orderId, $input, $actorType, $actorUserId): OrderPaymentSubmission {
+        return $this->transaction->run(function () use ($tenantId, $shopId, $orderId, $input, $actorType, $actorUserId): OrderPaymentSubmission {
             $order = Order::query()
                 ->where('id', $orderId)
                 ->where('tenant_id', $tenantId)
@@ -37,10 +40,10 @@ final class PaymentService
                 ->firstOrFail();
 
             if ($order->status === OrderStatus::Cancelled->value) {
-                throw new OrderDomainException('Cannot submit payment proof for a cancelled order.', 422);
+                $this->rejectProof($order, 'payment_proof_on_cancelled', 'Cannot submit payment proof for a cancelled order.', $actorType, $actorUserId);
             }
             if ($order->payment_status === PaymentStatus::Verified->value) {
-                throw new OrderDomainException('Order payment is already verified.', 422);
+                $this->rejectProof($order, 'payment_already_verified', 'Order payment is already verified.', $actorType, $actorUserId);
             }
 
             $method = is_string($input['method'] ?? null) && trim($input['method']) !== ''
@@ -99,7 +102,7 @@ final class PaymentService
             throw new OrderDomainException('Decision must be verified or rejected.', 422);
         }
 
-        return DB::transaction(function () use ($tenantId, $shopId, $orderId, $submissionId, $normalized, $actorUserId, $verifiedAmount, $rejectionReason): Order {
+        return $this->transaction->run(function () use ($tenantId, $shopId, $orderId, $submissionId, $normalized, $actorUserId, $verifiedAmount, $rejectionReason): Order {
             $order = Order::query()
                 ->where('id', $orderId)
                 ->where('tenant_id', $tenantId)
@@ -116,17 +119,15 @@ final class PaymentService
                 ->firstOrFail();
 
             if ($order->status === OrderStatus::Cancelled->value || $submission->status !== 'submitted') {
-                AuditLog::query()->create([
-                    'tenant_id' => $tenantId,
-                    'shop_id' => $shopId,
-                    'actor_type' => 'user',
-                    'actor_id' => $actorUserId,
-                    'event' => 'order.transition_rejected',
-                    'subject_type' => 'order',
-                    'subject_id' => $order->id,
-                    'metadata' => ['reason' => 'invalid_payment_verification_state', 'submission_id' => (int) $submission->id],
-                ]);
-                throw new OrderDomainException('Payment submission cannot be modified in its current state.', 422);
+                throw new OrderDomainException('Payment submission cannot be modified in its current state.', 422, new AuditEntry(
+                    tenantId: $tenantId,
+                    event: 'order.transition_rejected',
+                    subjectType: 'order',
+                    subjectId: (int) $order->id,
+                    actorUserId: $actorUserId,
+                    shopId: $shopId,
+                    metadata: ['reason' => 'invalid_payment_verification_state', 'submission_id' => (int) $submission->id],
+                ));
             }
 
             if ($normalized === 'rejected') {
@@ -201,5 +202,19 @@ final class PaymentService
 
             return $order->fresh(['items', 'paymentSubmissions']);
         });
+    }
+
+    private function rejectProof(Order $order, string $reason, string $message, string $actorType, ?int $actorUserId): never
+    {
+        throw new OrderDomainException($message, 422, new AuditEntry(
+            tenantId: (int) $order->tenant_id,
+            event: 'order.transition_rejected',
+            subjectType: 'order',
+            subjectId: (int) $order->id,
+            actorUserId: $actorUserId,
+            shopId: (int) $order->shop_id,
+            metadata: ['reason' => $reason],
+            actorType: $actorType,
+        ));
     }
 }

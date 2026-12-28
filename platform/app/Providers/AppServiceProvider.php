@@ -6,6 +6,7 @@ use App\Ai\AiProvider;
 use App\Ai\FakeProvider;
 use App\Ai\GeminiProvider;
 use App\Application\Ai\SalesConversationOrchestrator;
+use App\Application\Audit\AuditedTransaction;
 use App\Application\Conversations\SafeManualReplySender;
 use App\Domain\Ai\Contracts\AiGatewayContract;
 use App\Domain\Catalog\Contracts\ProductSourceResolver;
@@ -14,8 +15,6 @@ use App\Domain\Conversations\Contracts\OutboundReplySender;
 use App\Domain\Tenancy\Authorization\RoleScopeAuthorizer;
 use App\Domain\Tenancy\Context\ContextStore;
 use App\Domain\Tenancy\Enums\Permission;
-use App\Domain\Tenancy\Enums\Role;
-use App\Domain\Tenancy\Models\TenantMembership;
 use App\Domain\Tenancy\Policies\AccessPolicy;
 use App\Infrastructure\Ai\FakeAiGateway;
 use App\Infrastructure\Ai\HttpGeminiAiGateway;
@@ -43,6 +42,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(AiGatewayContract::class, fn () => config('ai.provider') === 'gemini' ? new HttpGeminiAiGateway : new FakeAiGateway);
         $this->app->bind(InboundAutomationDispatcher::class, SalesConversationOrchestrator::class);
         $this->app->bind(OutboundReplySender::class, SafeManualReplySender::class);
+        // Shared, so that a change made inside another change knows it is not the outermost one.
+        $this->app->scoped(AuditedTransaction::class);
         $this->app->scoped(ContextStore::class, fn () => new ContextStore);
         $this->app->singleton(RoleScopeAuthorizer::class, fn () => new RoleScopeAuthorizer);
         $this->app->scoped(AccessPolicy::class, fn ($app) => new AccessPolicy($app->make(ContextStore::class), $app->make(RoleScopeAuthorizer::class)));
@@ -57,8 +58,6 @@ class AppServiceProvider extends ServiceProvider
             Gate::define($action->value, fn (User $user, ?int $shopId = null): bool => app(AccessPolicy::class)->allows($user, $action, $shopId));
         }
 
-        Gate::define('membership.create', fn (User $user, Role $requestedRole): bool => app(AccessPolicy::class)->createMembership($user, $requestedRole));
-        Gate::define('membership.manage', fn (User $user, TenantMembership $target, ?Role $requestedRole = null): bool => app(AccessPolicy::class)->manageMembership($user, $target, $requestedRole));
         // Widget limits keyed by IP + widget public_id (tenant-aware): one
         // widget exhausted from an IP does not block another merchant's
         // widget from the same IP. Limits read from config per request.
@@ -77,6 +76,8 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('messenger-webhook', fn (Request $r) => Limit::perMinute(config('rate_limits.messenger_webhook'))->by($r->ip()));
         RateLimiter::for('auth-login', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_login'))->by($r->ip().'|'.Str::lower((string) $r->input('email'))));
         RateLimiter::for('auth-register', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_register'))->by($r->ip()));
+        RateLimiter::for('invitation-create', fn (Request $r) => Limit::perMinute(config('rate_limits.invitation_create'))->by((string) $r->user()?->getAuthIdentifier()));
+        RateLimiter::for('invitation-accept', fn (Request $r) => Limit::perMinute(config('rate_limits.invitation_accept'))->by($r->ip()));
         RateLimiter::for('auth-forgot', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_forgot'))->by($r->ip().'|'.Str::lower((string) $r->input('email'))));
         RateLimiter::for('auth-reset', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_reset'))->by($r->ip()));
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Audit\Models;
 
+use App\Domain\Audit\AuditEntry;
 use App\Domain\Tenancy\Models\Shop;
 use App\Domain\Tenancy\Models\Tenant;
 use Illuminate\Database\Eloquent\Model;
@@ -26,6 +27,11 @@ class AuditLog extends Model
         'metadata',
         'created_at',
     ];
+
+    public static function record(AuditEntry $entry): self
+    {
+        return self::query()->create($entry->toAttributes());
+    }
 
     /** @return array<string, string> */
     protected function casts(): array

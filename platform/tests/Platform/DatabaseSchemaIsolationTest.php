@@ -18,7 +18,8 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
 {
     /** @var list<string> */
     private const PLATFORM_TABLES = [
-        'tenants', 'shops', 'tenant_memberships', 'membership_shop_scopes', 'shop_policies', 'ai_provider_configs',
+        'tenants', 'shops', 'tenant_memberships', 'membership_shop_scopes', 'tenant_invitations', 'shop_policies',
+        'ai_provider_configs',
         'product_sources', 'products', 'product_variants', 'availability_records',
         'channels', 'webhook_events',
         'customers', 'channel_identities', 'ad_attributions',
@@ -32,15 +33,15 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
         'migrations', 'users', 'password_reset_tokens', 'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs',
     ];
 
-    public function test_all_24_platform_tables_and_no_others_exist_beside_the_shared_ones(): void
+    public function test_all_25_platform_tables_and_no_others_exist_beside_the_shared_ones(): void
     {
-        $this->assertCount(24, self::PLATFORM_TABLES);
+        $this->assertCount(25, self::PLATFORM_TABLES);
         $this->assertEqualsCanonicalizing([...self::SHARED_TABLES, ...self::PLATFORM_TABLES], $this->currentTableNames());
     }
 
-    public function test_clean_rollback_and_remigrate_drops_and_recreates_all_24_tables(): void
+    public function test_clean_rollback_and_remigrate_drops_and_recreates_all_25_tables(): void
     {
-        Artisan::call('migrate:rollback', ['--step' => 7, '--force' => true]);
+        Artisan::call('migrate:rollback', ['--step' => 8, '--force' => true]);
         $this->assertEqualsCanonicalizing(self::SHARED_TABLES, $this->currentTableNames());
 
         Artisan::call('migrate', ['--force' => true]);

@@ -12,17 +12,26 @@ use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Customers\Models\ChannelIdentity;
 use App\Domain\Customers\Models\Customer;
 use App\Domain\Orders\Models\Order;
+use App\Domain\Tenancy\Models\MembershipShopScope;
 use App\Domain\Tenancy\Models\Shop;
 use App\Domain\Tenancy\Models\Tenant;
 use App\Domain\Tenancy\Models\TenantMembership;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
+/**
+ * The schema is migrated once per process and every table is emptied before each test. A test that changes the schema
+ * is noticed by its statements, and the next test migrates again. MigrationCycleTest runs the real migrations both ways.
+ */
 abstract class PlatformTestCase extends TestCase
 {
+    private static bool $schemaIsReady = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -34,7 +43,30 @@ abstract class PlatformTestCase extends TestCase
         $minimum = str_contains($version, 'MariaDB') ? '10.11' : '8.4';
         $this->assertTrue(version_compare($version, $minimum, '>='), "Expected MySQL >= 8.4 or MariaDB >= 10.11, got {$version}");
 
-        Artisan::call('migrate:fresh', ['--force' => true]);
+        if (self::$schemaIsReady) {
+            $this->emptyTables();
+        } else {
+            Artisan::call('migrate:fresh', ['--force' => true]);
+            self::$schemaIsReady = true;
+        }
+
+        DB::listen(function (QueryExecuted $query): void {
+            if (preg_match('/^\s*(create|alter|drop|rename|truncate)\b/i', $query->sql) === 1) {
+                self::$schemaIsReady = false;
+            }
+        });
+    }
+
+    /** IDs are not reset, so no test can rely on a row being number 1. */
+    private function emptyTables(): void
+    {
+        Schema::withoutForeignKeyConstraints(function (): void {
+            foreach (Schema::getTableListing(DB::getDatabaseName(), schemaQualified: false) as $table) {
+                if ($table !== 'migrations') {
+                    DB::table($table)->delete();
+                }
+            }
+        });
     }
 
     /** @return array<string, mixed> */
@@ -76,6 +108,55 @@ abstract class PlatformTestCase extends TestCase
         ]);
 
         return compact('tenant', 'shop', 'user', 'membership', 'source', 'product', 'variant', 'channel', 'customer', 'identity', 'conversation', 'order');
+    }
+
+    /** @param  array<string, mixed>  $extra */
+    protected function person(string $name, array $extra = []): User
+    {
+        return User::query()->create(['name' => $name, 'email' => "{$name}@example.test", 'password' => 'secret1234', ...$extra]);
+    }
+
+    /** @param  list<int>  $shopIds */
+    protected function member(int $tenantId, string $name, string $role, string $scopeType = 'tenant', array $shopIds = []): TenantMembership
+    {
+        $membership = TenantMembership::query()->create([
+            'tenant_id' => $tenantId, 'user_id' => $this->person($name)->id, 'role' => $role, 'scope_type' => $scopeType,
+        ]);
+        foreach ($shopIds as $shopId) {
+            MembershipShopScope::query()->create(['tenant_id' => $tenantId, 'membership_id' => $membership->id, 'shop_id' => $shopId]);
+        }
+
+        return $membership;
+    }
+
+    protected function signIn(User $user, ?int $tenantId = null): static
+    {
+        $this->flushSession();
+        $this->actingAs($user);
+
+        return $tenantId === null ? $this : $this->withSession(['active_tenant_id' => $tenantId]);
+    }
+
+    /**
+     * The only way into a team: an invitation from $inviter that $user opens and accepts. Ends signed in as $user.
+     *
+     * @param  array<string, mixed>  $access
+     */
+    protected function inviteAndAccept(User $inviter, int $tenantId, User $user, array $access): void
+    {
+        $link = $this->signIn($inviter, $tenantId)
+            ->postJson('/merchant/invitations', ['email' => $user->email, ...$access])->assertCreated()->json('link');
+
+        $this->signIn($user)->post('/invitation', ['token' => parse_url($link, PHP_URL_FRAGMENT)])->assertRedirect('/invitation');
+        $this->postJson('/invitation/accept')->assertOk()->assertJsonPath('tenant_id', $tenantId);
+    }
+
+    /** Changes when any row in any table is added, removed or changed. */
+    protected function databaseChecksum(): string
+    {
+        $tables = Schema::getTableListing(DB::getDatabaseName(), schemaQualified: false);
+
+        return (string) json_encode(DB::select('CHECKSUM TABLE `'.implode('`, `', $tables).'`'));
     }
 
     protected function assertMysqlError(int $expectedCode, callable $callback, string $label): void

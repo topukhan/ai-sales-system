@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Merchant\HomeController;
 use App\Http\Controllers\Merchant\InboxController;
+use App\Http\Controllers\Merchant\InvitationAcceptController;
 use App\Http\Controllers\Merchant\OrderController;
 use App\Http\Controllers\Merchant\ProductSourceController;
 use App\Http\Controllers\Merchant\RegisterController;
 use App\Http\Controllers\Merchant\ShopAccessController;
 use App\Http\Controllers\Merchant\ShopOperationsController;
+use App\Http\Controllers\Merchant\TeamInvitationController;
 use App\Http\Controllers\Merchant\TeamMembershipController;
 use App\Http\Controllers\Merchant\TenantController;
 use App\Http\Controllers\Merchant\WebhookIngestionController;
@@ -22,7 +25,12 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/register', [RegisterController::class, 'store'])->middleware('throttle:auth-register');
 });
 
-Route::view('/', 'merchant.home')->middleware('auth');
+Route::get('/', HomeController::class)->middleware('auth');
+
+// Outside /merchant: the visitor may be signed out and belongs to no tenant yet.
+Route::get('/invitation', [InvitationAcceptController::class, 'show']);
+Route::post('/invitation', [InvitationAcceptController::class, 'open'])->middleware('throttle:invitation-accept');
+Route::post('/invitation/accept', [InvitationAcceptController::class, 'accept'])->middleware(['auth', 'throttle:invitation-accept']);
 
 Route::prefix('webhooks')->middleware('throttle:messenger-webhook')->group(function (): void {
     Route::get('/messenger', [WebhookIngestionController::class, 'verifyMessenger']);
@@ -45,9 +53,12 @@ Route::middleware('auth')->prefix('merchant')->group(function (): void {
         Route::get('/audit-logs', [TenantController::class, 'auditLogs']);
 
         Route::get('/memberships', [TeamMembershipController::class, 'index']);
-        Route::post('/memberships', [TeamMembershipController::class, 'store']);
         Route::patch('/memberships/{membership}', [TeamMembershipController::class, 'update']);
         Route::delete('/memberships/{membership}', [TeamMembershipController::class, 'destroy']);
+
+        Route::get('/invitations', [TeamInvitationController::class, 'index']);
+        Route::post('/invitations', [TeamInvitationController::class, 'store'])->middleware('throttle:invitation-create');
+        Route::delete('/invitations/{invitation}', [TeamInvitationController::class, 'destroy']);
 
         Route::post('/shops', [ShopAccessController::class, 'storeShop']);
 

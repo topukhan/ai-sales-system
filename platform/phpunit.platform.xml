@@ -5,8 +5,15 @@
          colors="true"
 >
     <testsuites>
-        <testsuite name="Platform">
+        <!-- Without an option both run. To run them side by side, give each its own DB_DATABASE and one of the names. -->
+        <testsuite name="Commands">
+            <file>tests/Platform/MigrationCycleTest.php</file>
+            <file>tests/Platform/WrongDatabaseGuardTest.php</file>
+        </testsuite>
+        <testsuite name="Application">
             <directory>tests/Platform</directory>
+            <exclude>tests/Platform/MigrationCycleTest.php</exclude>
+            <exclude>tests/Platform/WrongDatabaseGuardTest.php</exclude>
         </testsuite>
     </testsuites>
     <source>

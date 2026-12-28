@@ -45,7 +45,7 @@ class NeutralNamesTest extends CommandLineTestCase
     public function test_no_route_table_column_or_permission_uses_a_project_step_name(): void
     {
         $names = array_keys(Gate::abilities());
-        $this->assertContains('membership.manage', $names);
+        $this->assertContains('membership.manage_team', $names);
 
         foreach ([false, true] as $legacyMode) {
             $routes = $this->database->artisan($legacyMode, ['route:list', '--json']);

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Application\Conversations;
 
+use App\Application\Audit\AuditedTransaction;
+use App\Application\Tenancy\TenantContextResolver;
+use App\Application\Tenancy\TenantLock;
+use App\Domain\Audit\AuditEntry;
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Conversations\Contracts\OutboundReplySender;
 use App\Domain\Conversations\Enums\HandlingMode;
@@ -12,28 +16,27 @@ use App\Domain\Conversations\Exceptions\DomainTransitionException;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
-use App\Domain\Tenancy\Enums\ScopeType;
-use App\Domain\Tenancy\Models\MembershipShopScope;
 use App\Domain\Tenancy\Models\ShopPolicy;
-use App\Domain\Tenancy\Models\TenantMembership;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 final class InboxActionService
 {
-    public function __construct(private readonly OutboundReplySender $replySender) {}
+    public function __construct(
+        private readonly OutboundReplySender $replySender,
+        private readonly AuditedTransaction $transaction,
+        private readonly TenantLock $tenantLock,
+        private readonly TenantContextResolver $contexts,
+    ) {}
 
     public function assign(int $tenantId, int $shopId, int $conversationId, ?int $targetUserId, int $actorUserId): Conversation
     {
-        return DB::transaction(function () use ($tenantId, $shopId, $conversationId, $targetUserId, $actorUserId): Conversation {
+        return $this->transaction->run(function () use ($tenantId, $shopId, $conversationId, $targetUserId, $actorUserId): Conversation {
             $conversation = $this->lockConversation($tenantId, $shopId, $conversationId);
 
             if ($targetUserId !== null && ! $this->isAuthorizedShopMember($tenantId, $shopId, $targetUserId)) {
-                $this->audit($tenantId, $shopId, $actorUserId, 'conversation.transition_rejected', $conversation->id, [
-                    'reason' => 'unauthorized_assignee',
+                $this->reject($conversation, $actorUserId, 'unauthorized_assignee', 'Assignee is not authorized for this shop.', [
                     'target_user_id' => $targetUserId,
                 ]);
-                throw new DomainTransitionException('Assignee is not authorized for this shop.', 422);
             }
 
             $conversation->update(['assigned_user_id' => $targetUserId]);
@@ -50,7 +53,7 @@ final class InboxActionService
     {
         $normalized = strtolower(trim($targetStatus));
 
-        return DB::transaction(function () use ($tenantId, $shopId, $conversationId, $normalized, $actorUserId): Conversation {
+        return $this->transaction->run(function () use ($tenantId, $shopId, $conversationId, $normalized, $actorUserId): Conversation {
             $conversation = $this->lockConversation($tenantId, $shopId, $conversationId);
 
             return match ($normalized) {
@@ -75,7 +78,7 @@ final class InboxActionService
             throw new DomainTransitionException('Reply body cannot be empty.', 422);
         }
 
-        return DB::transaction(function () use ($tenantId, $shopId, $conversationId, $trimmed, $actorUserId, $clientMessageId): Message {
+        return $this->transaction->run(function () use ($tenantId, $shopId, $conversationId, $trimmed, $actorUserId, $clientMessageId): Message {
             // Pre-send recheck under lockForUpdate: enforces CLOSED & HUMAN restrictions atomically.
             $conversation = $this->lockConversation($tenantId, $shopId, $conversationId);
 
@@ -137,7 +140,7 @@ final class InboxActionService
             ]);
 
             return $message->fresh();
-        });
+        }, attempts: 1);
     }
 
     private function transitionToHuman(Conversation $conversation, int $actorUserId): Conversation
@@ -237,8 +240,11 @@ final class InboxActionService
         return $conversation->fresh();
     }
 
+    /** The tenant lock comes first, so the team cannot change until this conversation is done. */
     private function lockConversation(int $tenantId, int $shopId, int $conversationId): Conversation
     {
+        $this->tenantLock->shared($tenantId);
+
         return Conversation::query()
             ->where('id', $conversationId)
             ->where('tenant_id', $tenantId)
@@ -249,46 +255,39 @@ final class InboxActionService
 
     private function isAuthorizedShopMember(int $tenantId, int $shopId, int $userId): bool
     {
-        $membership = TenantMembership::query()
-            ->where('tenant_id', $tenantId)
-            ->where('user_id', $userId)
-            ->first();
-
-        if ($membership === null) {
-            return false;
-        }
-
-        if ($membership->scope_type === ScopeType::Tenant->value) {
-            return true;
-        }
-
-        return MembershipShopScope::query()
-            ->where('tenant_id', $tenantId)
-            ->where('membership_id', $membership->id)
-            ->where('shop_id', $shopId)
-            ->exists();
+        return $this->contexts->resolve($tenantId, $userId)?->canAccessShop($shopId) ?? false;
     }
 
-    private function reject(Conversation $conversation, int $actorUserId, string $reason, string $message): never
+    /** @param  array<string, mixed>  $facts */
+    private function reject(Conversation $conversation, int $actorUserId, string $reason, string $message, array $facts = []): never
     {
-        $this->audit((int) $conversation->tenant_id, (int) $conversation->shop_id, $actorUserId, 'conversation.transition_rejected', (int) $conversation->id, [
-            'reason' => $reason,
-        ]);
-        throw new DomainTransitionException($message, 422);
+        throw new DomainTransitionException($message, 422, $this->entry(
+            (int) $conversation->tenant_id,
+            (int) $conversation->shop_id,
+            $actorUserId,
+            'conversation.transition_rejected',
+            (int) $conversation->id,
+            ['reason' => $reason, ...$facts],
+        ));
     }
 
-    /** @param array<string, mixed> $metadata */
+    /** @param  array<string, mixed>  $metadata */
     private function audit(int $tenantId, int $shopId, int $actorUserId, string $event, int $conversationId, array $metadata): void
     {
-        AuditLog::query()->create([
-            'tenant_id' => $tenantId,
-            'shop_id' => $shopId,
-            'actor_type' => 'user',
-            'actor_id' => $actorUserId,
-            'event' => $event,
-            'subject_type' => 'conversation',
-            'subject_id' => $conversationId,
-            'metadata' => $metadata,
-        ]);
+        AuditLog::record($this->entry($tenantId, $shopId, $actorUserId, $event, $conversationId, $metadata));
+    }
+
+    /** @param  array<string, mixed>  $metadata */
+    private function entry(int $tenantId, int $shopId, int $actorUserId, string $event, int $conversationId, array $metadata): AuditEntry
+    {
+        return new AuditEntry(
+            tenantId: $tenantId,
+            event: $event,
+            subjectType: 'conversation',
+            subjectId: $conversationId,
+            actorUserId: $actorUserId,
+            shopId: $shopId,
+            metadata: $metadata,
+        );
     }
 }

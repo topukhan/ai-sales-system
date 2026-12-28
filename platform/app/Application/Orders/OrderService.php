@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Application\Orders;
 
+use App\Application\Audit\AuditedTransaction;
 use App\Application\Catalog\AuthoritativeCatalogQueryService;
+use App\Domain\Audit\AuditEntry;
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Catalog\Enums\AvailabilityStatus;
 use App\Domain\Catalog\Exceptions\ProductSourceUnavailableException;
@@ -28,6 +30,7 @@ final class OrderService
         private readonly AuthoritativeCatalogQueryService $catalogQuery,
         private readonly OrderPricingCalculator $pricingCalculator,
         private readonly PhoneNormalizer $phoneNormalizer,
+        private readonly AuditedTransaction $transaction,
     ) {}
 
     /** @param array<string, mixed> $input */
@@ -119,14 +122,14 @@ final class OrderService
                     ]);
                 }
 
-                $this->audit($tenantId, $shopId, $actorUserId, 'order.created', (int) $order->id, [
+                $this->audit($order, $actorUserId, 'order.created', [
                     'grand_total' => $totals['grand_total'],
                     'payment_status' => $totals['payment_status'],
                     'duplicate_phone_warning' => $duplicateWarning,
                 ]);
 
                 if ($duplicateWarning) {
-                    $this->audit($tenantId, $shopId, $actorUserId, 'order.duplicate_phone_warning', (int) $order->id, [
+                    $this->audit($order, $actorUserId, 'order.duplicate_phone_warning', [
                         'conversation_id' => (int) $conversation->id,
                     ]);
                 }
@@ -146,7 +149,7 @@ final class OrderService
 
     public function confirmOrder(int $tenantId, int $shopId, int $orderId, int $actorUserId): Order
     {
-        return DB::transaction(function () use ($tenantId, $shopId, $orderId, $actorUserId): Order {
+        return $this->transaction->run(function () use ($tenantId, $shopId, $orderId, $actorUserId): Order {
             $order = $this->lockOrder($tenantId, $shopId, $orderId);
 
             if ($order->status !== OrderStatus::Pending->value) {
@@ -163,7 +166,7 @@ final class OrderService
                 'customer_confirmed_at' => $order->customer_confirmed_at ?? now(),
             ]);
 
-            $this->audit($tenantId, $shopId, $actorUserId, 'order.confirmed', (int) $order->id, [
+            $this->audit($order, $actorUserId, 'order.confirmed', [
                 'grand_total' => (string) $order->grand_total,
                 'payment_status' => (string) $order->payment_status,
             ]);
@@ -266,22 +269,26 @@ final class OrderService
 
     private function reject(Order $order, ?int $actorUserId, string $reason, string $message): never
     {
-        $this->audit((int) $order->tenant_id, (int) $order->shop_id, $actorUserId, 'order.transition_rejected', (int) $order->id, ['reason' => $reason]);
-        throw new OrderDomainException($message, 422);
+        throw new OrderDomainException($message, 422, $this->entry($order, $actorUserId, 'order.transition_rejected', ['reason' => $reason]));
     }
 
     /** @param array<string, mixed> $metadata */
-    private function audit(int $tenantId, int $shopId, ?int $actorUserId, string $event, int $orderId, array $metadata): void
+    private function audit(Order $order, ?int $actorUserId, string $event, array $metadata): void
     {
-        AuditLog::query()->create([
-            'tenant_id' => $tenantId,
-            'shop_id' => $shopId,
-            'actor_type' => $actorUserId !== null ? 'user' : 'system',
-            'actor_id' => $actorUserId,
-            'event' => $event,
-            'subject_type' => 'order',
-            'subject_id' => $orderId,
-            'metadata' => $metadata,
-        ]);
+        AuditLog::record($this->entry($order, $actorUserId, $event, $metadata));
+    }
+
+    /** @param array<string, mixed> $metadata */
+    private function entry(Order $order, ?int $actorUserId, string $event, array $metadata): AuditEntry
+    {
+        return new AuditEntry(
+            tenantId: (int) $order->tenant_id,
+            event: $event,
+            subjectType: 'order',
+            subjectId: (int) $order->id,
+            actorUserId: $actorUserId,
+            shopId: (int) $order->shop_id,
+            metadata: $metadata,
+        );
     }
 }

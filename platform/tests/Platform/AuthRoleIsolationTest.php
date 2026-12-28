@@ -152,14 +152,13 @@ class AuthRoleIsolationTest extends PlatformTestCase
         // Admin ALLOWED on delegated actions (payment verify, policy, secrets, creating Staff with shop scope)
         $asAdmin->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/payments/{$sub->id}/verify")->assertOk();
         $asAdmin->putJson("/merchant/shops/{$a['shop']->id}/policy", ['refund_policy_text' => '3 days', 'handoff_timeout_minutes' => 10])->assertOk();
-        $asAdmin->postJson('/merchant/memberships', [
-            'user_id' => $extraUser->id, 'role' => 'staff', 'scope_type' => 'shop', 'shop_ids' => [$a['shop']->id],
-        ])->assertCreated();
+        $this->inviteAndAccept($adminUser, $a['tenant']->id, $extraUser, ['role' => 'staff', 'scope_type' => 'shop', 'shop_ids' => [$a['shop']->id]]);
+        $asAdmin = $this->actingAs($adminUser)->withSession(['active_tenant_id' => $a['tenant']->id]);
 
         // NT-06: Admin DENIED 403 on deleting tenant, creating Owner, or updating/deleting Owner membership
         $asAdmin->deleteJson('/merchant/tenant')->assertForbidden();
-        $asAdmin->postJson('/merchant/memberships', [
-            'user_id' => $extraUser->id, 'role' => 'owner', 'scope_type' => 'tenant',
+        $asAdmin->postJson('/merchant/invitations', [
+            'email' => 'another@example.test', 'role' => 'owner', 'scope_type' => 'tenant',
         ])->assertForbidden();
         $asAdmin->patchJson("/merchant/memberships/{$a['membership']->id}", [
             'role' => 'staff', 'scope_type' => 'tenant',
@@ -230,10 +229,9 @@ class AuthRoleIsolationTest extends PlatformTestCase
 
         // Staff(multi_shop) assigned shop1 + shop2 -> allowed on 1 & 2, 404 on 3, 403 on secrets
         $msUser = User::query()->create(['name' => 'MS Staff', 'email' => 'ms@example.test', 'password' => 'secret1234']);
-        $this->actingAs($a['user'])->withSession(['active_tenant_id' => $a['tenant']->id])
-            ->postJson('/merchant/memberships', [
-                'user_id' => $msUser->id, 'role' => 'staff', 'scope_type' => 'multi_shop', 'shop_ids' => [$a['shop']->id, $shop2->id],
-            ])->assertCreated();
+        $this->inviteAndAccept($a['user'], $a['tenant']->id, $msUser, [
+            'role' => 'staff', 'scope_type' => 'multi_shop', 'shop_ids' => [$a['shop']->id, $shop2->id],
+        ]);
 
         $this->actingAs($msUser)->withSession(['active_tenant_id' => $a['tenant']->id]);
         $this->getJson("/merchant/shops/{$a['shop']->id}/products")->assertOk();
@@ -243,10 +241,7 @@ class AuthRoleIsolationTest extends PlatformTestCase
 
         // Staff(tenant) can read all tenant shops but still denied 403 on secrets/policies
         $tStaff = User::query()->create(['name' => 'Tenant Staff', 'email' => 'ts@example.test', 'password' => 'secret1234']);
-        $this->actingAs($a['user'])->withSession(['active_tenant_id' => $a['tenant']->id])
-            ->postJson('/merchant/memberships', [
-                'user_id' => $tStaff->id, 'role' => 'staff', 'scope_type' => 'tenant',
-            ])->assertCreated();
+        $this->inviteAndAccept($a['user'], $a['tenant']->id, $tStaff, ['role' => 'staff', 'scope_type' => 'tenant']);
         $this->actingAs($tStaff)->withSession(['active_tenant_id' => $a['tenant']->id]);
         $this->getJson("/merchant/shops/{$shop3->id}/products")->assertOk();
         $this->putJson("/merchant/shops/{$shop3->id}/policy", ['refund_policy_text' => 'x'])->assertForbidden();
@@ -259,15 +254,14 @@ class AuthRoleIsolationTest extends PlatformTestCase
         $this->actingAs($orphanStaff)->withSession(['active_tenant_id' => $a['tenant']->id])
             ->getJson("/merchant/shops/{$a['shop']->id}/products")->assertNotFound();
 
-        // TeamMembershipController rejects Staff(shop) with 2 shops (422) and cross-tenant shop_id (404)
-        $u3 = User::query()->create(['name' => 'U3', 'email' => 'u3@example.test', 'password' => 'secret1234']);
+        // An invitation rejects Staff(shop) with 2 shops (422) and cross-tenant shop_id (404)
         $this->actingAs($a['user'])->withSession(['active_tenant_id' => $a['tenant']->id])
-            ->postJson('/merchant/memberships', [
-                'user_id' => $u3->id, 'role' => 'staff', 'scope_type' => 'shop', 'shop_ids' => [$a['shop']->id, $shop2->id],
+            ->postJson('/merchant/invitations', [
+                'email' => 'u3@example.test', 'role' => 'staff', 'scope_type' => 'shop', 'shop_ids' => [$a['shop']->id, $shop2->id],
             ])->assertUnprocessable();
         $this->actingAs($a['user'])->withSession(['active_tenant_id' => $a['tenant']->id])
-            ->postJson('/merchant/memberships', [
-                'user_id' => $u3->id, 'role' => 'staff', 'scope_type' => 'shop', 'shop_ids' => [$b['shop']->id],
+            ->postJson('/merchant/invitations', [
+                'email' => 'u3@example.test', 'role' => 'staff', 'scope_type' => 'shop', 'shop_ids' => [$b['shop']->id],
             ])->assertNotFound();
     }
 }
