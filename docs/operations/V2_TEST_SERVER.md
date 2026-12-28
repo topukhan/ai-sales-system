@@ -1,27 +1,24 @@
-# v2 Test Beside v1 — Steps for the Test Server
+# v2 Test on `test-sales` — Steps for the Server
 
-Approved by the Reviewer on 2026-12-28 for a test on 2026-12-29, at Topu's request. This is a test. It is not the approval of R2, not a release and not a cutover.
+**Decided by Topu on 2026-12-28:** v2 is tested on `test-sales.topukhan.pro.bd` itself on 2026-12-29. No new subdomain and no DNS change. Topu may connect the existing Page after signing up. This replaces two conditions of the Reviewer (separate subdomain, separate test Page). The others stay: only after R2 batch B2, new empty database, own credentials, no real customers or payments, `main` and `sales` untouched, easy to undo. It is not the approval of R2, not a release and not a cutover.
 
-**Rules:** only the commit named in Notion LATEST, after R2 batch B2. Own folder, subdomain, database, `.env`, test Page and test Meta app. No real customers, no real payments. `main`, `sales` and `test-sales` stay as they are. Never write a token, password or `.env` value into Notion, GitHub or a chat.
+**How:** v2 gets its own folder, database and `.env`. Only nginx is switched. The v1 test installation in `ai-sales-staging` and its database `ai_sales_staging` stay complete, so going back is one file. **Never point v2 at v1's database and never copy v2 over v1's folder.** Only the commit named in Notion LATEST is installed. Never write a token, password or `.env` value into Notion, GitHub or a chat.
 
-**Rehearsed on 2026-12-28** with commit `00679aa` in containers with PHP 8.4.29, MariaDB 11.8 and nginx, without Redis and Node: migration, sign-up, channel, signed webhooks, worker, scheduler, inbox, password protection. **Not rehearsed:** the real server, systemd, cron, Certbot and Meta.
+**Rehearsed on 2026-12-28** with commit `00679aa` in containers with PHP 8.4.29, MariaDB 11.8 and nginx, without Redis and Node: migration, sign-up, channel, signed webhooks, worker, scheduler, inbox. **Not rehearsed:** the real server and its nginx file, systemd, cron and Meta.
 
-Names used below: subdomain `v2-test.topukhan.pro.bd`, folder `/var/www/projects/ai-sales-v2-test`, Linux user, database and database user `ai_sales_v2_test`.
+Names used below: folder `/var/www/projects/ai-sales-v2-test`, Linux user, database and database user `ai_sales_v2_test`.
 
 ## A. Prepare (can be done now)
 
-**A1. Topu:** DNS record type A, name `v2-test`, same IP address as `test-sales`. Also a new test Page and a new test Meta app in development mode.
-
-**A2. Check the server.** Stop if a line is not as described.
+**A1. Check the server.** Stop if a line is not as described.
 ```bash
 php -v | head -1                                   # 8.3 or newer
 php -m | grep -E '^(pdo_mysql|mbstring|curl|openssl|bcmath|xml|pcntl)$'   # all seven
 php -i | grep zend.exception_ignore_args           # On. Otherwise set it to On in the pool and CLI php.ini
-dig +short v2-test.topukhan.pro.bd                 # the address of this server
 ls -d /var/www/projects/ai-sales-v2-test           # must not exist yet
 ```
 
-**A3. User, folder, database.** The database password is made here and goes only into the `.env`.
+**A2. User, folder, database.** The database password is made here and goes only into the `.env`.
 ```bash
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin ai_sales_v2_test
 sudo mkdir -p /var/www/projects/ai-sales-v2-test/shared && cd /var/www/projects/ai-sales-v2-test
@@ -34,7 +31,7 @@ GRANT ALL PRIVILEGES ON ai_sales_v2_test.* TO "ai_sales_v2_test"@"127.0.0.1", "a
 SQL'
 ```
 
-**A4. PHP pool** `/etc/php/8.4/fpm/pool.d/ai-sales-v2-test.conf`, then `sudo php-fpm8.4 -t && sudo systemctl reload php8.4-fpm`:
+**A3. PHP pool** `/etc/php/8.4/fpm/pool.d/ai-sales-v2-test.conf`, then `sudo php-fpm8.4 -t && sudo systemctl reload php8.4-fpm`:
 ```ini
 [ai-sales-v2-test]
 user = ai_sales_v2_test
@@ -47,39 +44,9 @@ pm.max_children = 4
 pm.process_idle_timeout = 30s
 ```
 
-**A5. nginx** `/etc/nginx/sites-available/ai-sales-v2-test`. Everybody needs the password except Meta (`/webhooks/`) and the health check, because sign-up is open to anyone who reaches the page.
-```nginx
-map $request_uri $v2_test_auth { default "v2 test"; ~^/webhooks/ off; /up off; }
-server {
-    listen 80;
-    server_name v2-test.topukhan.pro.bd;
-    root /var/www/projects/ai-sales-v2-test/platform/public;
-    index index.php;
-    client_max_body_size 5m;
-    auth_basic $v2_test_auth;
-    auth_basic_user_file /etc/nginx/ai-sales-v2-test.htpasswd;
-
-    location / { try_files $uri $uri/ /index.php?$query_string; }
-    location = /index.php {
-        include fastcgi_params;
-        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
-        fastcgi_pass unix:/run/php/ai-sales-v2-test.sock;
-    }
-    location ~ \.php$ { return 404; }
-    location ~ /\.(?!well-known) { deny all; }
-}
-```
-```bash
-sudo sh -c 'printf "topu:%s\n" "$(openssl passwd -apr1)" > /etc/nginx/ai-sales-v2-test.htpasswd'   # asks for a password
-sudo chown root:www-data /etc/nginx/ai-sales-v2-test.htpasswd && sudo chmod 640 /etc/nginx/ai-sales-v2-test.htpasswd
-sudo ln -s /etc/nginx/sites-available/ai-sales-v2-test /etc/nginx/sites-enabled/
-sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d v2-test.topukhan.pro.bd --redirect
-```
-
 ## B. Install (only after B2, with the commit from LATEST)
 
-**B1. Package.** GitHub, Actions, workflow `v2-test-package`, the run of exactly that commit, artifact `v2-test-package` (needs a GitHub login, kept for 7 days). The workflow `ci` of the same commit must be green. Copy both files to the server, then:
+**B1. Package.** GitHub, Actions, workflow `v2-test-package`, the run of exactly that commit, artifact `v2-test-package` (needs a GitHub login, kept for 7 days). This takes the place of a `git pull`, because the server has no Node to build the screens. It is built from the branch `r2/messenger-delivery`. The workflow `ci` of the same commit must be green. Copy both files to the server, then:
 ```bash
 cd /var/www/projects/ai-sales-v2-test
 sha256sum -c v2-test-<commit>.tar.gz.sha256 && sudo tar xzf v2-test-<commit>.tar.gz
@@ -91,7 +58,7 @@ sudo cp platform/.env.example shared/.env && sudo ln -s ../shared/.env platform/
 ```ini
 APP_ENV=staging
 APP_DEBUG=false
-APP_URL=https://v2-test.topukhan.pro.bd
+APP_URL=https://test-sales.topukhan.pro.bd
 APP_LEGACY_V1=false
 LOG_STACK=daily
 LOG_LEVEL=info
@@ -103,11 +70,11 @@ SESSION_ENCRYPT=true
 SESSION_SECURE_COOKIE=true
 QUEUE_CONNECTION=database
 CACHE_STORE=database
-META_APP_SECRET=<Topu types it: test app, App settings, Basic>
-META_VERIFY_TOKEN=<made up, the same as in the test app>
+META_APP_SECRET=<secret of the Meta app that is used for the test, see C>
+META_VERIFY_TOKEN=<made up, the same as in that Meta app>
 AUTO_REPLY=off
 ```
-**Never `APP_ENV=local`, never v1's database, Page token or app secret.** B2 may add settings; LATEST names them.
+**Never `APP_ENV=local`, never v1's database or `APP_KEY`.** B2 may add settings; LATEST names them.
 
 **B3. Start.**
 ```bash
@@ -145,38 +112,56 @@ WantedBy=multi-user.target
 * * * * * ai_sales_v2_test cd /var/www/projects/ai-sales-v2-test/platform && /usr/bin/php artisan schedule:run >/dev/null 2>&1
 ```
 
-**B5. Check.**
+**B5. Switch `test-sales` to v2.** The certificate stays.
 ```bash
-U=https://v2-test.topukhan.pro.bd
-curl -so /dev/null -w '%{http_code}\n' $U/up                    # 200
-curl -so /dev/null -w '%{http_code}\n' $U/login                 # 401 (password)
-curl -so /dev/null -w '%{http_code}\n' -X POST $U/webhooks/messenger   # 403 (no signature)
-curl -so /dev/null -w '%{http_code}\n' $U/.env                  # 401 or 403, never 200
-systemctl is-active ai-sales-v2-test-worker                     # active
-for s in sales test-sales; do curl -so /dev/null -w "$s %{http_code}\n" https://$s.topukhan.pro.bd; done   # as before
+F=$(readlink -f "$(sudo grep -RlE 'server_name[^;]*test-sales\.topukhan\.pro\.bd' /etc/nginx/sites-enabled | head -1)"); echo "$F"
+sudo cp "$F" /root/test-sales.nginx.v1
+sudo sed -i 's|/ai-sales-staging/platform/public|/ai-sales-v2-test/platform/public|g; s|ai-sales-staging\.sock|ai-sales-v2-test.sock|g' "$F"
+sudo diff /root/test-sales.nginx.v1 "$F"           # only the root and fastcgi_pass lines. Otherwise put the copy back and stop
+sudo nginx -t && sudo systemctl reload nginx
 ```
 
-## C. Connect the test Page (Topu)
-1. Open the subdomain, sign up, create business and shop.
-2. Setup page: enter the **test** Page's ID and token there.
-3. Test app, Messenger, Webhooks: address `https://v2-test.topukhan.pro.bd/webhooks/messenger` and the verify token. Subscribe the test Page.
-4. Write to the test Page from an account that has a role in the test app. The message must appear in the inbox.
+**B6. Check.** If one line differs, go back as in E.
+```bash
+U=https://test-sales.topukhan.pro.bd
+curl -so /dev/null -w '%{http_code}\n' $U/up                    # 200
+curl -so /dev/null -w '%{http_code}\n' $U/register              # 200
+curl -so /dev/null -w '%{http_code}\n' -X POST $U/webhooks/messenger   # 403 (no signature)
+curl -so /dev/null -w '%{http_code}\n' $U/.env                  # 403 or 404, never 200
+systemctl is-active ai-sales-v2-test-worker                     # active
+curl -so /dev/null -w '%{http_code}\n' https://sales.topukhan.pro.bd   # as before
+```
 
-The list of things to try, including sending, follows with B2.
+## C. Connect the Page (Topu)
+Sign up on `test-sales`, create business and shop, then enter Page ID and token on the setup page. Accounts of v1 do not exist in v2.
+
+**Which Meta app?** One app sends the messages of its Pages to one address only.
+
+| | What happens |
+|---|---|
+| **New app in development mode, existing Page** (recommended) | `sales` keeps working. v2 should get only messages of people with a role in the new app, so no real customers |
+| Existing app, webhook address changed to `test-sales` | `sales` gets **no** messages any more, and those of **real customers** come to v2. Not without a clear word from Topu at that moment |
+| New app, new Page | Cleanest for automatic replies, see below |
+
+In the app: Messenger, Webhooks, address `https://test-sales.topukhan.pro.bd/webhooks/messenger` and the verify token. Then write to the Page from an account with a role in that app.
+
+**Automatic replies on the existing Page:** v1 answers the same message there. v2 will treat that as an answer by the Page owner and hold back its own. Replies written by a person in v2's inbox can be tested. For automatic replies use a new Page.
+
+What is said here about Meta comes from its documentation and was not tried. The list of things to try follows with B2.
 
 ## D. A new version
 While R2 is not finished its tables may still change, so a new version starts with an empty database. Accounts and chats of the test are lost, and the token has to be entered again.
 ```bash
 sudo systemctl stop ai-sales-v2-test-worker && sudo mv /etc/cron.d/ai-sales-v2-test /root/ai-sales-v2-test.cron
-cd /var/www/projects/ai-sales-v2-test && sudo mv platform platform.old
+cd /var/www/projects/ai-sales-v2-test && sudo mv platform "platform.$(date +%s)"
 ```
-Then B1 without the `cp` (keep `shared/.env`, only create the link), B3 without `rm` and `key:generate`, and with `migrate:fresh --force` instead of `migrate --force`. Run it only if the `grep` printed the test database. Then `sudo systemctl reload php8.4-fpm`, start the worker, move the cron file back, repeat B5.
+Then B1 without the `cp` (keep `shared/.env`, only create the link), B3 without `rm` and `key:generate`, and with `migrate:fresh --force` instead of `migrate --force`. Run it only if the `grep` printed the test database. Then `sudo systemctl reload php8.4-fpm`, start the worker, move the cron file back, repeat B6. nginx needs no change.
 
-## E. Stop or remove
-Stop at once, nothing is lost:
+## E. Back to v1
 ```bash
+F=$(readlink -f "$(sudo grep -RlE 'server_name[^;]*test-sales\.topukhan\.pro\.bd' /etc/nginx/sites-enabled | head -1)")
+sudo cp /root/test-sales.nginx.v1 "$F" && sudo nginx -t && sudo systemctl reload nginx
 sudo systemctl disable --now ai-sales-v2-test-worker
-sudo rm /etc/cron.d/ai-sales-v2-test /etc/nginx/sites-enabled/ai-sales-v2-test
-sudo nginx -t && sudo systemctl reload nginx
+sudo rm /etc/cron.d/ai-sales-v2-test
 ```
-v1 shares nothing with it except nginx, PHP and the MariaDB server, so nothing has to be restored. In the test app, remove the webhook. Removing the folder, database, user, pool and certificate comes only after Topu says the test is over.
+`test-sales` shows v1 again, with its old accounts and data. Remove the webhook in the Meta app used for the test. The folder, database, user and pool of v2 are removed only after Topu says the test is over.
