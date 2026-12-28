@@ -3,7 +3,7 @@
 > **Status:** RUNBOOK ONLY — NOT EXECUTED. External `test-sales` and `sales` servers stay untouched until explicit Reviewer M2.10 approval and Topu authorization. Never paste real secrets into git, chat, or Notion.
 
 
-> **Do not use yet (2026-12-28).** M2.10 is not to be deployed. The `P03` scheduler step below has nothing to run until R2, and v2 needs its own empty database. This runbook is rewritten and practised in R8.
+> **Do not use yet (2026-12-28).** For the isolated v2 test use [V2_TEST_SERVER.md](V2_TEST_SERVER.md). M2.10 is not to be deployed. The `P03` scheduler step below has nothing to run until R2, and v2 needs its own empty database. This runbook is rewritten and practised in R8.
 
 ## 1. Pre-Deployment Backup & Safety Gate
 1. Confirm GitHub Actions CI (`engineering-os` + `ci` incl. `m2-mysql` & `platform`) is `success` on the exact commit SHA to deploy.

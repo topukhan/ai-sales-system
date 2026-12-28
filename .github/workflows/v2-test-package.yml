@@ -1,0 +1,37 @@
+# Builds what the test server needs, because it has no Node. It deploys nothing: see docs/operations/V2_TEST_SERVER.md.
+name: v2-test-package
+on:
+  push:
+    branches: [r2/messenger-delivery]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: mbstring, xml, curl, zip, bcmath, pdo_mysql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: git archive --prefix=package/ HEAD platform | tar x
+      - working-directory: package/platform
+        run: |
+          composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+          npm ci
+          npm run build
+          rm -rf node_modules tests
+          echo "$GITHUB_SHA" > VERSION
+          test ! -e .env
+      - run: |
+          tar czf "v2-test-$GITHUB_SHA.tar.gz" -C package platform
+          sha256sum "v2-test-$GITHUB_SHA.tar.gz" | tee "v2-test-$GITHUB_SHA.tar.gz.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v2-test-package
+          path: v2-test-*.tar.gz*
+          retention-days: 7
+          if-no-files-found: error
