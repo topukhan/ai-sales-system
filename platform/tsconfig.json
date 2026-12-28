@@ -11,5 +11,6 @@
         "noEmit": true,
         "types": []
     },
+    "vueCompilerOptions": { "strictTemplates": true },
     "include": ["resources/js/merchant/**/*.ts", "resources/js/merchant/**/*.vue"]
 }
