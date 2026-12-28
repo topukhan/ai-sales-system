@@ -1,7 +1,7 @@
 # ADR 0010 — Sales Turn, Tools and Order Authority
 
 - **Date:** 2026-12-28 (Asia/Dhaka)
-- **Status:** Proposed. Reviewer approved the direction on 2026-12-28; this text awaits Reviewer approval.
+- **Status:** Accepted (Reviewer approved 2026-12-28).
 - **Depends on:** [ADR 0006](0006-tenancy-hierarchy-and-scoped-access.md), [ADR 0011](0011-reliable-inbound-and-outbound-messages.md)
 - **Amends:** [ADR 0007](0007-conversation-handoff-and-ai-safeguards.md), [ADR 0008](0008-policy-grounding-and-ai-tool-boundaries.md), [ADR 0009](0009-orders-identity-payments-and-external-sync.md)
 - **Evidence:** [v2 review](../reviews/V2_ARCHITECTURE_REVIEW.md) findings 1, 5, 8, 9, 11–13, 18–20, 23

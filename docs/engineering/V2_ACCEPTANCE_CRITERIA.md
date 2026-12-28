@@ -1,6 +1,6 @@
 # v2 Acceptance Criteria (R1–R8)
 
-- **Date:** 2026-12-28. **Status:** awaiting Reviewer approval. **No test below exists yet.**
+- **Date:** 2026-12-28. **Status:** approved by the Reviewer on 2026-12-28; AC-R2-07, 19, 27 and 30 follow the correction to ADR 0011. Test status is reported per node.
 - **Source:** every finding (`F1`–`F23`), setup gap and edge case in the [v2 review](../reviews/V2_ARCHITECTURE_REVIEW.md), with [ADR 0010](../decisions/0010-sales-turn-tools-and-order-authority.md) and [ADR 0011](../decisions/0011-reliable-inbound-and-outbound-messages.md).
 
 ## Rules for a PASS
@@ -45,7 +45,7 @@ A fixed reply stands in for the AI.
 | AC-R2-04 | E | The database is down when the webhook arrives | `500`; the channel's retry is then processed normally | F4 |
 | AC-R2-05 | S | A repeated webhook arrives while the first is unfinished, and again after it finished | One customer message and one reply in total | F4 |
 | AC-R2-06 | C | The same webhook arrives twice at the same moment | One customer message, one reply | F4 |
-| AC-R2-07 | E | The process dies after each step: saved, message stored, reply stored, delivery claimed | The scheduler finishes the work; one reply | F5 |
+| AC-R2-07 | E | The process dies after each step: event saved, message stored, reply stored | The scheduler finishes the work; one reply | F5 |
 | AC-R2-08 | E | The reply step fails on every attempt | The merchant sees the chat waiting, with the reason | F5 |
 | AC-R2-09 | N | Customer writes after the chat was closed | A new conversation starts and gets a reply; the old one stays closed | F3 |
 | AC-R2-10 | C | Two first messages from a new customer at the same moment | One identity, one conversation | F3 |
@@ -57,7 +57,7 @@ A fixed reply stands in for the AI.
 | AC-R2-16 | S | A new message arrives while the reply is being prepared | The old reply is not sent; one reply covers both | F23 |
 | AC-R2-17 | S | A person takes over, or closes the chat, while a reply is waiting to be sent | The AI reply is not sent and is shown as skipped | ADR 0011 §2 |
 | AC-R2-18 | E | The provider times out after receiving the message, and an echo arrives | Marked sent; no second send | ADR 0011 §3 |
-| AC-R2-19 | E | The provider times out and no echo arrives | One more send at most, then the merchant is told | ADR 0011 §3 |
+| AC-R2-19 | E | The provider times out, or the process dies after the delivery was claimed, and no echo arrives | **No second send.** Shown as unknown, the merchant is told, and later messages still go out | ADR 0011 §3 |
 | AC-R2-20 | S | Status events arrive late or out of order | State never moves backwards | ADR 0011 §3 |
 | AC-R2-21 | E | The page token has expired | Channel shows "reconnect needed", chats are not locked, and waiting messages go out after reconnection if still valid | ADR 0011 §4 |
 | AC-R2-22 | E | The 24-hour window has passed | Not sent, and visible to the merchant | CI-06 |
@@ -65,9 +65,10 @@ A fixed reply stands in for the AI.
 | AC-R2-24 | N | The Page owner answers from Facebook's own app | Shown in the inbox; a waiting AI reply is skipped | ADR 0011 §3 |
 | AC-R2-25 | N | A message arrives through an ad | The ad reference is kept with the conversation | Review (f) |
 | AC-R2-26 | E | Worker or scheduler is stopped for 5 minutes | The dashboard shows a warning | ADR 0011 §6 |
-| AC-R2-27 | N | The database, logs and audit are read after processing | No readable stored webhook content or token; content is erased after the set time | ADR 0011 §1 |
+| AC-R2-27 | N | The database, logs and audit are read after processing | No readable stored webhook content or token; no screen or API returns it; content is erased after the set time, or at once for one tenant | ADR 0011 §1 |
 | AC-R2-28 | E | One webhook holds several events and one is broken | The good ones are processed | ADR 0011 §1 |
 | AC-R2-29 | E | A signed webhook arrives for an unknown or inactive channel | `200`, nothing stored for any tenant, one audit record without message content | CI-07 |
+| AC-R2-30 | S | Evidence arrives after a delivery was marked unknown | It becomes sent; nothing is sent again | ADR 0011 §3 |
 
 ## R3 — AI catalog, CSV, providers and tools
 
@@ -148,7 +149,7 @@ Language cases run in **Bangla, Banglish and English**.
 | AC-R5-04 | S | The visitor reloads or loses connection | No message is lost or doubled; "sent" only after the widget confirms receipt | ADR 0011 §3 |
 | AC-R5-05 | E | One visitor or address floods the widget | Limited, without affecting other shops | SECURITY_BASELINE |
 | AC-R6-01 | N | AC-R4-01 runs from a signed WhatsApp webhook | Same order result | F10 |
-| AC-R6-02 | N | AC-R2-01 to 29 run for WhatsApp where they apply | Same results; echo cases use the status callback | F2 |
+| AC-R6-02 | N | AC-R2-01 to 30 run for WhatsApp where they apply | Same results; echo cases use the status callback | F2 |
 | AC-R6-03 | N | One scenario runs on all three channels | Same quote, order and handoff | CI-01 |
 
 ## R7 — External catalog (after the first release)

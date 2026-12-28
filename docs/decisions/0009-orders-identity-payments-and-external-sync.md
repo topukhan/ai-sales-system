@@ -1,7 +1,7 @@
 # ADR 0009 — Orders, Customer Identity, Payments & External Sync
 
 - **Date:** 2026-12-27 (Asia/Dhaka)
-- **Status:** Accepted (Reviewer approved 2026-12-27). Amended 2026-12-28; amendment text awaits Reviewer.
+- **Status:** Accepted (Reviewer approved 2026-12-27). Amended 2026-12-28 (Reviewer approved the same day).
 - **Depends On:** [ADR 0006](0006-tenancy-hierarchy-and-scoped-access.md), [ADR 0007](0007-conversation-handoff-and-ai-safeguards.md), [ADR 0008](0008-policy-grounding-and-ai-tool-boundaries.md)
 - **Authority Inputs:** [INTENT.md](../../INTENT.md), [M1_PHASE_A_DESIGN.md](../architecture/M1_PHASE_A_DESIGN.md), [BUSINESS_RULES.md](../product/BUSINESS_RULES.md) (`P04–P07`, `D1`, `D2`)
 

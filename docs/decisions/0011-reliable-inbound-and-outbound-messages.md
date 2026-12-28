@@ -1,7 +1,7 @@
 # ADR 0011 — Reliable Inbound and Outbound Messages
 
 - **Date:** 2026-12-28 (Asia/Dhaka)
-- **Status:** Proposed. Reviewer approved the direction on 2026-12-28; this text awaits Reviewer approval.
+- **Status:** Accepted (Reviewer approved 2026-12-28 with one correction, applied in §3: an unclear send is never repeated automatically).
 - **Depends on:** [ADR 0006](0006-tenancy-hierarchy-and-scoped-access.md), [ADR 0007](0007-conversation-handoff-and-ai-safeguards.md)
 - **Evidence:** [v2 review](../reviews/V2_ARCHITECTURE_REVIEW.md) findings 2–7, 20, 23
 
@@ -21,7 +21,7 @@ In M2 a queue failure lost the customer's message, because the retry was treated
 6. After the final attempt the event is `FAILED_PERMANENT`, and the merchant sees that a message needs attention.
 7. Messages of any type are saved. An image or voice note is stored as its type and reference, and is shown in the inbox. Payment images are fetched in R4.
 8. Messages are ordered by the channel's time, then by ID.
-9. Encrypted content is erased 7 days after processing, or 30 days after permanent failure. Both are configurable.
+9. Encrypted content is erased 7 days after processing, or 30 days after permanent failure. Both are configurable. Only the processing job decrypts it: no screen, API, log or export shows it. Deletion runs on the schedule, leaves an audit count, and can be run at once for one tenant.
 
 **Same moment:** the customer's channel identity is unique and locked while a conversation is found or created. Two first messages create one conversation.
 
@@ -48,8 +48,11 @@ In M2 a queue failure lost the customer's message, because the retry was treated
 
 - **`SENT` needs evidence:** the provider's message ID, or the website widget confirming it received the message. The audit event for sending is written only then. `queued` is never shown as sent.
 - A late or out-of-order status never moves a delivery backwards.
-- **Timeout after sending = `UNKNOWN`,** not failed. Each send carries our delivery ID, and both channels return it: Messenger in the echo ([`metadata`](https://developers.facebook.com/docs/messenger-platform/reference/webhook-events/message-echoes)), WhatsApp in the status ([`biz_opaque_callback_data`](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/status)). R2 and R6 confirm this with a real account.
-- If no evidence arrives within 2 minutes, it is sent **once** more. The customer may rarely see a repeated message. That is better than silence, and it cannot create a second order (ADR 0010 §3).
+- **Unclear outcome = `UNKNOWN`,** not failed: a timeout after the request left, or a crash between the claim and the recorded answer. **It is never repeated automatically**, because avoiding a duplicate matters more than repeating. The order of steps is:
+  1. If the provider accepts an idempotency key, retry with the same key. Neither Messenger nor WhatsApp is assumed to; R2 and R6 check their current documentation.
+  2. Otherwise look for evidence. Each send carries our delivery ID, and both channels return it: Messenger in the echo ([`metadata`](https://developers.facebook.com/docs/messenger-platform/reference/webhook-events/message-echoes)), WhatsApp in the status ([`biz_opaque_callback_data`](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/status)). R2 and R6 confirm this with a real account. A customer pressing a button of that message is also evidence.
+  3. With no evidence after 2 minutes it stays `UNKNOWN`. The chat is marked waiting for the merchant with reason `delivery_unknown`, and a person decides whether to send again. Later messages are not blocked. Evidence that arrives later still changes it to `SENT`.
+- A clear refusal, such as a rate limit or an error answer, proves the message was not accepted. Only those become `FAILED_RETRYABLE` and are retried.
 - An echo without our delivery ID was written by a person outside our app. It is saved as a `member` message and any waiting AI reply is skipped. The handling mode does not change.
 
 ### 4. When sending fails
@@ -67,12 +70,13 @@ Without them nothing is sent. Each records a heartbeat. The dashboard warns when
 ## Alternatives considered
 1. **Dispatch the job after commit, without a sweeper.** Simple, but a crash between the two still loses the message. Rejected.
 2. **Treat a timeout as failed and retry freely.** Sends duplicates often. Rejected.
-3. **Never resend after a timeout.** No duplicates, but the customer may get silence. Rejected.
+3. **Repeat an unclear send once.** Proposed in R0 and rejected by the Reviewer: preventing duplicates comes first.
 4. **A separate broker such as Kafka.** Not needed at this size, and hard for self-hosted merchants. Rejected.
 
 ## Consequences
 - Queue down means late, not lost.
 - "Sent" in the dashboard and audit is true.
+- After an unclear send the customer may wait until a person looks. The merchant sees it at once.
 - Message content is stored encrypted for a limited time, which is new personal data to protect.
 - New table `message_deliveries`; new columns for encrypted content, turn state and heartbeat.
 
