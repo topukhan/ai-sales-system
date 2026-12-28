@@ -160,7 +160,7 @@ class MinimalInboxTest extends PlatformTestCase
         $r1 = $this->postJson("{$base}/replies", ['body' => 'We will check now.', 'client_message_id' => 'cm-1'])
             ->assertCreated()
             ->assertJsonPath('role', 'merchant')
-            ->assertJsonPath('delivery_status', 'queued');
+            ->assertJsonPath('delivery_status', 'pending');
         $r2 = $this->postJson("{$base}/replies", ['body' => 'We will check now.', 'client_message_id' => 'cm-1'])
             ->assertCreated();
         $this->assertSame($r1->json('id'), $r2->json('id'));

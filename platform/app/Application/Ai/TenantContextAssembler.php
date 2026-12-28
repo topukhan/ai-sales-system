@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Ai;
 
 use App\Application\Catalog\AuthoritativeCatalogQueryService;
+use App\Application\Conversations\Turns\TurnReader;
 use App\Domain\Ai\DTOs\AiCredentials;
 use App\Domain\Ai\DTOs\AiGenerationRequest;
 use App\Domain\Ai\Services\AiToolAllowlistValidator;
@@ -31,12 +32,13 @@ final class TenantContextAssembler
             ->where('tenant_id', $tenantId)
             ->where('shop_id', $shopId)
             ->where('conversation_id', $conversationId)
+            ->orderByDesc('sent_at_ms')
             ->orderByDesc('id')
             ->limit(max(1, min(20, $historyLimit)))
             ->get()
             ->reverse()
             ->values()
-            ->map(fn (Message $m): array => ['role' => (string) $m->role, 'body' => (string) $m->body])
+            ->map(fn (Message $m): array => ['role' => (string) $m->role, 'body' => TurnReader::asText($m)])
             ->all();
 
         $deliverySummary = $policy !== null

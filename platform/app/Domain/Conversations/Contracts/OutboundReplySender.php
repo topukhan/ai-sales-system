@@ -10,8 +10,8 @@ use App\Domain\Conversations\Models\Message;
 interface OutboundReplySender
 {
     /**
-     * Evaluates channel delivery eligibility (including 24h window guard) and dispatches/records delivery.
-     * Returns resulting delivery_status ('sent', 'queued', or 'skipped_window_expired').
+     * Decides whether the message may go out, for example within 24 hours of the customer's last one, and returns its
+     * delivery status: 'pending' or 'skipped_window_expired'. 'sent' needs the confirmation of the channel.
      */
     public function deliverManualReply(Conversation $conversation, Message $message): string;
 }

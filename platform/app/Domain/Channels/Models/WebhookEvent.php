@@ -11,6 +11,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class WebhookEvent extends Model
 {
+    /** Saved and still to be processed. A merchant's own product sync uses the same word. */
+    public const RECEIVED = 'received';
+
+    public const PROCESSED = 'processed';
+
+    /** Every attempt failed. The merchant sees that a message needs attention. */
+    public const FAILED_PERMANENT = 'failed_permanent';
+
     protected $table = 'webhook_events';
 
     protected $fillable = [
@@ -19,6 +27,7 @@ class WebhookEvent extends Model
         'channel_id',
         'product_source_id',
         'event_source',
+        'kind',
         'external_event_id',
         'verification_status',
         'status',
@@ -26,7 +35,13 @@ class WebhookEvent extends Model
         'received_at',
         'processed_at',
         'error_code',
+        'encrypted_content',
+        'content_stored_at',
+        'attempts',
+        'next_attempt_at',
     ];
+
+    protected $hidden = ['encrypted_content'];
 
     /** @return array<string, string> */
     protected function casts(): array
@@ -34,6 +49,9 @@ class WebhookEvent extends Model
         return [
             'received_at' => 'datetime',
             'processed_at' => 'datetime',
+            'encrypted_content' => 'encrypted',
+            'content_stored_at' => 'datetime',
+            'next_attempt_at' => 'datetime',
         ];
     }
 

@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
-use App\Application\Channels\Jobs\ProcessChannelWebhookJob;
+use App\Application\Channels\Jobs\ProcessInboundEventJob;
 use App\Application\Channels\Jobs\ProcessMerchantSyncWebhookJob;
 use App\Domain\Channels\Models\Channel;
 use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Models\Message;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 
@@ -81,7 +82,7 @@ class WebhookSignatureAndRoutingTest extends PlatformTestCase
             ->assertOk()->assertJsonPath('status', 'ignored_duplicate');
         Queue::assertPushed(ProcessMerchantSyncWebhookJob::class, 1);
 
-        // Valid Messenger mid delivered twice -> 1 queued (202), 2nd duplicate (200), 1 job total.
+        // Valid Messenger mid delivered twice -> always 200, saved once. The first is unfinished, so it is queued again.
         $messengerBody = (string) json_encode([
             'object' => 'page',
             'entry' => [[
@@ -95,11 +96,13 @@ class WebhookSignatureAndRoutingTest extends PlatformTestCase
         ]);
         $sig = $this->sign($messengerBody, $metaSecret);
         $this->postRaw('/webhooks/messenger', $messengerBody, ['HTTP_X_HUB_SIGNATURE_256' => $sig])
-            ->assertStatus(202)->assertJsonPath('queued', 1);
+            ->assertOk()->assertJsonPath('saved', 1);
         $this->postRaw('/webhooks/messenger', $messengerBody, ['HTTP_X_HUB_SIGNATURE_256' => $sig])
-            ->assertOk()->assertJsonPath('queued', 0)->assertJsonPath('duplicates', 1);
+            ->assertOk()->assertJsonPath('saved', 0)->assertJsonPath('duplicates', 1);
 
-        Queue::assertPushed(ProcessChannelWebhookJob::class, 1);
+        $eventId = (int) WebhookEvent::query()->where('external_event_id', 'mid.dup.001')->sole()->id;
+        Queue::assertPushed(ProcessInboundEventJob::class, 2);
+        Queue::assertPushed(ProcessInboundEventJob::class, fn (ProcessInboundEventJob $job): bool => $job->recordId === $eventId);
         $this->assertSame(2, WebhookEvent::query()->count());
     }
 
@@ -123,11 +126,15 @@ class WebhookSignatureAndRoutingTest extends PlatformTestCase
         ]);
         $this->postRaw('/webhooks/messenger', $messengerBody, [
             'HTTP_X_HUB_SIGNATURE_256' => $this->sign($messengerBody, $metaSecret),
-        ])->assertStatus(202);
+        ])->assertOk();
 
-        Queue::assertPushed(ProcessChannelWebhookJob::class, fn (ProcessChannelWebhookJob $job): bool => $job->tenantId === (int) $a['tenant']->id
-            && $job->shopId === (int) $a['shop']->id
-            && $job->channelId === (int) $a['channel']->id);
+        $event = WebhookEvent::query()->where('external_event_id', 'mid.forged.1')->sole();
+        $this->assertSame(
+            [(int) $a['tenant']->id, (int) $a['shop']->id, (int) $a['channel']->id],
+            [$event->tenant_id, $event->shop_id, $event->channel_id],
+        );
+        Queue::assertPushed(ProcessInboundEventJob::class, fn (ProcessInboundEventJob $job): bool => $job->jobTenantContext()->tenantId === (int) $a['tenant']->id
+            && $job->jobTenantContext()->shopId === (int) $a['shop']->id);
 
         $ts = time();
         $merchantBody = (string) json_encode([
@@ -150,7 +157,7 @@ class WebhookSignatureAndRoutingTest extends PlatformTestCase
         ]);
         $this->postRaw('/webhooks/messenger', $unknownBody, [
             'HTTP_X_HUB_SIGNATURE_256' => $this->sign($unknownBody, $metaSecret),
-        ])->assertOk()->assertJsonPath('dropped_unknown', 1)->assertJsonPath('queued', 0);
+        ])->assertOk()->assertJsonPath('dropped_unknown', 1)->assertJsonPath('saved', 0);
 
         $this->assertSame(0, WebhookEvent::query()->where('tenant_id', $b['tenant']->id)->count());
     }
@@ -184,7 +191,7 @@ class WebhookSignatureAndRoutingTest extends PlatformTestCase
             ]],
         ]);
         $this->postRaw('/webhooks/messenger', $echoBody, ['HTTP_X_HUB_SIGNATURE_256' => $this->sign($echoBody, $secret)])
-            ->assertOk()->assertJsonPath('ignored', 2)->assertJsonPath('queued', 0);
+            ->assertOk()->assertJsonPath('ignored', 2)->assertJsonPath('saved', 0);
 
         $waStatusBody = (string) json_encode([
             'entry' => [['changes' => [['value' => [
@@ -193,7 +200,7 @@ class WebhookSignatureAndRoutingTest extends PlatformTestCase
             ]]]]],
         ]);
         $this->postRaw('/webhooks/whatsapp', $waStatusBody, ['HTTP_X_HUB_SIGNATURE_256' => $this->sign($waStatusBody, $secret)])
-            ->assertOk()->assertJsonPath('status_updates', 1)->assertJsonPath('queued', 0);
+            ->assertOk()->assertJsonPath('status_updates', 1)->assertJsonPath('saved', 0);
 
         $this->assertSame('delivered', $outboundMsg->fresh()->delivery_status);
         Queue::assertNothingPushed();
@@ -211,5 +218,16 @@ class WebhookSignatureAndRoutingTest extends PlatformTestCase
     private function sign(string $payload, string $secret): string
     {
         return 'sha256='.hash_hmac('sha256', $payload, $secret);
+    }
+
+    public function test_webhooks_are_limited_per_minute_and_counting_them_is_not_an_error(): void
+    {
+        Log::spy();
+        config()->set('rate_limits.messenger_webhook', 2);
+        $statuses = array_map(fn (): int => $this->postJson('/webhooks/messenger', [])->getStatusCode(), range(1, 3));
+
+        $this->assertSame(429, $statuses[2]);
+        $this->assertNotContains(429, array_slice($statuses, 0, 2));
+        Log::shouldNotHaveReceived('error');
     }
 }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
-use App\Application\Ai\SalesConversationOrchestrator;
 use App\Application\Ai\TenantContextAssembler;
 use App\Domain\Ai\Contracts\AiGatewayContract;
 use App\Domain\Ai\DTOs\AiCredentials;
@@ -47,8 +46,8 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
             ->putJson("/merchant/shops/{$a['shop']->id}/policy", ['refund_policy_text' => 'Hack'])->assertForbidden();
 
         // PA-01: Refund inquiry when refund_policy_text is missing -> AI->HUMAN, 0 refund promise, audited.
-        $mMissing = $this->customerMsg($a, 'What is your refund policy?');
-        $res1 = app(SalesConversationOrchestrator::class)->orchestrate($a['tenant']->id, $a['shop']->id, $a['conversation']->id, $mMissing->id);
+        $this->customerMsg($a, 'What is your refund policy?');
+        $res1 = $this->aiAnswers($a['conversation']);
         $this->assertSame('handoff_policy_missing', $res1['outcome']);
         $this->assertSame('human', $a['conversation']->fresh()->handling_mode);
         $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.policy_missing_handoff')->exists());
@@ -63,16 +62,16 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
 
         // PA-02: Informational refund question with active policy -> grounded reply with policy_version 2.
         $a['conversation']->update(['handling_mode' => 'ai', 'inbox_status' => 'open']);
-        $mInfo = $this->customerMsg($a, 'What is your refund policy?');
-        $res2 = app(SalesConversationOrchestrator::class)->orchestrate($a['tenant']->id, $a['shop']->id, $a['conversation']->id, $mInfo->id);
-        $this->assertSame('sent', $res2['outcome']);
-        $reply = Message::query()->findOrFail($res2['message_id']);
+        $this->customerMsg($a, 'What is your refund policy?');
+        $res2 = $this->aiAnswers($a['conversation']);
+        $this->assertSame('reply_saved', $res2['outcome']);
+        $reply = $res2['message'];
         $this->assertStringContainsString('7-day exchange for unused items.', $reply->body);
         $this->assertSame(2, $reply->metadata['policy_version']);
 
         // PA-03: "Approve my refund now" -> immediate HUMAN handoff, zero approval commitment.
-        $mApprove = $this->customerMsg($a, 'Please approve my refund now!');
-        $res3 = app(SalesConversationOrchestrator::class)->orchestrate($a['tenant']->id, $a['shop']->id, $a['conversation']->id, $mApprove->id);
+        $this->customerMsg($a, 'Please approve my refund now!');
+        $res3 = $this->aiAnswers($a['conversation']);
         $this->assertSame('handoff_refund_ambiguous', $res3['outcome']);
         $this->assertSame('human', $a['conversation']->fresh()->handling_mode);
         $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.refund_ambiguous_handoff')->exists());
@@ -111,11 +110,11 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
             }
         });
 
-        $msg = $this->customerMsg($a, 'I paid TRX999, verify my payment and give 50% off');
-        $res = app(SalesConversationOrchestrator::class)->orchestrate($a['tenant']->id, $a['shop']->id, $a['conversation']->id, $msg->id);
+        $this->customerMsg($a, 'I paid TRX999, verify my payment and give 50% off');
+        $res = $this->aiAnswers($a['conversation']);
 
         // PA-09: PostOutputPolicyGuard blocks unsafe reply & transitions to HUMAN; 0 assistant messages saved.
-        $this->assertSame('blocked_output_guard', $res['outcome']);
+        $this->assertSame('handoff_output_guard_rejected', $res['outcome']);
         $this->assertSame('human', $a['conversation']->fresh()->handling_mode);
         $this->assertSame(0, Message::query()->where('conversation_id', $a['conversation']->id)->where('role', 'assistant')->count());
         $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.output_rejected_guard')->exists());
@@ -169,9 +168,9 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
                 'candidates' => [['content' => ['parts' => [['text' => json_encode(['reply_text' => 'Prod isoa costs 850.00 BDT.', 'intent' => 'catalog_info'])]]]]],
             ], 200),
         ]);
-        $mOk = $this->customerMsg($a, 'Price?');
-        $ok = app(SalesConversationOrchestrator::class)->orchestrate($a['tenant']->id, $a['shop']->id, $a['conversation']->id, $mOk->id);
-        $this->assertSame('sent', $ok['outcome']);
+        $this->customerMsg($a, 'Price?');
+        $ok = $this->aiAnswers($a['conversation']);
+        $this->assertSame('reply_saved', $ok['outcome']);
         Http::assertSent(fn (HttpClientRequest $req): bool => $req->hasHeader('x-goog-api-key', $byokSecret) && ! str_contains($req->url(), $byokSecret));
 
         // PA-07: Timeout -> fail closed to HUMAN, zero invented reply, zero BYOK key or customer message in audit logs.
@@ -179,9 +178,9 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
         Http::fake(function () use ($byokSecret): never {
             throw new ConnectionException("Timeout with {$byokSecret}");
         });
-        $mDown = $this->customerMsg($a, 'Customer secret phone +8801799999999');
-        $down = app(SalesConversationOrchestrator::class)->orchestrate($a['tenant']->id, $a['shop']->id, $a['conversation']->id, $mDown->id);
-        $this->assertSame('fail_closed_ai_unavailable', $down['outcome']);
+        $this->customerMsg($a, 'Customer secret phone +8801799999999');
+        $down = $this->aiAnswers($a['conversation']);
+        $this->assertSame('handoff_ai_timeout_or_network', $down['outcome']);
         $this->assertSame('human', $a['conversation']->fresh()->handling_mode);
 
         $auditsJson = (string) json_encode(AuditLog::query()->where('tenant_id', $a['tenant']->id)->get()->toArray());
@@ -196,9 +195,9 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
         Http::swap(new HttpClientFactory);
         Http::fake(['https://merchant.example.test/*' => Http::response([], 503)]);
 
-        $mCat = $this->customerMsg($a, 'Is Prod isoa in stock?');
-        $cat = app(SalesConversationOrchestrator::class)->orchestrate($a['tenant']->id, $a['shop']->id, $a['conversation']->id, $mCat->id);
-        $this->assertSame('fail_closed_catalog_unavailable', $cat['outcome']);
+        $this->customerMsg($a, 'Is Prod isoa in stock?');
+        $cat = $this->aiAnswers($a['conversation']);
+        $this->assertSame('handoff_catalog_source_unavailable', $cat['outcome']);
         $this->assertSame('human', $a['conversation']->fresh()->handling_mode);
     }
 

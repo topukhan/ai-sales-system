@@ -28,10 +28,21 @@ return new class extends Migration
             $table->foreign(['shop_id', 'tenant_id'], 'fk_al_shop_tenant')
                 ->references(['id', 'tenant_id'])->on('shops')->restrictOnDelete();
         });
+
+        // What happens on the server but belongs to no tenant, for its operator. No screen or API shows it.
+        Schema::create('system_audit_logs', function (Blueprint $table): void {
+            $table->id();
+            $table->string('event', 128);
+            $table->json('metadata')->nullable();
+            $table->timestamp('created_at')->useCurrent();
+
+            $table->index(['event', 'created_at'], 'idx_sal_event');
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('system_audit_logs');
         Schema::dropIfExists('audit_logs');
     }
 };

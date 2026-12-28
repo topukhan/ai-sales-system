@@ -4,93 +4,59 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
-use App\Application\Channels\Jobs\ProcessChannelWebhookJob;
+use App\Application\Channels\Jobs\ProcessInboundEventJob;
 use App\Application\Channels\Jobs\ProcessMerchantSyncWebhookJob;
-use App\Application\Conversations\GuardedAutomationDispatcher;
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Catalog\Models\Product;
 use App\Domain\Catalog\Models\ProductSource;
 use App\Domain\Channels\Models\WebhookEvent;
-use App\Domain\Conversations\Contracts\InboundAutomationDispatcher;
+use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Tenancy\Context\ContextStore;
-use App\Domain\Tenancy\Jobs\Middleware\EnsureJobTenantContext;
+use Illuminate\Support\Carbon;
 use RuntimeException;
+use Tests\Support\SendsWebhooks;
 
 class WebhookWorkerIsolationTest extends PlatformTestCase
 {
-    public function test_human_blocked_and_closed_conversations_never_trigger_automated_sending_and_preserve_ordering(): void
+    use SendsWebhooks;
+
+    public function test_human_chats_get_no_automatic_reply_and_an_older_message_does_not_move_the_time_back(): void
     {
+        $this->travelTo('2026-12-27 10:06:00');
+        config()->set(['messaging.auto_reply' => 'fixed', 'messaging.auto_reply_text' => 'Thanks!', 'messaging.quiet_seconds' => 0]);
         $a = $this->seedTenantFixture('human');
-        $dispatched = [];
-        $this->app->instance(InboundAutomationDispatcher::class, new class($dispatched) implements InboundAutomationDispatcher
-        {
-            /** @param array<int, array<string, int>> $log */
-            public function __construct(public array &$log) {}
+        $page = $a['channel']->external_identifier;
+        $customer = $a['identity']->external_user_id;
+        $at = static fn (string $time): int => Carbon::parse("2026-12-27 {$time}")->getTimestampMs();
+        $replies = fn (): int => Message::query()->where('role', 'assistant')->count();
 
-            public function dispatchForInboundMessage(int $tenantId, int $shopId, int $conversationId, int $messageId): void
-            {
-                $this->log[] = compact('tenantId', 'shopId', 'conversationId', 'messageId');
-            }
-        });
+        $a['conversation']->update(['handling_mode' => 'human', 'last_customer_message_at' => '2026-12-27 10:00:00']);
 
-        $a['conversation']->update([
-            'handling_mode' => 'human',
-            'last_customer_message_at' => '2026-12-27 10:00:00',
-        ]);
-
-        // Out-of-order older message (09:50:00) on HUMAN conversation: persisted, does NOT regress timestamp, 0 automated sends.
-        $evHuman = $this->makeChannelEvent($a, 'mid.human.1');
-        $jobHuman = new ProcessChannelWebhookJob(
-            tenantId: (int) $a['tenant']->id, shopId: (int) $a['shop']->id, channelId: (int) $a['channel']->id,
-            webhookEventId: (int) $evHuman->id, externalEventId: 'mid.human.1',
-            externalUserId: (string) $a['identity']->external_user_id, body: 'Hello agent?',
-            occurredAtIso: '2026-12-27T09:50:00Z', correlationId: 'corr-human-1',
-        );
-        $this->runThroughMiddleware($jobHuman);
-
-        $this->assertCount(0, $dispatched, 'HUMAN-mode conversation MUST NOT trigger automated sending.');
-        $this->assertSame('processed', $evHuman->fresh()->status);
+        // Out-of-order older message (09:50:00) on HUMAN conversation: persisted, does NOT regress timestamp, 0 automated replies.
+        $this->webhook('messenger', self::page($page, self::says($customer, 'mid.human.1', 'Hello agent?', atMs: $at('09:50:00'))))->assertOk();
+        $event = WebhookEvent::query()->sole();
+        $this->assertSame([0, 'processed'], [$replies(), $event->status]);
         $this->assertSame('2026-12-27 10:00:00', $a['conversation']->fresh()->last_customer_message_at->format('Y-m-d H:i:s'));
-        $msg = Message::query()->where('channel_message_id', 'mid.human.1')->firstOrFail();
-        $this->assertTrue((bool) ($msg->metadata['out_of_order'] ?? false));
         $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.reply_blocked_human')->exists());
 
-        // Re-running same job is idempotent (0 duplicate messages, 0 automation).
-        $this->runThroughMiddleware($jobHuman);
+        // Running the same job again is idempotent (0 duplicate messages, 0 automation).
+        $this->runThroughMiddleware(new ProcessInboundEventJob($event->id));
         $this->assertSame(1, Message::query()->where('channel_message_id', 'mid.human.1')->count());
+        $this->assertSame(0, $replies());
 
-        // Default GuardedAutomationDispatcher also rechecks lockForUpdate (in-flight HUMAN takeover race blocked).
-        (new GuardedAutomationDispatcher)->dispatchForInboundMessage(
-            (int) $a['tenant']->id, (int) $a['shop']->id, (int) $a['conversation']->id, (int) $msg->id,
-        );
-        $this->assertFalse(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.dispatch_eligible')->exists());
-
-        // Closed conversation in AI mode also blocks automated sending.
+        // A closed chat gets neither the message nor a reply: a new chat does.
         $a['conversation']->update(['handling_mode' => 'ai', 'inbox_status' => 'closed']);
-        $evClosed = $this->makeChannelEvent($a, 'mid.closed.1');
-        $this->runThroughMiddleware(new ProcessChannelWebhookJob(
-            tenantId: (int) $a['tenant']->id, shopId: (int) $a['shop']->id, channelId: (int) $a['channel']->id,
-            webhookEventId: (int) $evClosed->id, externalEventId: 'mid.closed.1',
-            externalUserId: (string) $a['identity']->external_user_id, body: 'Still there?',
-            occurredAtIso: '2026-12-27T10:02:00Z', correlationId: 'corr-closed-1',
-        ));
-        $this->assertCount(0, $dispatched);
-        $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.reply_blocked_closed')->exists());
+        $this->webhook('messenger', self::page($page, self::says($customer, 'mid.closed.1', 'Still there?', atMs: $at('10:02:00'))))->assertOk();
+        $this->assertSame(1, $a['conversation']->messages()->count());
+        $this->assertSame(1, $replies());
 
-        // Re-open in AI mode + newer timestamp -> triggers automation exactly once & advances timestamp.
-        $a['conversation']->update(['inbox_status' => 'open']);
-        $evAi = $this->makeChannelEvent($a, 'mid.ai.1');
-        $this->runThroughMiddleware(new ProcessChannelWebhookJob(
-            tenantId: (int) $a['tenant']->id, shopId: (int) $a['shop']->id, channelId: (int) $a['channel']->id,
-            webhookEventId: (int) $evAi->id, externalEventId: 'mid.ai.1',
-            externalUserId: (string) $a['identity']->external_user_id, body: 'Panjabi price?',
-            occurredAtIso: '2026-12-27T10:05:00Z', correlationId: 'corr-ai-1',
-        ));
-
-        $this->assertCount(1, $dispatched);
-        $this->assertSame('2026-12-27 10:05:00', $a['conversation']->fresh()->last_customer_message_at->format('Y-m-d H:i:s'));
+        // AI mode + newer timestamp -> answered exactly once & advances timestamp.
+        $this->webhook('messenger', self::page($page, self::says($customer, 'mid.ai.1', 'Panjabi price?', atMs: $at('10:05:00'))))->assertOk();
+        $this->assertSame(2, $replies());
+        $newest = Conversation::query()->latest('id')->first();
+        $this->assertSame('2026-12-27 10:05:00', $newest->last_customer_message_at->format('Y-m-d H:i:s'));
         $this->assertNull(app(ContextStore::class)->tenant());
         $this->assertNull(app(ContextStore::class)->shop());
     }
@@ -162,17 +128,6 @@ class WebhookWorkerIsolationTest extends PlatformTestCase
     }
 
     /** @param array<string, mixed> $fixture */
-    private function makeChannelEvent(array $fixture, string $extId): WebhookEvent
-    {
-        return WebhookEvent::query()->create([
-            'tenant_id' => $fixture['tenant']->id, 'shop_id' => $fixture['shop']->id, 'channel_id' => $fixture['channel']->id,
-            'event_source' => 'messenger', 'external_event_id' => $extId,
-            'verification_status' => 'verified', 'status' => 'received', 'payload_hash' => hash('sha256', $extId),
-            'received_at' => now(),
-        ]);
-    }
-
-    /** @param array<string, mixed> $fixture */
     private function makeSourceEvent(array $fixture, string $extId): WebhookEvent
     {
         return WebhookEvent::query()->create([
@@ -181,11 +136,5 @@ class WebhookWorkerIsolationTest extends PlatformTestCase
             'verification_status' => 'verified', 'status' => 'received', 'payload_hash' => hash('sha256', $extId),
             'received_at' => now(),
         ]);
-    }
-
-    private function runThroughMiddleware(object $job): void
-    {
-        $middleware = new EnsureJobTenantContext(app(ContextStore::class));
-        $middleware->handle($job, fn (object $j) => app()->call([$j, 'handle']));
     }
 }

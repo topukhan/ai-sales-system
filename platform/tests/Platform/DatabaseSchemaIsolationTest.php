@@ -25,7 +25,7 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
         'customers', 'channel_identities', 'ad_attributions',
         'conversations', 'conversation_slots', 'handoff_episodes', 'messages',
         'delivery_zones', 'orders', 'order_items', 'order_payment_submissions',
-        'audit_logs',
+        'audit_logs', 'system_audit_logs',
     ];
 
     /** @var list<string> */
@@ -33,13 +33,13 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
         'migrations', 'users', 'password_reset_tokens', 'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs',
     ];
 
-    public function test_all_25_platform_tables_and_no_others_exist_beside_the_shared_ones(): void
+    public function test_all_26_platform_tables_and_no_others_exist_beside_the_shared_ones(): void
     {
-        $this->assertCount(25, self::PLATFORM_TABLES);
+        $this->assertCount(26, self::PLATFORM_TABLES);
         $this->assertEqualsCanonicalizing([...self::SHARED_TABLES, ...self::PLATFORM_TABLES], $this->currentTableNames());
     }
 
-    public function test_clean_rollback_and_remigrate_drops_and_recreates_all_25_tables(): void
+    public function test_clean_rollback_and_remigrate_drops_and_recreates_all_26_tables(): void
     {
         Artisan::call('migrate:rollback', ['--step' => 8, '--force' => true]);
         $this->assertEqualsCanonicalizing(self::SHARED_TABLES, $this->currentTableNames());
@@ -108,7 +108,7 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
                 'product_name_snapshot' => 'X', 'unit_price' => '10.00', 'quantity' => 1, 'line_total' => '10.00', 'created_at' => $now, 'updated_at' => $now,
             ]),
             'messages(B order)' => fn () => DB::table('messages')->insert([
-                'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id,
+                'sent_at_ms' => 1, 'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id,
                 'order_id' => $b['order']->id, 'role' => 'system', 'body' => 'linked', 'created_at' => $now, 'updated_at' => $now,
             ]),
             'audit_logs(B shop)' => fn () => DB::table('audit_logs')->insert([
@@ -177,11 +177,11 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
 
         $apologyKey = "handoff_apology:{$a['conversation']->id}:ep-1";
         DB::table('messages')->insert([
-            'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id,
+            'sent_at_ms' => 1, 'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id,
             'role' => 'system', 'body' => 'Sorry', 'client_message_id' => $apologyKey, 'created_at' => $now, 'updated_at' => $now,
         ]);
         $this->assertMysqlError(1062, fn () => DB::table('messages')->insert([
-            'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id,
+            'sent_at_ms' => 1, 'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id,
             'role' => 'system', 'body' => 'Sorry dup', 'client_message_id' => $apologyKey, 'created_at' => $now, 'updated_at' => $now,
         ]), 'messages(handoff apology client_message_id)');
 

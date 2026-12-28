@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Platform;
 
 use App\Domain\Catalog\Models\ProductSource;
+use Illuminate\Support\Facades\File;
 
 class ExternalCatalogModeTest extends ShopSetupTestCase
 {
@@ -45,11 +46,11 @@ class ExternalCatalogModeTest extends ShopSetupTestCase
     {
         $this->assertStringNotContainsString('external_api', (string) $this->setupPage()->getContent());
 
-        $files = glob(resource_path('js/merchant/*')) ?: [];
+        $files = File::allFiles(resource_path('js/merchant'));
         $this->assertNotEmpty($files);
         foreach ($files as $file) {
-            $this->assertStringNotContainsString('external_api', (string) file_get_contents($file), $file);
-            $this->assertStringNotContainsString('product-sources', (string) file_get_contents($file), $file);
+            $this->assertStringNotContainsString('external_api', (string) $file->getContents(), $file->getPathname());
+            $this->assertStringNotContainsString('product-sources', (string) $file->getContents(), $file->getPathname());
         }
     }
 }

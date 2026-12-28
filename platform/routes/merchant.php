@@ -20,6 +20,7 @@ use App\Http\Controllers\Merchant\TenantCreationController;
 use App\Http\Controllers\Merchant\WebhookIngestionController;
 use App\Http\Middleware\Tenancy\ResolveShopContext;
 use App\Http\Middleware\Tenancy\ResolveTenantContext;
+use App\Http\Middleware\Webhooks\ThrottleWebhooks;
 use App\Http\Middleware\Webhooks\VerifyMerchantWebhookSignature;
 use App\Http\Middleware\Webhooks\VerifyMetaWebhookSignature;
 use Illuminate\Support\Facades\Route;
@@ -36,7 +37,8 @@ Route::get('/invitation', [InvitationAcceptController::class, 'show']);
 Route::post('/invitation', [InvitationAcceptController::class, 'open'])->middleware('throttle:invitation-accept');
 Route::post('/invitation/accept', [InvitationAcceptController::class, 'accept'])->middleware(['auth', 'throttle:invitation-accept']);
 
-Route::prefix('webhooks')->middleware('throttle:messenger-webhook')->group(function (): void {
+// No session, no cookies: nobody is signed in, and a webhook must not depend on where sessions are kept.
+Route::prefix('webhooks')->withoutMiddleware('web')->middleware(ThrottleWebhooks::class.':messenger-webhook')->group(function (): void {
     Route::get('/messenger', [WebhookIngestionController::class, 'verifyMessenger']);
     Route::post('/messenger', [WebhookIngestionController::class, 'ingestMessenger'])
         ->middleware(VerifyMetaWebhookSignature::class.':messenger');

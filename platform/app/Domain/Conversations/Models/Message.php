@@ -21,6 +21,9 @@ class Message extends Model
         'order_id',
         'role',
         'body',
+        'attachments',
+        'sent_at_ms',
+        'read_through_message_id',
         'channel_message_id',
         'client_message_id',
         'delivery_status',
@@ -30,7 +33,15 @@ class Message extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['metadata' => 'array'];
+        return ['metadata' => 'array', 'attachments' => 'array', 'sent_at_ms' => 'integer'];
+    }
+
+    protected static function booted(): void
+    {
+        // Our own messages are written now. Messages of customers come with the time of their channel.
+        static::creating(static function (self $message): void {
+            $message->sent_at_ms ??= now()->getTimestampMs();
+        });
     }
 
     /** @return BelongsTo<Conversation, $this> */

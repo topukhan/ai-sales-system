@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Platform;
 
 use App\Application\Ai\SalesConversationOrchestrator;
-use App\Application\Channels\Jobs\ProcessChannelWebhookJob;
 use App\Application\Conversations\InboxActionService;
 use App\Application\Orders\OrderCancellationService;
 use App\Application\Orders\OrderService;
@@ -13,14 +12,12 @@ use App\Application\Orders\PaymentService;
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Channels\Models\Channel;
-use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Customers\Models\ChannelIdentity;
 use App\Domain\Orders\Models\DeliveryZone;
 use App\Domain\Tenancy\Context\ContextStore;
-use App\Domain\Tenancy\Jobs\Middleware\EnsureJobTenantContext;
 use App\Domain\Tenancy\Models\ShopPolicy;
 use App\Http\Middleware\Tenancy\ResolveShopContext;
 use App\Http\Middleware\Tenancy\ResolveTenantContext;
@@ -31,9 +28,12 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use Tests\Support\SendsWebhooks;
 
 class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
 {
+    use SendsWebhooks;
+
     public function test_every_merchant_and_webhook_route_enforces_security_middleware_and_domain_layer_has_zero_infra_or_http_imports(): void
     {
         $checked = 0;
@@ -134,15 +134,15 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
                 'handling_mode' => 'ai', 'inbox_status' => 'open', 'conversation_mode' => 'browsing',
             ]);
 
-            // 1. Browse via shared SalesConversationOrchestrator
-            $mBrowse = Message::query()->create([
+            // 1. Browse via the shared turn and SalesConversationOrchestrator
+            Message::query()->create([
                 'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id,
                 'conversation_id' => $conv->id, 'channel_id' => $channel->id,
                 'role' => 'customer', 'body' => "Tell me about {$a['product']->name}", 'delivery_status' => 'received',
             ]);
-            $browseRes = app(SalesConversationOrchestrator::class)->orchestrate($a['tenant']->id, $a['shop']->id, $conv->id, $mBrowse->id);
-            $this->assertSame('sent', $browseRes['outcome']);
-            $replyText = Message::query()->findOrFail($browseRes['message_id'])->body;
+            $browseRes = $this->aiAnswers($conv);
+            $this->assertSame('reply_saved', $browseRes['outcome']);
+            $replyText = $browseRes['message']->body;
 
             // 2. Order via shared OrderService
             $order = app(OrderService::class)->createOrder($a['tenant']->id, $a['shop']->id, $conv->id, [
@@ -152,13 +152,13 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
             ]);
 
             // 3. Unknown query -> shared HUMAN handoff + HandoffEpisode
-            $mUnknown = Message::query()->create([
+            Message::query()->create([
                 'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id,
                 'conversation_id' => $conv->id, 'channel_id' => $channel->id,
                 'role' => 'customer', 'body' => 'Do you ship to Mars?', 'delivery_status' => 'received',
             ]);
-            $handoffRes = app(SalesConversationOrchestrator::class)->orchestrate($a['tenant']->id, $a['shop']->id, $conv->id, $mUnknown->id);
-            $this->assertSame('handoff_triggered', $handoffRes['outcome']);
+            $handoffRes = $this->aiAnswers($conv);
+            $this->assertStringStartsWith('handoff_', $handoffRes['outcome']);
             $this->assertSame('human', $conv->fresh()->handling_mode);
             $this->assertTrue(HandoffEpisode::query()->where('conversation_id', $conv->id)->exists());
 
@@ -180,38 +180,17 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
 
     public function test_end_to_end_signed_webhook_to_ai_to_human_takeover_to_order_payment_cancel(): void
     {
-        Queue::fake();
+        config()->set(['messaging.auto_reply' => 'ai', 'messaging.quiet_seconds' => 0]);
         $a = $this->seedTenantFixture('e2e');
         $a['source']->update(['authority_mode' => 'internal']);
         AvailabilityRecord::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'product_id' => $a['product']->id,
             'source_type' => 'status', 'status' => 'in_stock',
         ]);
-        $secret = 'e2e-meta-secret';
-        config()->set('webhooks.meta_app_secret', $secret);
+        $page = $a['channel']->external_identifier;
 
-        // 1. Signed Messenger webhook -> queued async (202)
-        $body1 = (string) json_encode([
-            'entry' => [[
-                'id' => $a['channel']->external_identifier,
-                'messaging' => [[
-                    'sender' => ['id' => 'e2e-psid-1'],
-                    'message' => ['mid' => 'mid.e2e.1', 'text' => "Price of {$a['product']->name}?"],
-                ]],
-            ]],
-        ]);
-        $this->call('POST', '/webhooks/messenger', [], [], [], [
-            'CONTENT_TYPE' => 'application/json',
-            'HTTP_ACCEPT' => 'application/json',
-            'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body1, $secret),
-        ], $body1)->assertStatus(202);
-
-        $ev1 = WebhookEvent::query()->where('external_event_id', 'mid.e2e.1')->firstOrFail();
-        $job1 = new ProcessChannelWebhookJob(
-            $a['tenant']->id, $a['shop']->id, $a['channel']->id, $ev1->id,
-            'mid.e2e.1', 'e2e-psid-1', "Price of {$a['product']->name}?", null, 'corr-e2e-1',
-        );
-        (new EnsureJobTenantContext(app(ContextStore::class)))->handle($job1, fn (object $j) => app()->call([$j, 'handle']));
+        // 1. Signed Messenger webhook -> saved (200), processed and answered by the queue
+        $this->webhook('messenger', self::page($page, self::says('e2e-psid-1', 'mid.e2e.1', "Price of {$a['product']->name}?")))->assertOk();
         $this->assertNull(app(ContextStore::class)->tenant());
 
         $conv = Conversation::query()->where('tenant_id', $a['tenant']->id)->orderByDesc('id')->firstOrFail();
@@ -219,16 +198,7 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
 
         // 2. Merchant takes over via InboxActionService (AI -> HUMAN); next webhook MUST NOT generate AI reply.
         app(InboxActionService::class)->updateStatus($a['tenant']->id, $a['shop']->id, $conv->id, 'human', $a['user']->id);
-        $ev2 = WebhookEvent::query()->create([
-            'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'channel_id' => $a['channel']->id,
-            'event_source' => 'messenger', 'external_event_id' => 'mid.e2e.2',
-            'verification_status' => 'verified', 'status' => 'received', 'payload_hash' => hash('sha256', '2'), 'received_at' => now(),
-        ]);
-        $job2 = new ProcessChannelWebhookJob(
-            $a['tenant']->id, $a['shop']->id, $a['channel']->id, $ev2->id,
-            'mid.e2e.2', 'e2e-psid-1', 'Any discount?', null, 'corr-e2e-2',
-        );
-        (new EnsureJobTenantContext(app(ContextStore::class)))->handle($job2, fn (object $j) => app()->call([$j, 'handle']));
+        $this->webhook('messenger', self::page($page, self::says('e2e-psid-1', 'mid.e2e.2', 'Any discount?')))->assertOk();
         $this->assertSame(1, Message::query()->where('conversation_id', $conv->id)->where('role', 'assistant')->count());
         $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.reply_blocked_human')->exists());
 

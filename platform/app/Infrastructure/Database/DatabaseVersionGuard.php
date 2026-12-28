@@ -23,7 +23,7 @@ final class DatabaseVersionGuard
         'ai_provider_configs',
         'product_sources', 'product_variants', 'availability_records',
         'channels', 'webhook_events', 'customers', 'channel_identities',
-        'conversation_slots', 'handoff_episodes', 'ad_attributions', 'order_payment_submissions',
+        'conversation_slots', 'handoff_episodes', 'ad_attributions', 'order_payment_submissions', 'system_audit_logs',
     ];
 
     private const MYSQL_UNKNOWN_DATABASE = 1049;

@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
+use App\Application\Conversations\Turns\ConversationTurns;
+use App\Application\Conversations\Turns\TurnQueue;
 use App\Domain\Catalog\Models\Product;
 use App\Domain\Catalog\Models\ProductSource;
 use App\Domain\Catalog\Models\ProductVariant;
 use App\Domain\Channels\Models\Channel;
 use App\Domain\Conversations\Models\Conversation;
+use App\Domain\Conversations\Models\Message;
 use App\Domain\Customers\Models\ChannelIdentity;
 use App\Domain\Customers\Models\Customer;
 use App\Domain\Orders\Models\Order;
@@ -149,6 +152,20 @@ abstract class PlatformTestCase extends TestCase
 
         $this->signIn($user)->post('/invitation', ['token' => parse_url($link, PHP_URL_FRAGMENT)])->assertRedirect('/invitation');
         $this->postJson('/invitation/accept')->assertOk()->assertJsonPath('tenant_id', $tenantId);
+    }
+
+    /**
+     * The AI answers this chat now, in the way it does in production, without the webhook in front of it.
+     *
+     * @return array{outcome: string, message: ?Message}
+     */
+    protected function aiAnswers(Conversation $conversation): array
+    {
+        config()->set(['messaging.auto_reply' => 'ai', 'messaging.quiet_seconds' => 0]);
+        app(TurnQueue::class)->mark($conversation->fresh());
+        $outcome = app(ConversationTurns::class)->answer((int) $conversation->id);
+
+        return ['outcome' => $outcome, 'message' => $outcome === 'reply_saved' ? $conversation->messages()->where('role', 'assistant')->latest('id')->first() : null];
     }
 
     /** Changes when any row in any table is added, removed or changed. */

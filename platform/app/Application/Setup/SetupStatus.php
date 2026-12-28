@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\Setup;
 
+use App\Application\Messaging\AutoReply;
+use App\Application\Messaging\MessagingSettings;
 use App\Domain\Channels\Models\Channel;
 use App\Domain\Orders\Models\DeliveryZone;
 use App\Domain\Tenancy\Models\AiProviderConfig;
@@ -28,6 +30,8 @@ final class SetupStatus
         'handoff_timeout' => ['Reply time limit', 'No apology is sent when a person takes long to reply.', null],
         'ai_key' => ['AI key', 'The AI is off. People handle the chats.', 'AI replies'],
     ];
+
+    public function __construct(private readonly MessagingSettings $messaging) {}
 
     /** @return list<array{key: string, label: string, is_missing: bool, default: string, blocks: ?string}> */
     public function for(int $tenantId, int $shopId): array
@@ -68,13 +72,17 @@ final class SetupStatus
     }
 
     /**
-     * Two server settings let something answer without a merchant's key. Saying "the AI is off" would then be wrong.
+     * The settings of this server decide who answers at all, and may answer without a merchant's key.
      *
      * @return array{default?: string, blocks?: ?string}
      */
     private function withoutAiKey(): array
     {
+        $answeredBy = $this->messaging->autoReply();
+
         return match (true) {
+            $answeredBy === AutoReply::Off => ['default' => 'Automatic replies are switched off on this server. People handle the chats.'],
+            $answeredBy === AutoReply::Fixed => ['default' => 'Every customer gets the same fixed text of this server. The AI is off.'],
             config('ai.provider') !== 'gemini' => ['default' => 'Built-in test answers are used. No real AI is connected.', 'blocks' => 'Real AI replies'],
             trim((string) config('ai.gemini.key')) !== '' => ['default' => 'The AI answers with the key of this platform.', 'blocks' => null],
             default => [],

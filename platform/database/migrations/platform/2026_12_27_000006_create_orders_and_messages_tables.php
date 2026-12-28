@@ -119,8 +119,14 @@ return new class extends Migration
             $table->unsignedBigInteger('channel_id')->nullable();
             $table->unsignedBigInteger('order_id')->nullable();
             $table->string('role', 16);
-            $table->text('body');
-            $table->string('channel_message_id', 191)->nullable();
+            $table->mediumText('body');
+            // Images, voice notes and so on: type and reference only, never the file.
+            $table->json('attachments')->nullable();
+            // Milliseconds since 1970 by the clock of the channel. Messages are shown in this order, then by ID.
+            $table->unsignedBigInteger('sent_at_ms');
+            // Automatic replies: the newest customer message this one answers.
+            $table->unsignedBigInteger('read_through_message_id')->nullable();
+            $table->string('channel_message_id', 191)->collation('utf8mb4_bin')->nullable();
             $table->string('client_message_id', 191)->nullable();
             $table->string('delivery_status', 32)->default('pending');
             $table->json('metadata')->nullable();
@@ -129,6 +135,7 @@ return new class extends Migration
             $table->unique(['tenant_id', 'channel_id', 'channel_message_id'], 'uq_msg_ch_dedup');
             $table->unique(['conversation_id', 'client_message_id'], 'uq_msg_client_dedup');
             $table->index(['tenant_id', 'shop_id', 'conversation_id'], 'idx_msg_lookup');
+            $table->index(['conversation_id', 'sent_at_ms', 'id'], 'idx_msg_order');
             $table->foreign(['conversation_id', 'tenant_id'], 'fk_msg_conv_tenant')
                 ->references(['id', 'tenant_id'])->on('conversations')->restrictOnDelete();
             $table->foreign(['shop_id', 'tenant_id'], 'fk_msg_shop_tenant')

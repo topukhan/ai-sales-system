@@ -1,0 +1,42 @@
+export type InboxStatus = 'open' | 'waiting_customer' | 'waiting_merchant' | 'closed';
+export type HandlingMode = 'ai' | 'human';
+export type MessageRole = 'customer' | 'assistant' | 'merchant' | 'system';
+export type AttachmentType = 'image' | 'audio' | 'video' | 'file' | 'sticker' | 'location' | 'unknown';
+export type StatusFilter = '' | 'open' | 'human' | 'waiting_merchant' | 'closed';
+
+export interface ConversationSummary {
+  id: number;
+  channel_type: string;
+  customer_label: string;
+  inbox_status: InboxStatus;
+  handling_mode: HandlingMode;
+  assigned_user_id: number | null;
+  waiting_reason: string | null;
+  takeover_status: string;
+  timeout_apology_status: string;
+}
+
+export interface AdReference { source: string | null; ad_id: string | null; title: string | null; ref: string | null }
+export interface Message {
+  id: number;
+  role: MessageRole;
+  body: string;
+  attachments: { type: AttachmentType }[];
+  delivery_status: string;
+  created_at: string;
+}
+export interface Assignee { user_id: number; name: string; role: string }
+
+export interface ConversationDetail {
+  conversation: ConversationSummary & { ad_reference: AdReference | null };
+  messages: Message[];
+  authorized_assignees: Assignee[];
+}
+
+export interface PageInfo { current_page: number; last_page: number; total: number }
+export interface ConversationPage {
+  unanswered_handoff_count: number;
+  unprocessed_messages: number;
+  data: ConversationSummary[];
+  meta: PageInfo;
+}

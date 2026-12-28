@@ -25,10 +25,23 @@ return new class extends Migration
             $table->timestamp('visitor_token_expires_at')->nullable();
             $table->unsignedBigInteger('last_read_message_id')->nullable();
             $table->timestamp('last_customer_message_at')->nullable();
+            // Why the chat waits for a person, when no handoff says so.
+            $table->string('waiting_reason', 64)->nullable();
+            // Customer messages up to this one are done: answered automatically, or handled by a person.
+            $table->unsignedBigInteger('answered_through_message_id')->default(0);
+            // An automatic reply is wanted: since when, not before when, and who prepares it right now.
+            $table->timestamp('needs_reply_since')->nullable();
+            $table->timestamp('reply_due_at')->nullable();
+            $table->char('turn_claim', 36)->nullable();
+            $table->timestamp('turn_claimed_until')->nullable();
+            $table->unsignedSmallInteger('turn_attempts')->default(0);
+            // When the scheduler looks after this turn. Null: there is none.
+            $table->timestamp('turn_next_check_at')->nullable();
             $table->timestamps();
 
             $table->unique(['id', 'tenant_id'], 'uq_conv_id_tenant');
             $table->index(['tenant_id', 'shop_id', 'handling_mode', 'inbox_status'], 'idx_conv_inbox');
+            $table->index('turn_next_check_at', 'idx_conv_turn_check');
             $table->foreign(['shop_id', 'tenant_id'], 'fk_conv_shop_tenant')
                 ->references(['id', 'tenant_id'])->on('shops')->restrictOnDelete();
             $table->foreign(['channel_id', 'tenant_id'], 'fk_conv_channel_tenant')

@@ -32,9 +32,17 @@ class Conversation extends Model
         'visitor_token_expires_at',
         'last_read_message_id',
         'last_customer_message_at',
+        'waiting_reason',
+        'answered_through_message_id',
+        'needs_reply_since',
+        'reply_due_at',
+        'turn_claim',
+        'turn_claimed_until',
+        'turn_attempts',
+        'turn_next_check_at',
     ];
 
-    protected $hidden = ['visitor_token_hash'];
+    protected $hidden = ['visitor_token_hash', 'turn_claim', 'turn_claimed_until', 'turn_attempts', 'turn_next_check_at'];
 
     /** @return array<string, string> */
     protected function casts(): array
@@ -42,6 +50,10 @@ class Conversation extends Model
         return [
             'visitor_token_expires_at' => 'datetime',
             'last_customer_message_at' => 'datetime',
+            'needs_reply_since' => 'datetime',
+            'reply_due_at' => 'datetime',
+            'turn_claimed_until' => 'datetime',
+            'turn_next_check_at' => 'datetime',
         ];
     }
 

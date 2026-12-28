@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Conversations;
 
 use App\Application\Audit\AuditedTransaction;
+use App\Application\Conversations\Turns\TurnQueue;
 use App\Application\Tenancy\TenantContextResolver;
 use App\Application\Tenancy\TenantLock;
 use App\Domain\Audit\AuditEntry;
@@ -16,8 +17,6 @@ use App\Domain\Conversations\Exceptions\DomainTransitionException;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
-use App\Domain\Tenancy\Models\ShopPolicy;
-use Illuminate\Support\Str;
 
 final class InboxActionService
 {
@@ -26,6 +25,7 @@ final class InboxActionService
         private readonly AuditedTransaction $transaction,
         private readonly TenantLock $tenantLock,
         private readonly TenantContextResolver $contexts,
+        private readonly HandoffOpener $handoffs,
     ) {}
 
     public function assign(int $tenantId, int $shopId, int $conversationId, ?int $targetUserId, int $actorUserId): Conversation
@@ -149,38 +149,7 @@ final class InboxActionService
             $this->reject($conversation, $actorUserId, 'human_on_closed', 'Reopen closed conversation before switching to HUMAN mode.');
         }
 
-        $conversation->update([
-            'handling_mode' => HandlingMode::Human->value,
-            'conversation_mode' => 'handoff',
-            'inbox_status' => InboxStatus::WaitingMerchant->value,
-        ]);
-
-        $hasOpenEpisode = HandoffEpisode::query()
-            ->where('tenant_id', $conversation->tenant_id)
-            ->where('shop_id', $conversation->shop_id)
-            ->where('conversation_id', $conversation->id)
-            ->whereNull('resolved_at')
-            ->exists();
-
-        if (! $hasOpenEpisode) {
-            $timeoutMinutes = ShopPolicy::query()
-                ->where('tenant_id', $conversation->tenant_id)
-                ->where('shop_id', $conversation->shop_id)
-                ->value('handoff_timeout_minutes');
-
-            HandoffEpisode::query()->create([
-                'tenant_id' => $conversation->tenant_id,
-                'shop_id' => $conversation->shop_id,
-                'conversation_id' => $conversation->id,
-                'episode_id' => (string) Str::uuid(),
-                'reason' => 'manual_takeover',
-                'triggered_by' => 'merchant',
-                'started_at' => now(),
-                'timeout_at' => $timeoutMinutes !== null && (int) $timeoutMinutes > 0
-                    ? now()->addMinutes((int) $timeoutMinutes)
-                    : null,
-            ]);
-        }
+        $this->handoffs->open($conversation, 'manual_takeover', 'merchant');
 
         $this->audit((int) $conversation->tenant_id, (int) $conversation->shop_id, $actorUserId, 'handoff.mode_toggled', (int) $conversation->id, [
             'handling_mode' => HandlingMode::Human->value,
@@ -201,9 +170,13 @@ final class InboxActionService
             ->update(['resolved_at' => now()]);
 
         $conversation->update([
+            ...TurnQueue::none(),
+            // What came before was the person's business. The AI answers from the next message on.
+            'answered_through_message_id' => (int) $conversation->messages()->max('id'),
             'handling_mode' => HandlingMode::Ai->value,
             'conversation_mode' => 'browsing',
             'inbox_status' => InboxStatus::Open->value,
+            'waiting_reason' => null,
         ]);
 
         $this->audit(
@@ -231,7 +204,7 @@ final class InboxActionService
             ->whereNull('resolved_at')
             ->update(['resolved_at' => now()]);
 
-        $conversation->update(['inbox_status' => InboxStatus::Closed->value]);
+        $conversation->update([...TurnQueue::none(), 'inbox_status' => InboxStatus::Closed->value, 'waiting_reason' => null]);
 
         $this->audit((int) $conversation->tenant_id, (int) $conversation->shop_id, $actorUserId, 'conversation.closed', (int) $conversation->id, [
             'inbox_status' => InboxStatus::Closed->value,

@@ -16,26 +16,9 @@ final class RequestProcess
     /** @param  list<array{string, string, array<string, mixed>}>  $requests  [method, uri, data], sent after logging in. */
     public function __construct(User $user, array $requests)
     {
-        $database = config('database.connections.mysql');
         $login = ['POST', '/login', ['email' => $user->email, 'password' => 'secret1234']];
 
-        $this->process = new Process([PHP_BINARY, __DIR__.'/send-requests.php', json_encode([$login, ...$requests], JSON_THROW_ON_ERROR)], base_path(), [
-            'APP_ENV' => 'testing',
-            'APP_LEGACY_V1' => 'false',
-            'DB_CONNECTION' => 'mysql',
-            'DB_URL' => '',
-            'DB_HOST' => (string) $database['host'],
-            'DB_PORT' => (string) $database['port'],
-            'DB_DATABASE' => (string) $database['database'],
-            'DB_USERNAME' => (string) $database['username'],
-            'DB_PASSWORD' => (string) $database['password'],
-            'CACHE_STORE' => 'array',
-            'LOG_CHANNEL' => 'null',
-            'MAIL_MAILER' => 'array',
-            'QUEUE_CONNECTION' => 'sync',
-            'SESSION_DRIVER' => 'array',
-            'BCRYPT_ROUNDS' => '4',
-        ]);
+        $this->process = new Process([PHP_BINARY, __DIR__.'/send-requests.php', json_encode([$login, ...$requests], JSON_THROW_ON_ERROR)], base_path(), AppProcess::environment());
         $this->process->setTimeout(60);
         $this->process->start();
     }

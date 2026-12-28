@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Application\Conversations;
 
+use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Tenancy\Enums\ScopeType;
 use App\Domain\Tenancy\Models\TenantMembership;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 
 final class InboxQueryService
 {
@@ -56,6 +58,9 @@ final class InboxQueryService
 
         return [
             'unanswered_handoff_count' => $unansweredHandoffCount,
+            // Every attempt failed. The customer wrote, but it is in no chat: look at the channel itself.
+            'unprocessed_messages' => WebhookEvent::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)
+                ->where('status', WebhookEvent::FAILED_PERMANENT)->whereNotNull('content_stored_at')->count(),
             'data' => $items,
             'meta' => [
                 'current_page' => $paginator->currentPage(),
@@ -87,10 +92,13 @@ final class InboxQueryService
             ->where('tenant_id', $tenantId)
             ->where('shop_id', $shopId)
             ->where('conversation_id', $conversation->id)
+            ->orderByDesc('sent_at_ms')
             ->orderByDesc('id');
 
         if ($beforeMessageId !== null && $beforeMessageId > 0) {
-            $msgQuery->where('id', '<', $beforeMessageId);
+            $before = Message::query()->where('conversation_id', $conversation->id)->findOrFail($beforeMessageId, ['id', 'sent_at_ms']);
+            $msgQuery->where(fn (Builder $older): Builder => $older->where('sent_at_ms', '<', $before->sent_at_ms)
+                ->orWhere(fn (Builder $same): Builder => $same->where('sent_at_ms', $before->sent_at_ms)->where('id', '<', $before->id)));
         }
 
         $rows = $msgQuery->limit($messageLimit + 1)->get();
@@ -99,13 +107,15 @@ final class InboxQueryService
         $nextBeforeId = $hasMore && $slice->isNotEmpty() ? (int) $slice->first()->id : null;
 
         return [
-            'conversation' => $this->formatSummary($conversation),
+            'conversation' => [...$this->formatSummary($conversation), 'ad_reference' => $this->adReference($conversation)],
             'messages' => $slice->map(fn (Message $m): array => [
                 'id' => (int) $m->id,
                 'role' => (string) $m->role,
                 'body' => (string) $m->body,
+                // Only what it is. Where it is came from outside and is not given to a browser.
+                'attachments' => array_map(static fn (array $attachment): array => ['type' => $attachment['type']], $m->attachments ?? []),
                 'delivery_status' => (string) $m->delivery_status,
-                'created_at' => $m->created_at?->toIso8601String(),
+                'created_at' => Carbon::createFromTimestampMsUTC($m->sent_at_ms)->toIso8601String(),
             ])->all(),
             'history_meta' => [
                 'has_more' => $hasMore,
@@ -160,10 +170,24 @@ final class InboxQueryService
             'handling_mode' => (string) $conversation->handling_mode,
             'conversation_mode' => (string) $conversation->conversation_mode,
             'assigned_user_id' => $conversation->assigned_user_id !== null ? (int) $conversation->assigned_user_id : null,
+            'waiting_reason' => $conversation->waiting_reason,
             'takeover_status' => $this->resolveTakeoverStatus($conversation, $activeEpisode),
             'timeout_apology_status' => $this->resolveTimeoutApologyStatus($activeEpisode),
             'last_customer_message_at' => $conversation->last_customer_message_at?->toIso8601String(),
             'updated_at' => $conversation->updated_at?->toIso8601String(),
+        ];
+    }
+
+    /** @return ?array{source: ?string, ad_id: ?string, title: ?string, ref: ?string} The advertisement or link the customer came from last. */
+    private function adReference(Conversation $conversation): ?array
+    {
+        $ad = $conversation->adAttributions()->latest('id')->first();
+
+        return $ad === null ? null : [
+            'source' => $ad->source,
+            'ad_id' => $ad->ad_id,
+            'title' => $ad->referral_payload['title'] ?? null,
+            'ref' => $ad->referral_payload['ref'] ?? null,
         ];
     }
 

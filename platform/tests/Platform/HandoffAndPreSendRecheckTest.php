@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
-use App\Application\Ai\SalesConversationOrchestrator;
 use App\Application\Conversations\InboxActionService;
 use App\Application\Conversations\Jobs\ProcessHandoffTimeoutJob;
 use App\Domain\Ai\Contracts\AiGatewayContract;
@@ -16,11 +15,13 @@ use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Tenancy\Context\ContextStore;
-use App\Domain\Tenancy\Jobs\Middleware\EnsureJobTenantContext;
 use Illuminate\Support\Str;
+use Tests\Support\SendsWebhooks;
 
 class HandoffAndPreSendRecheckTest extends PlatformTestCase
 {
+    use SendsWebhooks;
+
     public function test_ch02_ch03_human_and_closed_block_ai_and_in_flight_takeover_or_close_aborts_send(): void
     {
         $a = $this->seedTenantFixture('race');
@@ -45,14 +46,14 @@ class HandoffAndPreSendRecheckTest extends PlatformTestCase
         });
 
         $a['conversation']->update(['handling_mode' => 'human']);
-        $mHuman = $this->customerMsg($a, 'Hello?');
-        $r1 = app(SalesConversationOrchestrator::class)->orchestrate($a['tenant']->id, $a['shop']->id, $a['conversation']->id, $mHuman->id);
+        $this->customerMsg($a, 'Hello?');
+        $r1 = $this->aiAnswers($a['conversation']);
         $this->assertSame('blocked_human', $r1['outcome']);
         $this->assertSame(0, $aiCalls);
 
         $a['conversation']->update(['handling_mode' => 'ai', 'inbox_status' => 'closed']);
-        $mClosed = $this->customerMsg($a, 'Reopen?');
-        $r2 = app(SalesConversationOrchestrator::class)->orchestrate($a['tenant']->id, $a['shop']->id, $a['conversation']->id, $mClosed->id);
+        $this->customerMsg($a, 'Reopen?');
+        $r2 = $this->aiAnswers($a['conversation']);
         $this->assertSame('blocked_closed', $r2['outcome']);
         $this->assertSame(0, $aiCalls);
 
@@ -71,8 +72,8 @@ class HandoffAndPreSendRecheckTest extends PlatformTestCase
             }
         });
 
-        $mRace1 = $this->customerMsg($a, 'Price?');
-        $r3 = app(SalesConversationOrchestrator::class)->orchestrate($a['tenant']->id, $a['shop']->id, $a['conversation']->id, $mRace1->id);
+        $this->customerMsg($a, 'Price?');
+        $r3 = $this->aiAnswers($a['conversation']);
         $this->assertSame('aborted_human_takeover', $r3['outcome']);
         $this->assertSame(0, Message::query()->where('conversation_id', $a['conversation']->id)->where('role', 'assistant')->count());
         $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.reply_aborted_human_takeover')->exists());
@@ -92,8 +93,8 @@ class HandoffAndPreSendRecheckTest extends PlatformTestCase
             }
         });
 
-        $mRace2 = $this->customerMsg($a, 'Price?');
-        $r4 = app(SalesConversationOrchestrator::class)->orchestrate($a['tenant']->id, $a['shop']->id, $a['conversation']->id, $mRace2->id);
+        $this->customerMsg($a, 'Price?');
+        $r4 = $this->aiAnswers($a['conversation']);
         $this->assertSame('aborted_closed', $r4['outcome']);
         $this->assertSame(0, Message::query()->where('conversation_id', $a['conversation']->id)->where('role', 'assistant')->count());
         $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.reply_aborted_closed')->exists());
@@ -115,15 +116,15 @@ class HandoffAndPreSendRecheckTest extends PlatformTestCase
             'started_at' => now()->subMinutes(20), 'timeout_at' => now()->subMinutes(5),
         ]);
 
-        // CH-04 & CH-05: Timeout job sends exactly ONE idempotent apology, NEVER reopens HUMAN->AI, clears ContextStore.
+        // CH-04 & CH-05: Timeout job saves exactly ONE idempotent apology, NEVER reopens HUMAN->AI, clears ContextStore.
         $job = new ProcessHandoffTimeoutJob($a['tenant']->id, $a['shop']->id, $ep1->id, 'corr-p03-1');
         $this->runThroughMiddleware($job);
         $this->runThroughMiddleware($job);
 
         $this->assertSame(1, Message::query()->where('conversation_id', $a['conversation']->id)->where('role', 'system')->count());
         $this->assertSame('human', $a['conversation']->fresh()->handling_mode, 'P03: timeout MUST NEVER auto-switch HUMAN -> AI.');
-        $this->assertNotNull($ep1->fresh()->apology_sent_at);
-        $this->assertSame(1, AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'handoff.apology_sent')->count());
+        $this->assertNull($ep1->fresh()->apology_sent_at, 'Saved is not sent.');
+        $this->assertSame(1, AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'handoff.apology_saved')->count());
         $this->assertNull(app(ContextStore::class)->tenant());
 
         // CH-06: Human manual reply BEFORE timeout suppresses apology completely.
@@ -151,11 +152,5 @@ class HandoffAndPreSendRecheckTest extends PlatformTestCase
             'conversation_id' => $fixture['conversation']->id, 'channel_id' => $fixture['channel']->id,
             'role' => 'customer', 'body' => $body, 'delivery_status' => 'received',
         ]);
-    }
-
-    private function runThroughMiddleware(object $job): void
-    {
-        $middleware = new EnsureJobTenantContext(app(ContextStore::class));
-        $middleware->handle($job, fn (object $j) => app()->call([$j, 'handle']));
     }
 }

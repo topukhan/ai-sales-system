@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
-use App\Application\Ai\SalesConversationOrchestrator;
 use App\Application\Conversations\HandoffTimeoutService;
 use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Channels\Models\WebhookEvent;
@@ -63,7 +62,7 @@ class SetupStatusTest extends ShopSetupTestCase
 
         $this->postJson("{$this->shop}/channels", ['type' => 'messenger', 'name' => 'Page', 'external_identifier' => '100200300'])->assertCreated();
         $this->assertSet('channel');
-        $this->inboundMessenger('100200300')->assertJsonPath('queued', 1);
+        $this->inboundMessenger('100200300')->assertJsonPath('saved', 1);
         $this->assertSame(1, WebhookEvent::query()->count());
     }
 
@@ -163,11 +162,11 @@ class SetupStatusTest extends ShopSetupTestCase
         Http::assertNothingSent();
         // The check knows a few words in Latin letters only. This gap is in the AI part; the page must not hide it.
         $this->fakeAiAnswer();
-        $this->assertSame('sent', $this->customerAsks('ফেরত দেওয়া যাবে?'));
+        $this->assertSame('reply_saved', $this->customerAsks('ফেরত দেওয়া যাবে?'));
 
         $this->putJson("{$this->shop}/policy", ['refund_policy_text' => 'Exchange within 7 days.'])->assertOk();
         $this->assertSet('refund_policy');
-        $this->assertSame('sent', $this->customerAsks('What is your refund policy?'));
+        $this->assertSame('reply_saved', $this->customerAsks('What is your refund policy?'));
         Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->body(), 'Exchange within 7 days.'));
 
         $this->putJson("{$this->shop}/policy", ['refund_policy_text' => ''])->assertOk();
@@ -194,9 +193,10 @@ class SetupStatusTest extends ShopSetupTestCase
     {
         config()->set('ai.provider', 'gemini');
         config()->set('ai.gemini.key', null);
+        config()->set('messaging.auto_reply', 'ai');
         $this->assertMissing('ai_key', 'The AI is off. People handle the chats.', 'AI replies');
 
-        $this->assertSame('fail_closed_ai_unavailable', $this->customerAsks('How much is it?'));
+        $this->assertSame('handoff_ai_missing_credentials', $this->customerAsks('How much is it?'));
         $this->assertSame('human', $this->a['conversation']->fresh()->handling_mode);
         $this->assertSame(0, Message::query()->where('role', 'assistant')->count());
         Http::assertNothingSent();
@@ -207,7 +207,7 @@ class SetupStatusTest extends ShopSetupTestCase
         $this->putJson("{$this->shop}/secrets", ['provider' => 'gemini', 'api_key' => 'fake-ai-key-0000000001'])->assertOk();
         $this->assertSet('ai_key');
         $this->fakeAiAnswer();
-        $this->assertSame('sent', $this->customerAsks('How much is it?'));
+        $this->assertSame('reply_saved', $this->customerAsks('How much is it?'));
         Http::assertSent(fn (ClientRequest $request): bool => $request->hasHeader('x-goog-api-key', 'fake-ai-key-0000000001'));
     }
 
@@ -215,17 +215,26 @@ class SetupStatusTest extends ShopSetupTestCase
     public function test_the_page_says_when_something_else_answers_without_a_key(): void
     {
         config()->set('ai.provider', 'fake');
+        config()->set('messaging.auto_reply', 'ai');
         $this->assertMissing('ai_key', 'Built-in test answers are used. No real AI is connected.', 'Real AI replies');
-        $this->assertSame('sent', $this->customerAsks("How much is {$this->a['product']->name}?"));
+        $this->assertSame('reply_saved', $this->customerAsks("How much is {$this->a['product']->name}?"));
         Http::assertNothingSent();
 
         config()->set('ai.provider', 'gemini');
         config()->set('ai.gemini.key', 'fake-platform-key');
         $this->assertMissing('ai_key', 'The AI answers with the key of this platform.', null);
         $this->fakeAiAnswer();
-        $this->assertSame('sent', $this->customerAsks('How much is it?'));
+        $this->assertSame('reply_saved', $this->customerAsks('How much is it?'));
         Http::assertSent(fn (ClientRequest $request): bool => $request->hasHeader('x-goog-api-key', 'fake-platform-key'));
         $this->assertStringNotContainsString('fake-platform-key', (string) $this->setupPage()->getContent());
+    }
+
+    public function test_the_page_says_when_this_server_does_not_let_the_ai_answer(): void
+    {
+        $this->assertMissing('ai_key', 'Automatic replies are switched off on this server. People handle the chats.', 'AI replies');
+
+        config()->set(['messaging.auto_reply' => 'fixed', 'messaging.auto_reply_text' => 'We will answer soon.']);
+        $this->assertMissing('ai_key', 'Every customer gets the same fixed text of this server. The AI is off.', 'AI replies');
     }
 
     public function test_only_a_key_the_ai_can_use_counts(): void
@@ -264,14 +273,13 @@ class SetupStatusTest extends ShopSetupTestCase
 
     private function customerAsks(string $text): string
     {
-        $this->a['conversation']->fresh()->update(['handling_mode' => 'ai', 'inbox_status' => 'open']);
-        $message = Message::query()->create([
+        $this->patchJson("{$this->shop}/inbox/conversations/{$this->a['conversation']->id}/status", ['status' => 'ai'])->assertOk();
+        Message::query()->create([
             ...$this->a['conversation']->only(['tenant_id', 'shop_id', 'channel_id']), 'conversation_id' => $this->a['conversation']->id,
             'role' => 'customer', 'body' => $text, 'delivery_status' => 'received',
         ]);
 
-        return app(SalesConversationOrchestrator::class)
-            ->orchestrate($this->a['tenant']->id, $this->a['shop']->id, $this->a['conversation']->id, $message->id)['outcome'];
+        return $this->aiAnswers($this->a['conversation'])['outcome'];
     }
 
     private function processHandoff(): string

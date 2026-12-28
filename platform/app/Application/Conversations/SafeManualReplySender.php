@@ -30,10 +30,9 @@ final class SafeManualReplySender implements OutboundReplySender
 
                 return 'skipped_window_expired';
             }
-
-            return 'queued';
         }
 
-        return 'sent';
+        // Nothing sends it yet, and nobody may read here that it was sent.
+        return 'pending';
     }
 }

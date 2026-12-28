@@ -12,9 +12,8 @@ use App\Domain\Tenancy\Models\ShopPolicy;
 use App\Domain\Tenancy\Models\Tenant;
 use App\Domain\Tenancy\Models\TenantInvitation;
 use App\Domain\Tenancy\Models\TenantMembership;
-use Closure;
-use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\HoldsLocks;
 use Tests\Support\RequestProcess;
 
 /**
@@ -25,20 +24,7 @@ use Tests\Support\RequestProcess;
  */
 class SameMomentTest extends PlatformTestCase
 {
-    /** @var list<RequestProcess> */
-    private array $processes = [];
-
-    protected function tearDown(): void
-    {
-        while (DB::transactionLevel() > 0) {
-            DB::rollBack();
-        }
-        foreach ($this->processes as $process) {
-            $process->stop();
-        }
-
-        parent::tearDown();
-    }
+    use HoldsLocks;
 
     /** @return array<string, array{string, string, list<int>}> */
     public static function changesToTwoOwners(): array
@@ -203,70 +189,6 @@ class SameMomentTest extends PlatformTestCase
             ['POST', '/merchant/tenant/switch', ['tenant_id' => $actor->tenant_id]],
             [$method, $uri, $data],
         ]);
-    }
-
-    /**
-     * Starts the requests in the given order while the row is locked. The next one starts when the one before it waits.
-     *
-     * @param  array<string, int>  $row
-     * @param  array<array-key, Closure(): RequestProcess>  $requests
-     * @return array<array-key, array{status: int, body: string}>
-     */
-    private function whileHolding(string $table, array $row, array $requests): array
-    {
-        DB::beginTransaction();
-        DB::table($table)->where($row)->lockForUpdate()->sole();
-
-        $started = [];
-        foreach ($requests as $name => $request) {
-            $this->processes[] = $started[$name] = $request();
-            $this->waitUntilBlocked(count($started), $started[$name]);
-        }
-
-        DB::commit();
-
-        return array_map(fn (RequestProcess $process): array => $process->answer(), $started);
-    }
-
-    private function waitUntilBlocked(int $count, RequestProcess $latest): void
-    {
-        $deadline = microtime(true) + 20;
-        do {
-            $blocked = $this->blockedConnections();
-            if ($blocked === $count) {
-                return;
-            }
-            if (! $latest->isRunning()) {
-                $this->fail('The request finished without waiting for the lock: '.json_encode($latest->answer()));
-            }
-            usleep(10_000);
-        } while (microtime(true) < $deadline);
-
-        $this->fail("Expected {$count} requests to wait for a lock, saw {$blocked}.");
-    }
-
-    /**
-     * How many connections to this database wait for a row lock right now, from a live source on each server.
-     * information_schema.INNODB_TRX has both, but as a cache that test runs side by side keep from refreshing.
-     */
-    private function blockedConnections(): int
-    {
-        if (! str_contains((string) DB::selectOne('SELECT VERSION() AS v')->v, 'MariaDB')) {
-            return (int) DB::selectOne(
-                "SELECT COUNT(DISTINCT l.THREAD_ID) AS n FROM performance_schema.data_locks l
-                 JOIN performance_schema.threads t ON t.THREAD_ID = l.THREAD_ID
-                 WHERE l.LOCK_STATUS = 'WAITING' AND t.PROCESSLIST_DB = DATABASE()",
-            )->n;
-        }
-
-        $waiting = [];
-        foreach (explode('---TRANSACTION ', (string) DB::selectOne('SHOW ENGINE INNODB STATUS')->Status) as $transaction) {
-            if (preg_match('/^LOCK WAIT .*^MariaDB thread id (\d+)/ms', $transaction, $match) === 1) {
-                $waiting[] = (int) $match[1];
-            }
-        }
-
-        return DB::table('information_schema.PROCESSLIST')->where('DB', DB::getDatabaseName())->whereIn('ID', $waiting)->count();
     }
 
     /**

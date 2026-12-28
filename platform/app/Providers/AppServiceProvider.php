@@ -8,10 +8,14 @@ use App\Ai\GeminiProvider;
 use App\Application\Ai\SalesConversationOrchestrator;
 use App\Application\Audit\AuditedTransaction;
 use App\Application\Conversations\SafeManualReplySender;
+use App\Application\Conversations\Turns\FixedTextResponder;
+use App\Application\Conversations\Turns\NoResponder;
+use App\Application\Messaging\AutoReply;
+use App\Application\Messaging\MessagingSettings;
 use App\Domain\Ai\Contracts\AiGatewayContract;
 use App\Domain\Catalog\Contracts\ProductSourceResolver;
-use App\Domain\Conversations\Contracts\InboundAutomationDispatcher;
 use App\Domain\Conversations\Contracts\OutboundReplySender;
+use App\Domain\Conversations\Contracts\TurnResponder;
 use App\Domain\Tenancy\Authorization\RoleScopeAuthorizer;
 use App\Domain\Tenancy\Context\ContextStore;
 use App\Domain\Tenancy\Enums\Permission;
@@ -40,7 +44,11 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(MessengerClient::class, GraphMessengerClient::class);
         $this->app->bind(ProductSourceResolver::class, ProductSourceAdapterResolver::class);
         $this->app->bind(AiGatewayContract::class, fn () => config('ai.provider') === 'gemini' ? new HttpGeminiAiGateway : new FakeAiGateway);
-        $this->app->bind(InboundAutomationDispatcher::class, SalesConversationOrchestrator::class);
+        $this->app->bind(TurnResponder::class, fn ($app): TurnResponder => match ($app->make(MessagingSettings::class)->autoReply()) {
+            AutoReply::Off => new NoResponder,
+            AutoReply::Fixed => new FixedTextResponder($app->make(MessagingSettings::class)->autoReplyText()),
+            AutoReply::Ai => $app->make(SalesConversationOrchestrator::class),
+        });
         $this->app->bind(OutboundReplySender::class, SafeManualReplySender::class);
         // Shared, so that a change made inside another change knows it is not the outermost one.
         $this->app->scoped(AuditedTransaction::class);

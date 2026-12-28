@@ -36,18 +36,28 @@ return new class extends Migration
             $table->unsignedBigInteger('channel_id')->nullable();
             $table->unsignedBigInteger('product_source_id')->nullable();
             $table->string('event_source', 32);
-            $table->string('external_event_id', 191);
+            $table->string('kind', 16)->nullable();
+            // Binary: the IDs of Meta tell upper and lower case apart.
+            $table->string('external_event_id', 191)->collation('utf8mb4_bin');
             $table->string('verification_status', 16);
             $table->string('status', 32)->default('received');
             $table->char('payload_hash', 64);
             $table->timestamp('received_at');
             $table->timestamp('processed_at')->nullable();
             $table->string('error_code', 64)->nullable();
+            $table->longText('encrypted_content')->nullable();
+            // Null again once the content is erased, so the index holds only rows that still have some.
+            $table->timestamp('content_stored_at')->nullable();
+            $table->unsignedSmallInteger('attempts')->default(0);
+            // When the scheduler looks after this event again. Null: it does not.
+            $table->timestamp('next_attempt_at')->nullable();
             $table->timestamps();
 
             $table->unique(['tenant_id', 'channel_id', 'external_event_id'], 'uq_we_channel_dedup');
             $table->unique(['tenant_id', 'product_source_id', 'external_event_id'], 'uq_we_source_dedup');
             $table->index(['tenant_id', 'shop_id', 'status'], 'idx_we_tenant_shop_status');
+            $table->index('next_attempt_at', 'idx_we_next_attempt');
+            $table->index('content_stored_at', 'idx_we_content');
             $table->foreign(['shop_id', 'tenant_id'], 'fk_we_shop_tenant')
                 ->references(['id', 'tenant_id'])->on('shops')->restrictOnDelete();
             $table->foreign(['channel_id', 'tenant_id'], 'fk_we_channel_tenant')
