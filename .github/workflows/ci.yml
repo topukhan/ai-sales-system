@@ -12,7 +12,7 @@ jobs:
       - run: python3 scripts/engineering-os/test_validator.py
       - run: python3 run_fake.py
       - run: python3 eval/run_eval.py
-  platform:
+  legacy:
     runs-on: ubuntu-latest
     services:
       mysql:
@@ -38,9 +38,12 @@ jobs:
       - working-directory: platform
         run: cp .env.example .env && php artisan key:generate
       - working-directory: platform
+        env:
+          APP_LEGACY_V1: "true"
         run: php artisan test
       - working-directory: platform
         env:
+          APP_LEGACY_V1: "true"
           DB_CONNECTION: mysql
           DB_HOST: 127.0.0.1
           DB_PORT: "3306"
@@ -48,16 +51,24 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: root
         run: for i in $(seq 1 30); do php -r "try{new PDO('mysql:host=127.0.0.1;port=3306','root','root');exit(0);}catch(Exception $e){exit(1);}" && break || sleep 2; done && php artisan migrate:fresh --force
-  m2-mysql:
+  platform:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - database: mysql:8.4
+            health: mysqladmin ping -h 127.0.0.1 -uroot -proot
+          - database: mariadb:10.11
+            health: healthcheck.sh --connect --innodb_initialized
     services:
-      mysql:
-        image: mysql:8.4
+      database:
+        image: ${{ matrix.database }}
         env:
           MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: ai_sales_m2_test
+          MYSQL_DATABASE: ai_sales_platform_test
         ports: ["3306:3306"]
-        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=3s --health-retries=10
+        options: --health-cmd="${{ matrix.health }}" --health-interval=5s --health-timeout=3s --health-retries=10
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -74,18 +85,18 @@ jobs:
       - working-directory: platform
         run: cp .env.example .env && php artisan key:generate
       - working-directory: platform
-        run: ./vendor/bin/pint --test app/Domain app/Application app/Infrastructure app/Http/Controllers/M2 app/Http/Middleware/M2 app/Http/Middleware/EnsureCurrentMerchant.php routes/m2.php database/migrations/m2 tests/M2
+        run: ./vendor/bin/pint --test app/Domain app/Application app/Infrastructure app/Http/Controllers/Merchant app/Http/Middleware/Tenancy app/Http/Middleware/Webhooks app/Http/Middleware/EnsureCurrentMerchant.php app/Providers bootstrap/app.php bootstrap/providers.php config/app.php routes/merchant.php database/migrations/platform tests/Platform tests/Support
       - working-directory: platform
         env:
           DB_CONNECTION: mysql
           DB_HOST: 127.0.0.1
           DB_PORT: "3306"
-          DB_DATABASE: ai_sales_m2_test
+          DB_DATABASE: ai_sales_platform_test
           DB_USERNAME: root
           DB_PASSWORD: root
         run: |
-          for i in $(seq 1 30); do php -r "try{new PDO('mysql:host=127.0.0.1;port=3306;dbname=ai_sales_m2_test','root','root');exit(0);}catch(Exception \$e){exit(1);}" && break || sleep 2; done
-          php artisan migrate:fresh --path=database/migrations/0001_01_01_000000_create_users_table.php --path=database/migrations/0001_01_01_000001_create_cache_table.php --path=database/migrations/0001_01_01_000002_create_jobs_table.php --path=database/migrations/m2 --force
-          php artisan migrate:rollback --path=database/migrations/m2 --step=7 --force
-          php artisan migrate --path=database/migrations/m2 --force
-          ./vendor/bin/phpunit -c phpunit.m2.xml
+          for i in $(seq 1 30); do php -r "try{new PDO('mysql:host=127.0.0.1;port=3306;dbname=ai_sales_platform_test','root','root');exit(0);}catch(Exception \$e){exit(1);}" && break || sleep 2; done
+          php artisan migrate:fresh --force
+          php artisan migrate:rollback --force
+          php artisan migrate --force
+          ./vendor/bin/phpunit -c phpunit.platform.xml

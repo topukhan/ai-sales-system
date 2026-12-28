@@ -172,7 +172,7 @@ class OrderLinkedInboxTest extends TestCase {
    'body' => "Order #{$pending->id} cancelled after customer confirmation."]);
 
   $migration = require database_path(
-   'migrations/2026_12_25_000014_backfill_order_system_events.php');
+   'migrations/legacy/2026_12_25_000014_backfill_order_system_events.php');
   $migration->up();
   $migration->up(); // idempotent
 

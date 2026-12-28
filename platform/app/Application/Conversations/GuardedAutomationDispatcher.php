@@ -10,7 +10,7 @@ use App\Domain\Conversations\Models\Conversation;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Default M2.5 guarded dispatcher seam (replaced/delegated by M2.7 AI orchestrator).
+ * Default guarded dispatcher seam (replaced/delegated by the AI orchestrator).
  * Enforces P02 / ADR 0007 pre-send recheck under lockForUpdate so HUMAN or CLOSED
  * conversations can NEVER trigger automated sending even under in-flight takeover races.
  */

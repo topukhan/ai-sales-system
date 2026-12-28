@@ -19,6 +19,7 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing" force="true"/>
+        <env name="APP_LEGACY_V1" value="true" force="true"/>
         <env name="AI_PROVIDER" value="fake" force="true"/>
         <env name="GEMINI_API_KEY" value="" force="true"/>
         <env name="MESSENGER_APP_ID" value="" force="true"/>

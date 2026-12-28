@@ -8,7 +8,6 @@ use App\Domain\Channels\Models\Channel;
 use App\Domain\Tenancy\Models\Shop;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ChannelIdentity extends Model
 {
@@ -39,11 +38,5 @@ class ChannelIdentity extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class, 'customer_id');
-    }
-
-    /** @return HasMany<IdentityLinkEvent, $this> */
-    public function linkEvents(): HasMany
-    {
-        return $this->hasMany(IdentityLinkEvent::class, 'channel_identity_id');
     }
 }

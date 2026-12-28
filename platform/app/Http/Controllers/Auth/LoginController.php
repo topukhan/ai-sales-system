@@ -10,8 +10,9 @@ class LoginController extends Controller {
   $data = $r->validate(['email'=>'required|email','password'=>'required|string']);
   if (!Auth::attempt($data)) throw ValidationException::withMessages(['email'=>'Invalid credentials.']);
   $r->session()->regenerate();
-  $m = $r->user()->merchants()->first();
-  if ($m) $r->session()->put('current_merchant_id',$m->id);
+  if (config('app.legacy_v1') && $m = $r->user()->merchants()->first()) {
+   $r->session()->put('current_merchant_id',$m->id);
+  }
   return redirect('/');
  }
  public function destroy(Request $r) { Auth::logout(); $r->session()->invalidate(); $r->session()->regenerateToken(); return redirect('/login'); }

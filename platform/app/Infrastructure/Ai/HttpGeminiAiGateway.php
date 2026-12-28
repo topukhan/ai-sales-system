@@ -14,7 +14,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Stateless thin HTTP Gemini adapter chosen per M2.7 laravel/ai spike verdict:
+ * Stateless thin HTTP Gemini adapter (chosen over the laravel/ai package):
  * resolves per-merchant BYOK key strictly per call in x-goog-api-key header,
  * zero singleton worker retention across tenants, zero key in URL or logs.
  */
