@@ -69,6 +69,8 @@ A fixed reply stands in for the AI.
 | AC-R2-28 | E | One webhook holds several events and one is broken | The good ones are processed | ADR 0011 §1 |
 | AC-R2-29 | E | A signed webhook arrives for an unknown or inactive channel | `200`, nothing stored for any tenant, one audit record without message content | CI-07 |
 | AC-R2-30 | S | Evidence arrives after a delivery was marked unknown | It becomes sent; nothing is sent again | ADR 0011 §3 |
+| AC-R2-31 | C | A member is removed at the moment an AI reply, webhook or handoff timeout changes their chat | Both finish. No `500`, no lost message, chat unassigned | R1 finding |
+| AC-R2-32 | N | A merchant connects a page or number they do not control | Refused. Meta confirms control before any message is received for it | R1 finding |
 
 ## R3 — AI catalog, CSV, providers and tools
 
