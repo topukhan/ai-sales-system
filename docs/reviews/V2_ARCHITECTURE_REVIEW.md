@@ -83,7 +83,7 @@ The frontend builds here only with the web font removed, because this sandbox bl
 ### Unnecessary complexity
 
 - `conversation_mode` + free-form `conversation_slots`: nothing uses them to take an order. One `order_drafts` table is simpler.
-- `identity_link_events` and `ad_attributions` have no writers.
+- `identity_link_events` has no writer. (`ad_attributions` has none either, but it **stays**: INTENT §7 requires attribution. See section (f). An earlier version of this report listed it here by mistake.)
 - `shop` and `multi_shop` staff scopes are the same thing with a different count.
 - "M2" in permanent names (`M2Action`, `/m2/*`, `m2_tenant_id`): a milestone is not a domain.
 - Live merchant API calls while reading the catalog for chat.
@@ -127,7 +127,7 @@ Start from a new integration branch at `88ef574`, not from `main` and not by mer
 | Node | Work | Done when |
 |---|---|---|
 | **R0** | ADR 0010/0011, correct false PASS claims, new gate rule | Reviewer approves; docs only |
-| **R1** | Separate v2 database, neutral names, remove unused tables, fix 14–17, tenant/shop/channel/policy/zone setup | A new merchant can be fully set up through the app |
+| **R1** | Separate v2 database, neutral names, remove unused tables (not `ad_attributions`), fix 14–17, tenant/shop/channel/policy/zone setup | A new merchant can be fully set up through the app |
 | **R2** | Reliable in/out + Messenger sending: 2–7, 23 | Signed webhook → a fixed reply sent once, including after queue failure |
 | **R3** | AI catalog answers with real tools: 1 (read tools), 8, 9, 19, 22 | Bangla/Banglish/English cases pass, plus a real-model eval |
 | **R4** | Chat ordering and payment claims: 1 (order tools), 11–13, 18, 20 | Full chat order and screenshot claim, from webhook to inbox |
@@ -147,4 +147,36 @@ Messenger goes first because Topu's own Page already exists for testing. First c
 | Q3 | After the customer clearly says yes to the final summary, may AI create the order as *pending*, for the merchant to confirm? | Yes | R4 |
 | Q4 | Advance payment: fixed amount, percentage, or delivery charge only? | Fixed amount per shop | R4 |
 
-None of these blocks R0 or the Reviewer's reading of this report.
+| Q5 | Add the goal in section (f) to INTENT §3? | Yes, with the shorter wording | R0 wording only |
+
+None of these blocks the Reviewer's reading of this report.
+
+## (f) Proposed intent addition: sales insight
+
+Added 2026-12-28 after Topu asked whether reporting and finding business problems fit the current intent, or would only be ideas pushed in later. **Proposal only. INTENT.md is unchanged until Topu approves the wording.**
+
+**Judgement: it fits, as one goal and not as new modules.** INTENT §3 already aims to turn conversations into orders. This goal shows the merchant how well that works, using data the sale already produces.
+
+Rule: an area belongs in the product only if the sales chat or the order produces its data. Otherwise it connects through an adapter, when a merchant needs it.
+
+| Area | In the product | Outside (adapter, later or never) |
+|---|---|---|
+| Product, shopping, orders | Already the core | — |
+| Inventory | Availability status and sync | Exact stock accounting (non-goal, INTENT §5) |
+| Analytics, finding problems | Yes, from chats and orders | General business intelligence |
+| Marketing | Which ad a chat came from (INTENT §7) | Running campaigns |
+| Retention | Recognising a returning customer | Follow-up messages: channel rules and opt-out needed first |
+| Finance | Order totals, COD due, verified payments | Bookkeeping |
+| Operations | Handoff and team replies | Courier and similar tools |
+
+**Wording.** Proposed to Topu: "Show each merchant, from their own chats and orders, where sales are won or lost and what to fix." I recommend dropping "and what to fix". Chats show *where* a customer stopped, not always *why*, and advice is a separate feature.
+
+**Effect on the plan:** no new node. Reports come after the first release. R1–R4 only keep facts that cannot be recovered later:
+
+| Node | Keep | Lets a later report show |
+|---|---|---|
+| R2 | Ad referral, when the channel sends one (currently dropped); provider message time | Which ads bring orders; reply speed |
+| R3 | Products looked up; handoff reason as a fixed code linked to the message | Asked but not bought; unanswered questions |
+| R4 | Every quote version sent, never overwritten, linked to its order; customer linked to chat; cancel reason code | Customers who stopped after seeing price or delivery charge; returning customers |
+
+"Left without ordering" is calculated from a quote with no order. The system must not store a guessed reason. No analytics tables, dashboards or event pipeline are built before the first release.
