@@ -136,28 +136,31 @@ Start from a new integration branch at `88ef574`, not from `main` and not by mer
 | **R7** | External catalog background refresh: 21 | No merchant API call per chat message; order still rechecks stock |
 | **R8** | Release gate, UI handover, cutover plan | Topu decides on deploy |
 
-Proposed changes, not yet confirmed: CSV product import joins R3 (section (h)); R7 moves to after the first release.
+Confirmed by Topu: CSV product import joins R3 (section (h)); R7 moves to after the first release. Section (i) adds the edge cases each node must cover.
 
 Messenger goes first because Topu's own Page already exists for testing. First coding node after R0 is **R1**.
 
-## (e) Decisions needed from Topu (OWNER_DECISION)
+## (e) Topu's decisions
 
-| # | Question | Recommendation | Blocks |
-|---|---|---|---|
-| Q1 | v2 gets its own empty database, and v1 data is not moved? | Yes; v1 has no real users | R1 |
-| Q2 | If a merchant has no AI key, does the platform pay, or is AI off? | AI off, chats go to human | R3 |
-| Q3 | After the customer clearly says yes to the final summary, may AI create the order as *pending*, for the merchant to confirm? | Yes | R4 |
-| Q4 | Advance payment: fixed amount, percentage, or delivery charge only? | Fixed amount per shop | R4 |
-| Q5 | Add the goal in section (f) to INTENT §3? | Yes, with the shorter wording | R0 wording only |
-| Q6 | May a merchant use a *free* Gemini key for real customer chats? See section (g) | No: free key for testing, billed key for live chats | R3 go-live |
+Confirmed by Topu directly in this review session on 2026-12-28.
 
-**Status:** another session reports that Topu accepted the recommendations for Q1–Q5, and moving backup AI and R7 to later, on a call on 2026-12-28. This review has not seen that reply itself, so they stay open until Topu confirms. Q6 is new.
+| # | Decision |
+|---|---|
+| Q1 | v2 starts with a new empty database. Nothing is brought from v1 |
+| Q2 | No AI key: AI is off and people handle the chats. The design must also allow a later paid service where we supply the AI (section (i)) |
+| Q3 | AI creates a *pending* order after the customer's yes; the merchant approves it. Automatic approval may come later (section (i)) |
+| Q4 | Advance payment is set per shop: on or off, and how much. **It must never block the order flow** |
+| Q5 | The sales-insight goal is accepted. Reports come after the first release |
+| Q6 | **Any key the merchant adds is used, free or paid. We do not check or block it.** If it works, it works |
+| — | CSV import is in the first release. Backup AI and external product sync (R7) come later |
 
-None of these blocks the Reviewer's reading of this report.
+**General rules from Topu:** avoid business-specific logic; make it configurable; no flow may get stuck waiting for one step; design for edge cases, not only the happy path; tools must be useful without AI.
+
+**Still open:** Q7 and Q8 in section (i). They do not block R0–R2.
 
 ## (f) Proposed intent addition: sales insight
 
-Added 2026-12-28 after Topu asked whether reporting and finding business problems fit the current intent, or would only be ideas pushed in later. **Proposal only. INTENT.md is unchanged until Topu approves the wording.**
+Added 2026-12-28 after Topu asked whether reporting and finding business problems fit the current intent, or would only be ideas pushed in later. **Accepted by Topu on 2026-12-28. R0 adds it to INTENT.md.**
 
 **Judgement: it fits, as one goal and not as new modules.** INTENT §3 already aims to turn conversations into orders. This goal shows the merchant how well that works, using data the sale already produces.
 
@@ -173,7 +176,7 @@ Rule: an area belongs in the product only if the sales chat or the order produce
 | Finance | Order totals, COD due, verified payments | Bookkeeping |
 | Operations | Handoff and team replies | Courier and similar tools |
 
-**Wording.** Proposed to Topu: "Show each merchant, from their own chats and orders, where sales are won or lost and what to fix." I recommend dropping "and what to fix". Chats show *where* a customer stopped, not always *why*, and advice is a separate feature.
+**Wording.** "Show each merchant, from their own chats and orders, where sales are won or lost." The first draft ended with "and what to fix"; that was dropped because chats show *where* a customer stopped, not always *why*, and advice is a separate feature.
 
 **Effect on the plan:** no new node. Reports come after the first release. R1–R4 only keep facts that cannot be recovered later:
 
@@ -216,19 +219,21 @@ flowchart LR
 **Limits, and where I disagree with the proposal:**
 1. **"New file, no other change" is one step too loose.** A tool must also be listed by hand in a profile. That line is the safety check ADR 0008 requires; tools are never discovered automatically or uploaded by merchants. The core code still does not change.
 2. **ADR 0008's fixed list becomes one list per profile.** The forbidden tools stay forbidden for every profile, and a test checks this. Tenant and shop always come from the server. Price, order and payment rules stay in the domain services, so no tool or AI can bypass them.
-3. **A tool with its own AI is for merchant-side work only**, such as reports. Customer-chat tools stay plain code: a second AI call adds delay, cost and a new place to invent facts. Without a key for that provider, the tool is off.
-4. **A provider is offered to merchants only after it passes** the same contract tests and the Bangla/Banglish/English sales cases. Attaching is easy; being reliable is not automatic.
+3. **A tool with its own AI is for merchant-side work only**, such as reports. Customer-chat tools stay plain code: a second AI call adds delay, cost and a new place to invent facts. Without a key, the tool still returns its plain result; only the AI explanation is missing (section (i)).
+4. **Our provider code must pass the same contract tests. The merchant's model and key are not judged.** Safety cannot depend on a strong model: the server owns prices, orders and payments, so a weak model gives weaker replies, not wrong orders.
 
 **Shopping, product and order stay one agent**, because they are one conversation. Merchant-side agents (inventory, marketing, finance, analysis) can be added as profiles after the first release. They read and explain; section (f)'s limits on campaigns and bookkeeping do not change.
 
-**Free AI keys — risk.** Google's [Gemini API terms](https://ai.google.dev/gemini-api/terms) say human reviewers may read input on unpaid services, and tell users not to submit personal information there. Order chats contain names, phones and addresses. Paid use is treated differently: prompts are not used to improve products. Hence Q6. Check the terms of every provider added later.
+**Free AI keys — decided by Topu (Q6): allowed, not checked.** For the record, Google's [Gemini API terms](https://ai.google.dev/gemini-api/terms) say human reviewers may read input on unpaid services and tell users not to submit personal information there. The merchant owns that choice.
+
+**First provider to attach later:** one OpenAI-compatible gateway, because OpenRouter and several others use that format. One adapter then covers many keys.
 
 **Do now:** R0 writes this into ADR 0010 and amends ADR 0008. R3 builds the provider registry, tool interface and one profile, with Gemini and the catalog tools. R4 adds the order tools the same way; if that needs a change in the core, the design has failed its test.
 **Wait:** second provider, more agents, a router, any screen for creating agents.
 
 ## (h) Product import by CSV
 
-**Proposal, not yet confirmed by Topu.** This is a real gap in my plan: v1 has CSV import, the salvage list says to preserve it, and M2 does not have it.
+**Confirmed by Topu for the first release.** This is a real gap in my plan: v1 has CSV import, the salvage list says to preserve it, and M2 does not have it.
 
 - **Node: R3**, since AI answers need a real catalog. It does not delay R2.
 - **Keep from v1:** row-by-row errors, 500-row limit, template file.
@@ -236,3 +241,75 @@ flowchart LR
 - **Column matching:** a simple step to pick which column is name, price and code.
 - **Sources:** each source gets a small plain-code translator into the one existing product format, and saves source + product ID. The database already has both columns; CSV must fill them, or duplicates are not blocked.
 - **WooCommerce/Shopify sync:** later, with R7. Products owned by an external system stay read-only here (P06/D1).
+
+## (i) Second look at the decisions: modes, approval, edge cases
+
+Added 2026-12-28 at Topu's request.
+
+### One system, three ways to run it
+
+| Mode | Who runs it | AI |
+|---|---|---|
+| Self-hosted (open source) | Merchant | Merchant's key, or none |
+| Full service (paid, later) | Us | We supply it |
+| Tools only | Either | None |
+
+One setting per tenant is enough: `ai_source = merchant | platform | none`. Today the code silently falls back to the platform key (finding 19); that fallback is removed. Build `merchant` and `none` now. `platform`, billing and usage limits wait, because INTENT §5 defers billing.
+
+**Setup fact:** Messenger and WhatsApp need a public HTTPS address, so a self-hosted copy on a local PC cannot receive them. A self-hosted merchant also needs their own Meta app.
+
+### Tools first, AI on top
+
+Every tool is plain code that takes clear input and returns a clear result. Three callers use the same tool:
+
+- the **AI**, in chat;
+- a **person**, from a screen (search a product, price an order, create an order from a chat);
+- a **schedule**, for reports later.
+
+Without AI the merchant sees facts: "20 people asked about this product, 3 ordered, 11 stopped after seeing the delivery charge". With AI the same facts are explained the way an experienced person would. Test: **every tool must pass its tests with AI switched off.**
+
+### Order approval
+
+R4 builds one approval step with one rule: a person approves. It records who approved and why.
+
+Automatic approval can be added there later as a per-shop option, **off by default**. Fixed server rules would decide, never the AI (ADR 0008 forbids an AI confirm tool): known customer with good history, exact fresh stock, no advance due, complete address and delivery charge, total under the shop's limit. Any doubt → stays pending. The merchant sees "approved automatically" with the reasons and can cancel.
+
+**Why not now:** the system records confirmed and cancelled, but not *delivered* or *returned*. So it cannot yet know who is trustworthy. Manual stock (in/low/out) is not exact enough either.
+
+### Advance payment does not block
+
+Per shop: **off / ask / required**, plus a fixed amount.
+
+- The order is always created as pending, and shows "advance not received".
+- The merchant may approve it anyway. The order records that choice, and the full amount stays due.
+- "Required" is shown to the customer and prevents automatic approval. It does not stop a person.
+- Unchanged: a payment claim is never shown as paid until Owner/Admin verifies it.
+
+This **changes a locked rule**: P04 and ADR 0009 reject approval (`422`) while payment is waiting. R0 must amend both, and test `OS-03`.
+
+### Edge cases
+
+| Case | Behaviour | Node |
+|---|---|---|
+| AI key invalid, limit reached, or provider down | Retry. Then one short acknowledgement, chat marked "waiting for merchant", merchant sees the reason. The chat is **not** locked to human, so AI continues when it recovers (allowed by ADR 0008 §1.4) | R3 |
+| Weak or free model gives broken output | Same as above; nothing invalid is sent or saved | R3 |
+| Merchant changes or removes the key mid-chat | Next message uses the new setting; draft order is kept | R3 |
+| No AI at all | Chats arrive in the inbox; a person uses the same tools | R3–R4 |
+| Price or stock changes after the summary | New summary, new yes | R4 |
+| Customer says yes twice, or webhook repeats | One order | R4 |
+| "Yes, but 2 pieces" | It is a change, not a yes: new summary | R4 |
+| Delivery area unknown, or shop set no charge | Order is saved as pending with "delivery charge to be set". Merchant sets it, customer sees the new total before approval | R4 |
+| Two customers want the last item | Both stay pending with a warning; the merchant decides. Orders do not reserve stock | R4 |
+| Customer changes or cancels while pending | Change → new summary. Cancel → cancelled with reason. After approval → person | R4 |
+| Merchant never answers a pending order | Stays pending and visible with its age. Never auto-cancelled | R4 |
+| Customer pays less, more, or later | Merchant enters the real amount; claims are accepted after approval too | R4 |
+| Payment claim arrives for a cancelled order | Saved and flagged. Today it is rejected, so the merchant would not know money came | R4 |
+| CSV with bad rows, missing codes, wrong encoding | Good rows import; bad rows are listed; nothing is deleted | R3 |
+| Any setting is missing | Safe default plus a visible warning, never a stuck order | R1–R4 |
+
+### Open questions
+
+| # | Question | Recommendation | Blocks |
+|---|---|---|---|
+| Q7 | One unknown question today moves the **whole chat** to a person, and AI stays silent until someone switches it back (P02). A half-finished order then stops. May AI send only that question to the merchant and continue the order? | Yes. The whole chat still moves for refunds, complaints, a request for a person, or merchant takeover | R3 |
+| Q8 | Automatic order approval: later, as an option that is off by default? | Yes. R4 builds only manual approval | nothing now |
