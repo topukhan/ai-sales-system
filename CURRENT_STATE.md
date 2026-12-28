@@ -4,8 +4,8 @@
 
 - **Last updated:** 2026-12-28
 - **Current milestone:** v2 rebuild plan, nodes R0–R8 ([ROADMAP](docs/project/ROADMAP.md))
-- **Current phase:** **R1 — foundation and setup**, built and submitted for Reviewer approval. R2 is not authorized.
-- **Active branch:** `r1/foundation`. `v2` holds approved R0. `main` is untouched at `c5cfc0a`.
+- **Current phase:** **R2 — Messenger in and out**, authorized on 2026-12-28. Plan: [R2_PLAN.md](docs/project/R2_PLAN.md).
+- **Active branch:** `r2/messenger-delivery`. `v2` holds approved R0 and R1. `main` is untouched at `c5cfc0a`.
 - **Last verified commit:** `5f0eaef`
 - **UI changes:** Yes, a minimal merchant setup page. **Production changes:** No
 
@@ -13,17 +13,17 @@
 - M0 and M1: approved and merged to `main`.
 - M2 to `88ef574`: built, **not release-ready**. See [gate report §0](docs/project/M2_RELEASE_GATE_REPORT.md).
 - [v2 architecture review](docs/reviews/V2_ARCHITECTURE_REVIEW.md) and R0 documents: approved by the Reviewer. Topu decided Q1–Q8.
-- R1: v1 and v2 separated, access protected, invitations, audit of refused changes, full setup in the app. See [R1 report](docs/project/R1_REPORT.md).
+- R1 (approved): v1 and v2 separated, access protected, invitations, audit of refused changes, full setup in the app. See [R1 report](docs/project/R1_REPORT.md).
 
 ## Active Work
-- Waiting for the Reviewer on R1.
+- R2 in three batches.
 
 ## Pending Work
-- R2 to R6, then R8. R7 comes after the first release.
+- R3 to R6, then R8. R7 comes after the first release.
 - Topu decides before R8, not blocking now: email (SMTP) provider, backup retention, alert destination, cutover window, final UI design pass.
 
 ## Blockers
-- R2 coding: Reviewer approval of R1.
+- Release: AC-R3-06 and AC-R4-10 are release blockers. AC-R1-05 stays outstanding until both pass.
 - Merge to `main`, deploy and cutover: not authorized. Topu's explicit approval is required.
 
 ## Known Risks
@@ -40,8 +40,8 @@
 ## Verification Evidence
 - At `5f0eaef`: v2 288/288 on MySQL 8.4 and MariaDB 10.11; v1 166/166; setup flow in Chromium at 360 px and 1280 px.
 - R1 criteria: 13 of 14 pass, AC-R1-05 partly.
-- **Independent review of R1:** not yet.
+- **Independent review:** the Reviewer approved R1 with conditions.
 
 ## Next Action
-1. Reviewer approves or corrects R1.
-2. Then R1 is merged to `v2`, and R2 starts on `r2/messenger-delivery`.
+1. Build R2, tests first, against `AC-R2-01` to `AC-R2-35`.
+2. Reviewer approves or corrects R2.

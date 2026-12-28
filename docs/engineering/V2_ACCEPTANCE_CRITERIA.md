@@ -71,6 +71,9 @@ A fixed reply stands in for the AI.
 | AC-R2-30 | S | Evidence arrives after a delivery was marked unknown | It becomes sent; nothing is sent again | ADR 0011 §3 |
 | AC-R2-31 | C | A member is removed at the moment an AI reply, webhook or handoff timeout changes their chat | Both finish. No `500`, no lost message, chat unassigned | R1 finding |
 | AC-R2-32 | N | A merchant connects a page or number they do not control | Refused. Meta confirms control before any message is received for it | R1 finding |
+| AC-R2-33 | N | A member is removed or moved, and their chats become unassigned | Each freed chat has an audit row and shows as unassigned; it can be given only to someone who can open that shop | Reviewer, R1 |
+| AC-R2-34 | N | A type error is added to the merchant screen | CI fails | Reviewer, R1 |
+| AC-R2-35 | N | No automatic replies are switched on for the server | No automatic answer reaches a customer; chats wait for a person | R2 finding |
 
 ## R3 — AI catalog, CSV, providers and tools
 
@@ -83,7 +86,7 @@ Language cases run in **Bangla, Banglish and English**.
 | AC-R3-03 | E | The AI states a price that is not in the facts, in Latin or Bangla digits | Not sent. One retry, then the server's fallback | F8 |
 | AC-R3-04 | E | The AI claims a refund, discount, payment or order in each language | The AI's text is not sent; the server's text is | F9 |
 | AC-R3-05 | N | Customer asks about refunds and a policy exists, in each language | The merchant's text is sent word for word and is not blocked | F9 |
-| AC-R3-06 | N | Customer asks for a refund and no policy exists, in each language | One notice, chat moves to a person, no promise | F9 |
+| AC-R3-06 | N | Customer asks for a refund and no policy exists, in each language | One notice, chat moves to a person, no promise **Release blocker.** | F9 |
 | AC-R3-07 | N | Complaint, or request for a person, in each language | One notice, chat moves to a person | Q7 |
 | AC-R3-08 | N | One unknown question in the middle of a chat | Customer told once, question visible to the merchant, chat stays with the AI, next question is answered | Q7 |
 | AC-R3-09 | N | The merchant answers that question | The customer receives it; the AI can use it in that chat only | Q7 |
@@ -118,7 +121,7 @@ Language cases run in **Bangla, Banglish and English**.
 | AC-R4-07 | C | The yes and a price change by the merchant at the same moment | Either an order at the quoted price or a new quote; never a mix | ADR 0010 §3 |
 | AC-R4-08 | C | The yes and a takeover at the same moment | One clear result: order created, or no order and the person sees the yes | ADR 0010 §3 |
 | AC-R4-09 | E | "Yes, but 2 pieces", in each language | No order; new quote for 2 | Edge (i) |
-| AC-R4-10 | E | The delivery area is unknown, or the shop has no charge | Order saved, charge shown as **not set**, never 0.00 | F13 |
+| AC-R4-10 | E | The delivery area is unknown, or the shop has no charge | Order saved, charge shown as **not set**, never 0.00 **Release blocker.** | F13 |
 | AC-R4-11 | S | Approval is tried before the charge is set and the new total is sent | `422` with the reason | F13 |
 | AC-R4-12 | N | The merchant approves an order without the customer's confirmation | `422`; the customer's confirmation is never filled in by approval | F12 |
 | AC-R4-13 | N | A person enters an order without AI | Same tools, same price; states how the customer agreed | Edge (i) |

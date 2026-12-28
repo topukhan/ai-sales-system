@@ -3,6 +3,8 @@
 Code: branch `r1/foundation`, commits `7c01932` (B1), `f48c0c5` (B2), `5f0eaef` (B3). Plan: [R1_PLAN.md](R1_PLAN.md).
 No Messenger, AI or order behaviour was changed, except that refused order, payment and chat changes now keep their audit row. Nothing is deployed or merged.
 
+**Reviewer, 2026-12-28:** approved and merged to `v2`. AC-R1-05 stays **outstanding** until AC-R3-06 and AC-R4-10 pass; both are release blockers. Shops as a list on the invitation: approved. Unassigning chats: approved with audit and reassignment safeguards (AC-R2-33). TypeScript check in CI: required (AC-R2-34). The advance-rule mapping stays provisional and is settled by AC-R4-14.
+
 ## Results
 
 | Suite | MySQL 8.4 | MariaDB 10.11 |

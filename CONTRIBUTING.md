@@ -20,4 +20,4 @@ Names: lowercase, words joined by `-`, two to four words, saying **what** the wo
 
 Planned: `r1/foundation`, `r2/messenger-delivery`, `r3/ai-catalog`, `r4/chat-orders`, `r5/website-widget`, `r6/whatsapp`, `r7/catalog-sync`, `r8/release-gate`.
 
-One node, one branch. Merge with a pull request, then delete the branch. Never delete a branch that is not merged yet.
+One node, one branch. After approval, fast-forward `v2` to it (a pull request is needed only for `main`), then delete the branch. Never delete a branch that is not merged yet.
