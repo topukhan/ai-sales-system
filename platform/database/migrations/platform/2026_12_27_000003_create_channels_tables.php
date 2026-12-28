@@ -19,11 +19,21 @@ return new class extends Migration
             $table->string('external_identifier', 191);
             $table->text('encrypted_credentials')->nullable();
             $table->json('config_json')->nullable();
-            $table->string('status', 32)->default('active');
+            // What the merchant wants, and what the channel itself says. It works only when both agree.
+            $table->string('status', 32)->default('inactive');
+            $table->string('connection', 32)->default('unconfirmed');
+            $table->string('connection_reason', 64)->nullable();
+            $table->string('connection_code', 32)->nullable();
+            // Since when the channel sends us its events, and why not.
+            $table->timestamp('subscribed_at')->nullable();
+            $table->string('subscription_code', 32)->nullable();
+            // Only the shop that proved its control can have a page switched on. Entering the ID of somebody else's page takes nothing away.
+            $table->string('active_identifier', 191)->nullable()
+                ->storedAs("case when status = 'active' and connection <> 'unconfirmed' then external_identifier end");
             $table->timestamps();
 
             $table->unique(['id', 'tenant_id'], 'uq_ch_id_tenant');
-            $table->unique(['type', 'external_identifier'], 'uq_ch_type_ext');
+            $table->unique(['type', 'active_identifier'], 'uq_ch_type_active');
             $table->index(['tenant_id', 'shop_id', 'type'], 'idx_ch_tenant_shop_type');
             $table->foreign(['shop_id', 'tenant_id'], 'fk_ch_shop_tenant')
                 ->references(['id', 'tenant_id'])->on('shops')->restrictOnDelete();

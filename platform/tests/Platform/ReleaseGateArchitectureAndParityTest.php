@@ -113,11 +113,11 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
 
         $webCh = Channel::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id,
-            'type' => 'website', 'name' => 'Web', 'external_identifier' => 'web-par-1',
+            'type' => 'website', 'name' => 'Web', 'external_identifier' => 'web-par-1', 'status' => 'active', 'connection' => 'confirmed',
         ]);
         $waCh = Channel::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id,
-            'type' => 'whatsapp', 'name' => 'WA', 'external_identifier' => 'wa-par-1',
+            'type' => 'whatsapp', 'name' => 'WA', 'external_identifier' => 'wa-par-1', 'status' => 'active', 'connection' => 'confirmed',
         ]);
 
         $channels = ['website' => $webCh, 'messenger' => $a['channel'], 'whatsapp' => $waCh];
@@ -138,7 +138,7 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
             Message::query()->create([
                 'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id,
                 'conversation_id' => $conv->id, 'channel_id' => $channel->id,
-                'role' => 'customer', 'body' => "Tell me about {$a['product']->name}", 'delivery_status' => 'received',
+                'role' => 'customer', 'body' => "Tell me about {$a['product']->name}",
             ]);
             $browseRes = $this->aiAnswers($conv);
             $this->assertSame('reply_saved', $browseRes['outcome']);
@@ -155,7 +155,7 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
             Message::query()->create([
                 'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id,
                 'conversation_id' => $conv->id, 'channel_id' => $channel->id,
-                'role' => 'customer', 'body' => 'Do you ship to Mars?', 'delivery_status' => 'received',
+                'role' => 'customer', 'body' => 'Do you ship to Mars?',
             ]);
             $handoffRes = $this->aiAnswers($conv);
             $this->assertStringStartsWith('handoff_', $handoffRes['outcome']);

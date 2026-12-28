@@ -54,7 +54,7 @@ final class CustomerConversations
         // Somebody may have closed it while this process waited for the lock.
         return $conversation !== null && $conversation->inbox_status !== InboxStatus::Closed->value
             ? $conversation
-            : $this->start($event, $identity);
+            : Conversation::startFor($identity);
     }
 
     /** @return bool True when an automatic reply may follow. */
@@ -70,7 +70,6 @@ final class CustomerConversations
             'attachments' => $content->attachments === [] ? null : $content->attachments,
             'sent_at_ms' => $content->sentAtMs,
             'channel_message_id' => $event->external_event_id,
-            'delivery_status' => 'received',
             'metadata' => ['webhook_event_id' => (int) $event->id, 'kind' => $content->kind->value],
         ]);
 
@@ -104,19 +103,5 @@ final class CustomerConversations
                 'captured_at' => $event->received_at,
             ]);
         }
-    }
-
-    private function start(WebhookEvent $event, ChannelIdentity $identity): Conversation
-    {
-        return Conversation::query()->create([
-            'tenant_id' => $event->tenant_id,
-            'shop_id' => $event->shop_id,
-            'channel_id' => $event->channel_id,
-            'channel_identity_id' => $identity->id,
-            'customer_id' => $identity->customer_id,
-            'inbox_status' => InboxStatus::Open->value,
-            'handling_mode' => HandlingMode::Ai->value,
-            'conversation_mode' => 'browsing',
-        ]);
     }
 }

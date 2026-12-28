@@ -124,14 +124,15 @@ return new class extends Migration
             $table->json('attachments')->nullable();
             // Milliseconds since 1970 by the clock of the channel. Messages are shown in this order, then by ID.
             $table->unsignedBigInteger('sent_at_ms');
-            // Automatic replies: the newest customer message this one answers.
+            // Automatic replies answer the customer messages after the first ID, up to and including the second.
+            $table->unsignedBigInteger('read_after_message_id')->nullable();
             $table->unsignedBigInteger('read_through_message_id')->nullable();
             $table->string('channel_message_id', 191)->collation('utf8mb4_bin')->nullable();
             $table->string('client_message_id', 191)->nullable();
-            $table->string('delivery_status', 32)->default('pending');
             $table->json('metadata')->nullable();
             $table->timestamps();
 
+            $table->unique(['id', 'tenant_id'], 'uq_msg_id_tenant');
             $table->unique(['tenant_id', 'channel_id', 'channel_message_id'], 'uq_msg_ch_dedup');
             $table->unique(['conversation_id', 'client_message_id'], 'uq_msg_client_dedup');
             $table->index(['tenant_id', 'shop_id', 'conversation_id'], 'idx_msg_lookup');

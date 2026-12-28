@@ -15,7 +15,8 @@ final class WhatsAppWebhook
 {
     private const ATTACHMENT_TYPES = ['image' => 'image', 'audio' => 'audio', 'video' => 'video', 'document' => 'file', 'sticker' => 'sticker'];
 
-    private const STATUSES = ['sent', 'delivered', 'read', 'failed'];
+    /** The other reports, sent and failed, belong to sending to WhatsApp, which does not exist yet. */
+    private const STATUSES = ['delivered' => EventKind::Delivery, 'read' => EventKind::Read];
 
     /** @param  array<array-key, mixed>  $payload @return list<ChannelEvents> */
     public static function read(array $payload): array
@@ -35,7 +36,9 @@ final class WhatsAppWebhook
                 foreach ($messages as $message) {
                     $channel->add(is_array($message) ? self::message($message) : null);
                 }
-                self::readStatuses($channel, $statuses);
+                foreach ($statuses as $status) {
+                    $channel->add(is_array($status) ? self::status($status) : null);
+                }
             }
         }
 
@@ -57,7 +60,7 @@ final class WhatsAppWebhook
         return new InboundEvent(
             kind: EventKind::Message,
             key: $key,
-            senderId: $senderId,
+            customerId: $senderId,
             sentAtMs: $seconds !== null && $seconds < 10_000_000_000 ? $seconds * 1000 : null,
             text: self::text($message),
             attachments: $attachment === null ? [] : [$attachment],
@@ -88,15 +91,22 @@ final class WhatsAppWebhook
         };
     }
 
-    /** @param  array<array-key, mixed>  $statuses */
-    private static function readStatuses(ChannelEvents $channel, array $statuses): void
+    /** @param  array<array-key, mixed>  $status @return ?InboundEvent Null: broken. */
+    private static function status(array $status): ?InboundEvent
     {
-        foreach ($statuses as $row) {
-            $id = Untrusted::key($row['id'] ?? null);
-            $status = Untrusted::text($row['status'] ?? null);
-            if ($id !== '' && in_array($status, self::STATUSES, true)) {
-                $channel->deliveryStatuses[$id] = $status;
-            }
+        $id = Untrusted::key($status['id'] ?? null);
+        $customerId = Untrusted::key($status['recipient_id'] ?? null);
+        if ($id === '' || $customerId === '') {
+            return null;
         }
+        $kind = self::STATUSES[Untrusted::text($status['status'] ?? null)] ?? EventKind::Other;
+
+        return new InboundEvent(
+            kind: $kind,
+            key: "{$kind->value}:".hash('sha256', $id),
+            customerId: $customerId,
+            sentAtMs: null,
+            messageIds: [$id],
+        );
     }
 }

@@ -31,6 +31,9 @@ return new class extends Migration
             $table->unsignedBigInteger('channel_id');
             $table->string('external_user_id', 191);
             $table->unsignedBigInteger('customer_id')->nullable();
+            // The channel reports only "everything up to this moment", in milliseconds since 1970.
+            $table->unsignedBigInteger('delivered_through_ms')->default(0);
+            $table->unsignedBigInteger('read_through_ms')->default(0);
             $table->string('link_status', 16)->default('unlinked');
             $table->timestamps();
 

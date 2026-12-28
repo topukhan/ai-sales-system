@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\FakeMeta;
 
 /** When a chat is answered, by what, and what happens when it cannot be. */
 class AutomaticReplyTest extends MessagingTestCase
@@ -37,8 +38,8 @@ class AutomaticReplyTest extends MessagingTestCase
         $this->work();
 
         $this->assertSame(['customer: Hi', 'customer: Do you have the red one?', 'customer: In size M', 'assistant: An answer.'], $this->lines());
-        Http::assertSentCount(1);
-        Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->data()['contents'][0]['parts'][0]['text'], 'CUSTOMER:
+        $this->assertSame(1, $this->questionsToTheAi());
+        Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->data()['contents'][0]['parts'][0]['text'] ?? '', 'CUSTOMER:
 Hi
 Do you have the red one?
 In size M'));
@@ -101,13 +102,15 @@ In size M'));
 
     public function test_a_saved_reply_never_claims_to_be_sent(): void
     {
+        $this->meta->plan(['do' => 'close'], FakeMeta::refuse(613));
         $this->messenger(self::says('ann', 'mid.1', 'Hello'))->assertOk();
         $this->setChat('human');
         $chatId = Conversation::query()->sole()->id;
         $this->postJson("/merchant/shops/{$this->a['shop']->id}/inbox/conversations/{$chatId}/replies", ['body' => 'From a person'])->assertCreated();
 
-        $this->assertSame(['received', 'pending', 'pending'], array_column($this->chat()['messages'], 'delivery_status'));
-        $this->assertSame([], AuditLog::query()->where('event', 'like', '%sent%')->pluck('event')->all());
+        // Facebook did not answer the first request, so nobody knows. The second one it has not even seen.
+        $this->assertSame([null, 'unknown', 'failed_retryable'], array_map(static fn (array $m): ?string => $m['delivery']['state'] ?? null, $this->chat()['messages']));
+        $this->assertSame([], AuditLog::query()->where('event', 'message.sent')->pluck('event')->all());
         $this->assertSame(1, AuditLog::query()->where('event', 'ai.reply_saved')->count());
     }
 
@@ -122,7 +125,7 @@ In size M'));
         $this->messenger(self::says('ann', 'mid.1', 'Red please'))->assertOk();
 
         $this->assertSame(['customer: Red please', 'customer: Wait, I mean blue', 'assistant: An answer.'], $this->lines());
-        Http::assertSentCount(2);
+        $this->assertSame(2, $this->questionsToTheAi());
     }
 
     public function test_a_chat_that_was_given_back_is_answered_from_the_next_message_on(): void
@@ -260,11 +263,19 @@ In size M'));
         config()->set(['messaging.auto_reply' => 'ai', 'ai.provider' => 'gemini']);
         $this->a['source']->update(['authority_mode' => 'internal']);
         AiProviderConfig::query()->create(['tenant_id' => $this->a['tenant']->id, 'provider' => 'gemini', 'encrypted_api_key' => 'fake-ai-key-0000000001']);
-        Http::fake(function () use ($whileAnswering) {
+        Http::fake(function (ClientRequest $request) use ($whileAnswering) {
+            if (str_starts_with($request->url(), $this->meta->url)) {
+                return null;
+            }
             $whileAnswering === null || $whileAnswering();
 
             return Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode(['reply_text' => 'An answer.', 'intent' => 'general'])]]]]]]);
         });
+    }
+
+    private function questionsToTheAi(): int
+    {
+        return Http::recorded(static fn (ClientRequest $request): bool => str_contains($request->url(), 'generativelanguage'))->count();
     }
 
     private function useQueueWithQuietTime(): void

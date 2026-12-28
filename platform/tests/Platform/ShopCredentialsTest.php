@@ -17,23 +17,17 @@ class ShopCredentialsTest extends ShopSetupTestCase
 {
     private const SECRET = 'fake-secret-value-DO-NOT-SHOW-ab12';
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        Http::preventStrayRequests();
-    }
-
     public function test_a_channel_token_is_encrypted_and_only_its_end_is_shown(): void
     {
         $channel = $this->createChannel(['access_token' => self::SECRET])->assertCreated();
         $id = $channel->json('id');
 
         $channel->assertExactJson([
-            'id' => $id, 'type' => 'whatsapp', 'name' => 'Sales', 'external_identifier' => '5551234567', 'status' => 'active',
+            'id' => $id, 'type' => 'whatsapp', 'name' => 'Sales', 'external_identifier' => '5551234567', 'status' => 'inactive',
             'access_token' => ['is_set' => true, 'last_four' => 'ab12'],
+            'connection' => 'unconfirmed', 'connection_label' => 'Not connected', 'problem' => 'WhatsApp cannot be connected yet. Nothing is received or sent.',
         ]);
-        $this->assertAudited('channel.created', 'channel', $id, ['type', 'name', 'external_identifier', 'access_token']);
+        $this->assertAudited('channel.created', 'channel', $id, ['type', 'name', 'external_identifier', 'access_token', 'status', 'connection', 'connection_reason']);
         $this->assertSame(self::SECRET, Channel::query()->findOrFail($id)->encrypted_credentials);
         $this->assertSecretIsNowhere([$channel, $this->setupPage(), $this->getJson('/merchant/audit-logs')]);
     }
@@ -71,6 +65,7 @@ class ShopCredentialsTest extends ShopSetupTestCase
 
     public function test_any_ai_key_is_saved_encrypted_without_calling_the_provider(): void
     {
+        Http::fake();
         $response = $this->saveKey(['api_key' => self::SECRET])->assertOk()
             ->assertExactJson(['provider' => 'gemini', 'is_set' => true, 'last_four' => 'ab12']);
         $config = AiProviderConfig::query()->sole();
@@ -153,30 +148,6 @@ class ShopCredentialsTest extends ShopSetupTestCase
         } finally {
             is_file($log) && unlink($log);
         }
-    }
-
-    public function test_an_id_used_elsewhere_is_refused_without_saying_by_whom(): void
-    {
-        $b = $this->seedTenantFixture('holder');
-        $b['channel']->update(['external_identifier' => '100200300']);
-        $this->createChannel(['type' => 'messenger', 'external_identifier' => '100200400'])->assertCreated();
-        $own = $this->createChannel(['type' => 'messenger', 'external_identifier' => '100200500'])->assertCreated()->json('id');
-        $before = $this->databaseChecksum();
-
-        $answers = [
-            $this->createChannel(['type' => 'messenger', 'external_identifier' => '100200300']), // Another business has it.
-            $this->createChannel(['type' => 'messenger', 'external_identifier' => '100200400']), // This shop has it.
-            $this->patchJson("{$this->shop}/channels/{$own}", ['external_identifier' => '100200300']),
-        ];
-
-        foreach ($answers as $answer) {
-            $answer->assertUnprocessable()->assertJsonValidationErrorFor('external_identifier');
-            $this->assertSame($answers[0]->json(), $answer->json());
-            foreach (['holder', $b['channel']->name, 'SQL', 'Duplicate'] as $hint) {
-                $this->assertStringNotContainsString($hint, (string) $answer->getContent());
-            }
-        }
-        $this->assertSame($before, $this->databaseChecksum());
     }
 
     public function test_a_channel_with_chats_keeps_its_id(): void

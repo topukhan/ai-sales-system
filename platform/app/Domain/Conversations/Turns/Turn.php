@@ -8,6 +8,7 @@ namespace App\Domain\Conversations\Turns;
 final readonly class Turn
 {
     /**
+     * @param  int  $afterMessageId  The last message that was answered before.
      * @param  int  $throughMessageId  The newest message in it. A later one makes the reply out of date.
      * @param  list<string>  $customerMessages  Text to read, attachments as their type, for example "[image]".
      */
@@ -15,6 +16,7 @@ final readonly class Turn
         public int $tenantId,
         public int $shopId,
         public int $conversationId,
+        public int $afterMessageId,
         public int $throughMessageId,
         public array $customerMessages,
     ) {}

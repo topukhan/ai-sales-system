@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Merchant;
 
 use App\Application\Conversations\InboxActionService;
 use App\Application\Conversations\InboxQueryService;
+use App\Application\Deliveries\DeliveryText;
 use App\Domain\Conversations\Exceptions\DomainTransitionException;
 use App\Domain\Tenancy\Context\ContextStore;
 use App\Domain\Tenancy\Enums\Permission;
@@ -137,7 +138,7 @@ final class InboxController extends Controller
             'id' => $message->id,
             'role' => $message->role,
             'body' => $message->body,
-            'delivery_status' => $message->delivery_status,
+            'delivery' => DeliveryText::of($message->delivery, $message->channel),
             'created_at' => $message->created_at?->toIso8601String(),
         ], 201);
     }

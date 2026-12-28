@@ -30,6 +30,10 @@ export interface Channel {
   external_identifier: string;
   status: 'active' | 'inactive';
   access_token: SecretPreview;
+  connection: 'unconfirmed' | 'confirmed' | 'needs_reconnect';
+  connection_label: string;
+  /** One or two sentences from the server. Null when it works. */
+  problem: string | null;
 }
 
 export interface StatusRow { key: string; label: string; is_missing: boolean; default: string; blocks: string | null }

@@ -64,6 +64,7 @@ final class AppProcess
             'SESSION_DRIVER' => 'array',
             'BCRYPT_ROUNDS' => '4',
             'META_APP_SECRET' => 'fake-app-secret',
+            'META_GRAPH_TEST_URL' => (string) config('meta.test_url'),
         ];
     }
 
@@ -91,6 +92,13 @@ final class AppProcess
         }
 
         return false;
+    }
+
+    /** As a power cut would do it. */
+    public function kill(): void
+    {
+        $this->process->signal(SIGKILL);
+        $this->process->wait();
     }
 
     public function stop(): void

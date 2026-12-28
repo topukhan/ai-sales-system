@@ -8,8 +8,14 @@ use App\Application\Channels\Inbound\InboundEventProcessor;
 use App\Application\Channels\Jobs\ProcessInboundEventJob;
 use App\Application\Conversations\Jobs\AnswerConversationJob;
 use App\Application\Conversations\Turns\ConversationTurns;
+use App\Application\Deliveries\DeliverySender;
+use App\Application\Deliveries\Jobs\SendMessagesJob;
+use App\Domain\Channels\Enums\ChannelConnection;
+use App\Domain\Channels\Models\Channel;
 use App\Domain\Channels\Models\WebhookEvent;
+use App\Domain\Conversations\Enums\DeliveryState;
 use App\Domain\Conversations\Models\Conversation;
+use App\Domain\Conversations\Models\MessageDelivery;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -17,7 +23,7 @@ use Illuminate\Support\Carbon;
 use Throwable;
 
 /**
- * Finds saved events and replies that should be done by now and hands them to the queue again, or ends them after the
+ * Finds saved events, replies and messages to customers that should be done by now and hands them to the queue again, or ends them after the
  * last attempt. Two runs at once are safe: a row is taken by moving its time forward, which only one of them can do.
  */
 final class UnfinishedWork
@@ -36,9 +42,10 @@ final class UnfinishedWork
         private readonly MessagingSettings $settings,
         private readonly InboundEventProcessor $events,
         private readonly ConversationTurns $turns,
+        private readonly DeliverySender $sender,
     ) {}
 
-    /** @return array{events: int, replies: int, given_up: int} */
+    /** @return array{events: int, replies: int, messages: int, given_up: int} */
     public function handOut(): array
     {
         $this->stopAt = microtime(true) + self::RUN_SECONDS;
@@ -58,7 +65,22 @@ final class UnfinishedWork
             fn (Conversation $chat) => AnswerConversationJob::dispatch((int) $chat->id),
         );
 
-        return ['events' => $events['handed_out'], 'replies' => $replies['handed_out'], 'given_up' => $events['given_up'] + $replies['given_up']];
+        $deliveries = $this->takeDue(
+            // Nothing can go out through a channel that is not connected. Its messages wait without being touched.
+            MessageDelivery::query()->where(static fn (Builder $q): Builder => $q->whereNotIn('state', DeliveryState::waiting())
+                ->orWhereIn('channel_id', Channel::query()->where('connection', ChannelConnection::Confirmed)->select('id'))),
+            'next_check_at',
+            static fn (MessageDelivery $delivery): bool => ! in_array($delivery->state, DeliveryState::waiting(), true),
+            fn (MessageDelivery $delivery) => $this->sender->settleSilence((int) $delivery->id),
+            fn (MessageDelivery $delivery) => SendMessagesJob::dispatch((int) $delivery->conversation_id),
+        );
+
+        return [
+            'events' => $events['handed_out'],
+            'replies' => $replies['handed_out'],
+            'messages' => $deliveries['handed_out'],
+            'given_up' => $events['given_up'] + $replies['given_up'] + $deliveries['given_up'],
+        ];
     }
 
     /**

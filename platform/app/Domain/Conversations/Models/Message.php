@@ -6,8 +6,10 @@ namespace App\Domain\Conversations\Models;
 
 use App\Domain\Channels\Models\Channel;
 use App\Domain\Orders\Models\Order;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Message extends Model
 {
@@ -23,10 +25,10 @@ class Message extends Model
         'body',
         'attachments',
         'sent_at_ms',
+        'read_after_message_id',
         'read_through_message_id',
         'channel_message_id',
         'client_message_id',
-        'delivery_status',
         'metadata',
     ];
 
@@ -44,10 +46,32 @@ class Message extends Model
         });
     }
 
+    /** The customer wrote again after this message. Hold the lock on the conversation. */
+    public static function customerWroteAfter(Conversation $chat, int $messageId): bool
+    {
+        return self::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)
+            ->where('role', 'customer')->where('id', '>', $messageId)->exists();
+    }
+
+    /** A person has answered this message, here or in the channel's own inbox. An answer to an earlier one does not count. */
+    public static function personAnswered(Conversation $chat, int $messageId): bool
+    {
+        return self::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)
+            ->where('role', 'merchant')->where('id', '>', $messageId)
+            ->where(static fn (Builder $q): Builder => $q->whereNull('read_through_message_id')->orWhere('read_through_message_id', '>=', $messageId))
+            ->exists();
+    }
+
     /** @return BelongsTo<Conversation, $this> */
     public function conversation(): BelongsTo
     {
         return $this->belongsTo(Conversation::class, 'conversation_id');
+    }
+
+    /** @return HasOne<MessageDelivery, $this> Messages of customers have none. */
+    public function delivery(): HasOne
+    {
+        return $this->hasOne(MessageDelivery::class, 'message_id');
     }
 
     /** @return BelongsTo<Channel, $this> */

@@ -4,19 +4,18 @@ declare(strict_types=1);
 
 namespace App\Application\Conversations\Turns;
 
+use App\Application\Conversations\ChatLock;
 use App\Application\Conversations\ConversationAudit;
 use App\Application\Conversations\HandoffOpener;
+use App\Application\Deliveries\Outbox;
 use App\Application\Messaging\MessagingSettings;
 use App\Application\Messaging\WorkFailed;
-use App\Application\Tenancy\TenantLock;
 use App\Domain\Conversations\Contracts\TurnResponder;
 use App\Domain\Conversations\Enums\HandlingMode;
 use App\Domain\Conversations\Enums\InboxStatus;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Turns\Turn;
 use App\Domain\Conversations\Turns\TurnResult;
-use Closure;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -32,7 +31,8 @@ final class ConversationTurns
         private readonly TurnCommit $commit,
         private readonly HandoffOpener $handoffs,
         private readonly TurnQueue $queue,
-        private readonly TenantLock $tenantLock,
+        private readonly Outbox $outbox,
+        private readonly ChatLock $chats,
         private readonly MessagingSettings $settings,
     ) {}
 
@@ -40,18 +40,18 @@ final class ConversationTurns
     public function answer(int $conversationId): string
     {
         $claim = (string) Str::uuid();
-        $turn = $this->locked($conversationId, fn (Conversation $conversation): Turn|string => $this->claim($conversation, $claim));
+        $turn = $this->chats->run($conversationId, fn (Conversation $conversation): Turn|string => $this->claim($conversation, $claim));
         if (is_string($turn)) {
             return $turn;
         }
 
         try {
             $result = $this->responder->respond($turn);
-            [$outcome, $conversation] = $this->locked($conversationId, fn (Conversation $locked): array => [$this->finish($locked, $claim, $turn, $result), $locked]);
+            [$outcome, $conversation] = $this->chats->run($conversationId, fn (Conversation $locked): array => [$this->finish($locked, $claim, $turn, $result), $locked]);
         } catch (Throwable $e) {
             report(WorkFailed::during("Preparing a reply for conversation {$conversationId}", $e));
 
-            return $this->locked($conversationId, fn (Conversation $locked): string => $this->tryAgainLater($locked, $claim));
+            return $this->chats->run($conversationId, fn (Conversation $locked): string => $this->tryAgainLater($locked, $claim));
         }
 
         if ($outcome === 'superseded') {
@@ -64,7 +64,7 @@ final class ConversationTurns
     /** After the last attempt the merchant has to know. The chat stays open for the AI: the next message starts anew. */
     public function giveUp(int $conversationId): void
     {
-        $this->locked($conversationId, function (Conversation $conversation): string {
+        $this->chats->run($conversationId, function (Conversation $conversation): string {
             if ($conversation->needs_reply_since === null || $conversation->turn_attempts < $this->settings->maxAttempts() || $this->isClaimed($conversation)) {
                 return 'not_due';
             }
@@ -89,6 +89,8 @@ final class ConversationTurns
             return 'not_due';
         }
 
+        // A reply that still waits to be sent is out of date now. What it would have answered belongs to this turn.
+        $this->outbox->skipOutdated($conversation);
         $turn = $this->reader->read($conversation);
         $until = now()->addSeconds($this->settings->claimSeconds());
         $conversation->update($turn === null ? TurnQueue::none() : [
@@ -148,23 +150,5 @@ final class ConversationTurns
     private function isClaimed(Conversation $conversation): bool
     {
         return $conversation->turn_claimed_until?->isFuture() ?? false;
-    }
-
-    /**
-     * @template T
-     *
-     * @param  Closure(Conversation): T  $work
-     * @return T
-     */
-    private function locked(int $conversationId, Closure $work): mixed
-    {
-        // Unlocked, but the tenant of a conversation never changes. The tenant lock comes before the chat's.
-        $tenantId = (int) Conversation::query()->whereKey($conversationId)->valueOrFail('tenant_id');
-
-        return DB::transaction(function () use ($tenantId, $conversationId, $work): mixed {
-            $this->tenantLock->shared($tenantId);
-
-            return $work(Conversation::query()->whereKey($conversationId)->where('tenant_id', $tenantId)->lockForUpdate()->firstOrFail());
-        }, 3);
     }
 }

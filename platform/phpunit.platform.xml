@@ -34,6 +34,9 @@
         <env name="CACHE_STORE" value="array"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
+        <!-- Nothing listens there. Tests that need an answer start a server of their own. -->
+        <env name="META_GRAPH_TEST_URL" value="http://127.0.0.1:1" force="true"/>
+        <env name="META_APP_ID" value="" force="true"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
     </php>

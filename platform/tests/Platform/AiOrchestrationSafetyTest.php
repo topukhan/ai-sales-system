@@ -207,7 +207,7 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
         return Message::query()->create([
             'tenant_id' => $fixture['tenant']->id, 'shop_id' => $fixture['shop']->id,
             'conversation_id' => $fixture['conversation']->id, 'channel_id' => $fixture['channel']->id,
-            'role' => 'customer', 'body' => $body, 'delivery_status' => 'received',
+            'role' => 'customer', 'body' => $body,
         ]);
     }
 }

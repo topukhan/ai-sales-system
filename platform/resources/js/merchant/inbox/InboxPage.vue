@@ -9,7 +9,7 @@ const props = defineProps<{ shopId: number; shopName: string }>();
 const baseUrl = computed(() => `/merchant/shops/${props.shopId}/inbox/conversations`);
 
 const filter = ref<StatusFilter>('');
-const list = ref<ConversationPage>({ unanswered_handoff_count: 0, unprocessed_messages: 0, data: [], meta: { current_page: 1, last_page: 1, total: 0 } });
+const list = ref<ConversationPage>({ unanswered_handoff_count: 0, unprocessed_messages: 0, channel_problems: [], data: [], meta: { current_page: 1, last_page: 1, total: 0 } });
 const listBusy = ref(false);
 const listProblem = ref('');
 const selectedId = ref<number | null>(null);
@@ -71,6 +71,7 @@ onMounted(() => loadList(1));
       </div>
     </header>
 
+    <p v-for="channel in list.channel_problems" :key="channel" role="alert" class="rounded border border-red-300 bg-red-50 p-3 text-sm">{{ channel }}</p>
     <p v-if="list.unprocessed_messages > 0" role="alert" class="rounded border border-amber-300 bg-amber-50 p-3 text-sm">
       {{ list.unprocessed_messages }} {{ list.unprocessed_messages === 1 ? 'message' : 'messages' }} from customers could not be processed and cannot be shown here. Look at the channel's own inbox.
     </p>

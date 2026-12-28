@@ -17,9 +17,12 @@ return [
     // How long one attempt to prepare a reply may take before another one takes over.
     'claim_seconds' => env('AUTO_REPLY_CLAIM_SECONDS'),
 
-    // Attempts for one webhook event or one reply, and the wait after the first failed one. It doubles each time.
+    // Attempts for one webhook event, one reply or one message to a customer, and the wait after the first failed one. It doubles each time.
     'max_attempts' => env('MESSAGE_MAX_ATTEMPTS'),
     'retry_seconds' => env('MESSAGE_RETRY_SECONDS'),
+
+    // How long one request to Meta may take. The job that sends a message ends after 60 seconds.
+    'meta_timeout_seconds' => env('META_TIMEOUT_SECONDS'),
 
     // How long the encrypted webhook content is kept after it was processed, or after it failed for good.
     'keep_processed_days' => env('MESSAGE_CONTENT_KEEP_DAYS'),

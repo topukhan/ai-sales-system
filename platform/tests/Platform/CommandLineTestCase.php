@@ -26,7 +26,7 @@ abstract class CommandLineTestCase extends TestCase
     protected const PLATFORM_TABLES = [
         'ad_attributions', 'ai_provider_configs', 'audit_logs', 'availability_records', 'channel_identities', 'channels',
         'conversation_slots', 'conversations', 'customers', 'delivery_zones', 'handoff_episodes', 'membership_shop_scopes',
-        'messages', 'order_items', 'order_payment_submissions', 'orders', 'product_sources', 'product_variants', 'products',
+        'message_deliveries', 'messages', 'order_items', 'order_payment_submissions', 'orders', 'product_sources', 'product_variants', 'products',
         'shop_policies', 'shops', 'system_audit_logs', 'tenant_invitations', 'tenant_memberships', 'tenants', 'webhook_events',
     ];
 

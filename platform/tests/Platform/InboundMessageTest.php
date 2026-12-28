@@ -143,6 +143,7 @@ class InboundMessageTest extends MessagingTestCase
     {
         $channel = Channel::query()->create([
             'tenant_id' => $this->a['tenant']->id, 'shop_id' => $this->a['shop']->id, 'type' => 'whatsapp', 'name' => 'WA', 'external_identifier' => '555',
+            'status' => 'active', 'connection' => 'confirmed',
         ]);
         $message = static fn (string $id, array $content): array => ['id' => $id, 'from' => '8801', 'timestamp' => (string) now()->timestamp] + $content;
         $payload = ['entry' => [['changes' => [['value' => ['metadata' => ['phone_number_id' => '555'], 'messages' => [

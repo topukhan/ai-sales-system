@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace App\Application\Conversations;
 
+use App\Application\Channels\ConnectionText;
+use App\Application\Deliveries\DeliveryText;
+use App\Domain\Channels\Enums\ChannelConnection;
+use App\Domain\Channels\Inbound\EventKind;
+use App\Domain\Channels\Models\Channel;
 use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\HandoffEpisode;
@@ -60,7 +65,8 @@ final class InboxQueryService
             'unanswered_handoff_count' => $unansweredHandoffCount,
             // Every attempt failed. The customer wrote, but it is in no chat: look at the channel itself.
             'unprocessed_messages' => WebhookEvent::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)
-                ->where('status', WebhookEvent::FAILED_PERMANENT)->whereNotNull('content_stored_at')->count(),
+                ->where('status', WebhookEvent::FAILED_PERMANENT)->whereNotNull('content_stored_at')->whereIn('kind', [EventKind::Message, EventKind::Postback])->count(),
+            'channel_problems' => $this->channelProblems($tenantId, $shopId),
             'data' => $items,
             'meta' => [
                 'current_page' => $paginator->currentPage(),
@@ -69,6 +75,13 @@ final class InboxQueryService
                 'total' => $paginator->total(),
             ],
         ];
+    }
+
+    /** @return list<string> Channels that worked and stopped. Their messages wait. */
+    private function channelProblems(int $tenantId, int $shopId): array
+    {
+        return Channel::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->where('connection', ChannelConnection::NeedsReconnect)
+            ->orderBy('id')->get()->map(static fn (Channel $channel): string => "{$channel->name}: reconnect needed. ".ConnectionText::problem($channel))->all();
     }
 
     /** @return array<string, mixed> */
@@ -81,14 +94,14 @@ final class InboxQueryService
             ->where('tenant_id', $tenantId)
             ->where('shop_id', $shopId)
             ->with([
-                'channel:id,type,name',
+                'channel:id,type,name,status,connection',
                 'customer:id,display_name,normalized_phone',
                 'channelIdentity:id,external_user_id',
                 'handoffEpisodes' => fn ($q) => $q->whereNull('resolved_at')->orderByDesc('id'),
             ])
             ->firstOrFail();
 
-        $msgQuery = Message::query()
+        $msgQuery = Message::query()->with('delivery')
             ->where('tenant_id', $tenantId)
             ->where('shop_id', $shopId)
             ->where('conversation_id', $conversation->id)
@@ -114,7 +127,7 @@ final class InboxQueryService
                 'body' => (string) $m->body,
                 // Only what it is. Where it is came from outside and is not given to a browser.
                 'attachments' => array_map(static fn (array $attachment): array => ['type' => $attachment['type']], $m->attachments ?? []),
-                'delivery_status' => (string) $m->delivery_status,
+                'delivery' => $m->delivery === null ? null : DeliveryText::of($m->delivery, $conversation->channel),
                 'created_at' => Carbon::createFromTimestampMsUTC($m->sent_at_ms)->toIso8601String(),
             ])->all(),
             'history_meta' => [

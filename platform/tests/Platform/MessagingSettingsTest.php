@@ -15,7 +15,7 @@ class MessagingSettingsTest extends MessagingTestCase
     {
         parent::setUp();
 
-        config()->set(['webhooks.meta_app_secret' => self::APP_SECRET, 'webhooks.meta_verify_token' => 'fake-verify-token']);
+        config()->set(['webhooks.meta_app_secret' => self::APP_SECRET, 'webhooks.meta_verify_token' => 'fake-verify-token', 'meta.app_id' => '4242', 'meta.test_url' => null]);
     }
 
     public function test_the_defaults_are_complete_and_safe(): void
@@ -37,6 +37,8 @@ class MessagingSettingsTest extends MessagingTestCase
             'no verify token' => [['webhooks.meta_verify_token' => null], 'META_VERIFY_TOKEN is not set. Meta cannot confirm the webhook address.'],
             'who answers' => [['messaging.auto_reply' => 'on'], 'AUTO_REPLY must be off, fixed or ai. Nobody is answered automatically.'],
             'no text' => [['messaging.auto_reply' => 'fixed', 'messaging.auto_reply_text' => ''], 'AUTO_REPLY is fixed, but AUTO_REPLY_TEXT is empty. Nobody is answered automatically.'],
+            'no app ID' => [['meta.app_id' => null], 'META_APP_ID is not set. It is only known that an access token belongs to a page, not that it was made for your app and may send.'],
+            'patience with Meta' => [['messaging.meta_timeout_seconds' => '60'], 'META_TIMEOUT_SECONDS must be a whole number from 2 to 30. 10 is used.'],
             'quiet time' => [['messaging.quiet_seconds' => '6s'], 'AUTO_REPLY_QUIET_SECONDS must be a whole number from 0 to 120. 6 is used.'],
             'retention' => [['messaging.keep_processed_days' => '-1'], 'MESSAGE_CONTENT_KEEP_DAYS must be a whole number from 0 to 90. 7 is used.'],
         ];
@@ -116,7 +118,7 @@ class MessagingSettingsTest extends MessagingTestCase
         $lines = explode("\n", (string) file_get_contents(base_path('.env.example')));
         preg_match_all("/env\('([A-Z_]+)'/", (string) file_get_contents(config_path('messaging.php')), $used);
 
-        foreach ([...$used[1], 'META_APP_SECRET', 'META_VERIFY_TOKEN', 'REDIS_TIMEOUT'] as $name) {
+        foreach ([...$used[1], 'META_APP_ID', 'META_APP_SECRET', 'META_VERIFY_TOKEN', 'MESSENGER_GRAPH_VERSION', 'META_GRAPH_TEST_URL', 'REDIS_TIMEOUT'] as $name) {
             $at = array_key_first(preg_grep("/^{$name}=/", $lines) ?: [-1 => '']);
             $this->assertGreaterThan(0, $at, "{$name} is missing in .env.example.");
             $this->assertStringStartsWith('# ', $lines[$at - 1], "{$name} is not explained in .env.example.");

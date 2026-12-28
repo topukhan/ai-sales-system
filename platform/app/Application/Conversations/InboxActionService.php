@@ -6,13 +6,14 @@ namespace App\Application\Conversations;
 
 use App\Application\Audit\AuditedTransaction;
 use App\Application\Conversations\Turns\TurnQueue;
+use App\Application\Deliveries\Outbox;
 use App\Application\Tenancy\TenantContextResolver;
 use App\Application\Tenancy\TenantLock;
 use App\Domain\Audit\AuditEntry;
 use App\Domain\Audit\Models\AuditLog;
-use App\Domain\Conversations\Contracts\OutboundReplySender;
 use App\Domain\Conversations\Enums\HandlingMode;
 use App\Domain\Conversations\Enums\InboxStatus;
+use App\Domain\Conversations\Enums\MessageOrigin;
 use App\Domain\Conversations\Exceptions\DomainTransitionException;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\HandoffEpisode;
@@ -21,7 +22,7 @@ use App\Domain\Conversations\Models\Message;
 final class InboxActionService
 {
     public function __construct(
-        private readonly OutboundReplySender $replySender,
+        private readonly Outbox $outbox,
         private readonly AuditedTransaction $transaction,
         private readonly TenantLock $tenantLock,
         private readonly TenantContextResolver $contexts,
@@ -103,23 +104,12 @@ final class InboxActionService
                 }
             }
 
-            $message = Message::query()->create([
-                'tenant_id' => $tenantId,
-                'shop_id' => $shopId,
-                'conversation_id' => $conversation->id,
-                'channel_id' => $conversation->channel_id,
-                'role' => 'merchant',
-                'body' => $trimmed,
+            // The chat first: when the reply is skipped at once, the chat says why it waits.
+            $conversation->update(['inbox_status' => InboxStatus::WaitingCustomer->value, 'waiting_reason' => null]);
+            $message = $this->outbox->add($conversation, MessageOrigin::Member, $trimmed, [
                 'client_message_id' => $clientMessageId !== '' ? $clientMessageId : null,
-                'delivery_status' => 'pending',
                 'metadata' => ['sent_by_user_id' => $actorUserId],
             ]);
-
-            $conversation->loadMissing('channel');
-            $deliveryStatus = $this->replySender->deliverManualReply($conversation, $message);
-            $message->update(['delivery_status' => $deliveryStatus]);
-
-            $conversation->update(['inbox_status' => InboxStatus::WaitingCustomer->value]);
 
             $openEpisode = HandoffEpisode::query()
                 ->where('tenant_id', $tenantId)
@@ -136,10 +126,10 @@ final class InboxActionService
 
             $this->audit($tenantId, $shopId, $actorUserId, 'conversation.manual_reply', $conversation->id, [
                 'message_id' => (int) $message->id,
-                'delivery_status' => $deliveryStatus,
+                'delivery_state' => $message->delivery->state->value,
             ]);
 
-            return $message->fresh();
+            return $message->fresh(['delivery', 'channel']);
         }, attempts: 1);
     }
 
@@ -205,6 +195,7 @@ final class InboxActionService
             ->update(['resolved_at' => now()]);
 
         $conversation->update([...TurnQueue::none(), 'inbox_status' => InboxStatus::Closed->value, 'waiting_reason' => null]);
+        $this->outbox->skipOutdated($conversation);
 
         $this->audit((int) $conversation->tenant_id, (int) $conversation->shop_id, $actorUserId, 'conversation.closed', (int) $conversation->id, [
             'inbox_status' => InboxStatus::Closed->value,

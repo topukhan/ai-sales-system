@@ -13,9 +13,6 @@ final class ChannelEvents
     /** Events without a sender or an ID. They cannot be saved, and must not stop the others. */
     public int $broken = 0;
 
-    /** @var array<string, string> Our message ID at the channel => what the channel reports about it. */
-    public array $deliveryStatuses = [];
-
     public function __construct(public readonly string $externalIdentifier) {}
 
     public function add(?InboundEvent $event): void

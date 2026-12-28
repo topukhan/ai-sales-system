@@ -9,6 +9,7 @@ use App\Domain\Conversations\Models\Message;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AppProcess;
+use Tests\Support\RunsServer;
 
 /**
  * The queue is down, the database is down, or a process dies. Everything here runs in processes of its own, like on a
@@ -16,7 +17,7 @@ use Tests\Support\AppProcess;
  */
 class MessageRecoveryTest extends MessagingTestCase
 {
-    private const SERVER = ['AUTO_REPLY' => 'fixed', 'AUTO_REPLY_TEXT' => self::REPLY, 'AUTO_REPLY_QUIET_SECONDS' => '0', 'QUEUE_CONNECTION' => 'database'];
+    use RunsServer;
 
     /** Nothing listens on port 1. Needs the PHP extension redis, or the reason would be another one. */
     private const QUEUE_DOWN = ['QUEUE_CONNECTION' => 'redis', 'REDIS_PORT' => '1', 'REDIS_URL' => ''];
@@ -176,59 +177,14 @@ class MessageRecoveryTest extends MessagingTestCase
         $this->workerRuns();
 
         $this->assertSame(['customers' => 1, 'replies' => 1], $this->saved());
+        $this->assertSame([[self::REPLY], ['sent']], [$this->meta->texts(), $this->states()]);
         $this->assertSame(1, $this->inbox()['meta']['total']);
         $this->assertSame([0, WebhookEvent::PROCESSED], [DB::table('jobs')->count(), WebhookEvent::query()->sole()->status]);
-    }
-
-    /** @return array<string, mixed> */
-    private function hello(): array
-    {
-        return self::page($this->page, self::says('ann', 'mid.1', 'Hello', atMs: 1));
     }
 
     /** @return array{customers: int, replies: int} */
     private function saved(): array
     {
         return ['customers' => Message::query()->where('role', 'customer')->count(), 'replies' => $this->replies()];
-    }
-
-    /** @param  array<string, string>  $environment */
-    private function timePassesAndTheSchedulerWorks(array $environment = []): void
-    {
-        $this->minutesPass(10);
-        $this->schedulerRuns($environment);
-        $this->workerRuns($environment);
-    }
-
-    /** @param  array<string, string>  $environment */
-    private function schedulerRuns(array $environment = []): void
-    {
-        $answer = AppProcess::artisan(['schedule:run'], [...self::SERVER, ...$environment])->answer();
-        $this->assertStringContainsString('messages:sweep', $answer['body']);
-        $this->assertStringNotContainsString('FAIL', $answer['body']);
-    }
-
-    /** @param  array<string, string>  $environment */
-    private function workerRuns(array $environment = []): void
-    {
-        $answer = $this->worker(null, $environment)->answer();
-        $this->assertSame(0, $answer['status'], $answer['body']);
-    }
-
-    /** @param  array<string, string>  $environment */
-    private function worker(?string $dieAt, array $environment = []): AppProcess
-    {
-        return AppProcess::artisan(['queue:work', '--stop-when-empty', '--sleep=0'], [...self::SERVER, ...$environment], $dieAt);
-    }
-
-    /** Instead of waiting, every time that was saved moves into the past. */
-    private function minutesPass(int $minutes): void
-    {
-        foreach (['webhook_events' => ['received_at', 'processed_at', 'next_attempt_at', 'content_stored_at'], 'conversations' => ['needs_reply_since', 'reply_due_at', 'turn_claimed_until', 'turn_next_check_at']] as $table => $columns) {
-            DB::table($table)->update(array_combine($columns, array_map(static fn (string $column) => DB::raw("{$column} - INTERVAL {$minutes} MINUTE"), $columns)));
-        }
-        foreach (['available_at', 'reserved_at', 'created_at'] as $column) {
-            DB::table('jobs')->whereNotNull($column)->decrement($column, $minutes * 60);
-        }
     }
 }

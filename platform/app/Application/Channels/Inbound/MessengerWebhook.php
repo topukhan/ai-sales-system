@@ -41,21 +41,31 @@ final class MessengerWebhook
         $kind = self::kind($event);
         $message = Untrusted::array($event['message'] ?? null);
         $postback = Untrusted::array($event['postback'] ?? null);
-        $senderId = Untrusted::key($event['sender']['id'] ?? null);
+        // The page is the sender of an echo, so the customer is on the other side.
+        $customerId = Untrusted::key($event[$kind === EventKind::Echo ? 'recipient' : 'sender']['id'] ?? null);
         $key = Untrusted::key($message['mid'] ?? $postback['mid'] ?? null);
+        $seen = Untrusted::array($event['delivery'] ?? $event['read'] ?? null);
 
-        if ($kind->isHandled() && $senderId === '' || $kind === EventKind::Message && $key === '') {
+        if ($kind->isHandled() && $customerId === '' || in_array($kind, [EventKind::Message, EventKind::Echo], true) && $key === '') {
             return null;
         }
 
         return new InboundEvent(
             kind: $kind,
-            key: $key !== '' ? $key : self::keyWithoutId($kind, $event),
-            senderId: $senderId,
+            key: match (true) {
+                $key === '' => self::keyWithoutId($kind, $event),
+                $kind === EventKind::Echo => 'echo:'.hash('sha256', $key),
+                default => $key,
+            },
+            customerId: $customerId,
             sentAtMs: Untrusted::positiveInt($event['timestamp'] ?? null),
             text: $kind === EventKind::Postback ? (Untrusted::text($postback['title'] ?? null) ?: 'Button pressed') : Untrusted::text($message['text'] ?? null),
-            attachments: $kind === EventKind::Message ? self::attachments($message) : [],
+            attachments: in_array($kind, [EventKind::Message, EventKind::Echo], true) ? self::attachments($message) : [],
             referral: AdReference::fromMessenger($message['referral'] ?? $postback['referral'] ?? $event['referral'] ?? null),
+            messageId: $kind === EventKind::Echo ? $key : null,
+            reference: $kind === EventKind::Echo ? Untrusted::key($message['metadata'] ?? null) : null,
+            throughMs: Untrusted::positiveInt($seen['watermark'] ?? null),
+            messageIds: array_values(array_filter(array_map(Untrusted::key(...), Untrusted::array($seen['mids'] ?? null)))),
         );
     }
 

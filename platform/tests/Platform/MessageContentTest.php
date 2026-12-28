@@ -9,6 +9,7 @@ use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Customers\Models\AdAttribution;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -41,7 +42,7 @@ class MessageContentTest extends MessagingTestCase
     #[DataProvider('attachments')]
     public function test_an_attachment_is_shown_as_its_type_and_never_fetched(mixed $attachment, string $shown, array $stored): void
     {
-        Http::fake();
+        Http::record();
         $this->messenger(self::says('ann', 'mid.1', '', ['attachments' => [$attachment]]))->assertOk()->assertJsonPath('saved', 1);
 
         [$message, $reply] = $this->chat()['messages'];
@@ -49,7 +50,7 @@ class MessageContentTest extends MessagingTestCase
         $this->assertSame(self::REPLY, $reply['body']);
         $this->assertEquals([$stored], Message::query()->where('role', 'customer')->sole()->attachments);
         $this->assertStringNotContainsString('example.test/', (string) json_encode($this->chat()));
-        Http::assertNothingSent();
+        $this->assertSame([], Http::recorded(fn (Request $request): bool => ! str_starts_with($request->url(), $this->meta->url))->all());
     }
 
     public function test_a_message_without_anything_we_know_is_shown_as_unknown(): void

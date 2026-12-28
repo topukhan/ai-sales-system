@@ -11,8 +11,10 @@ use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Customers\Models\Customer;
 use App\Domain\Orders\Models\OrderItem;
 use App\Domain\Tenancy\Models\AiProviderConfig;
+use Closure;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class DatabaseSchemaIsolationTest extends PlatformTestCase
 {
@@ -23,7 +25,7 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
         'product_sources', 'products', 'product_variants', 'availability_records',
         'channels', 'webhook_events',
         'customers', 'channel_identities', 'ad_attributions',
-        'conversations', 'conversation_slots', 'handoff_episodes', 'messages',
+        'conversations', 'conversation_slots', 'handoff_episodes', 'messages', 'message_deliveries',
         'delivery_zones', 'orders', 'order_items', 'order_payment_submissions',
         'audit_logs', 'system_audit_logs',
     ];
@@ -33,15 +35,15 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
         'migrations', 'users', 'password_reset_tokens', 'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs',
     ];
 
-    public function test_all_26_platform_tables_and_no_others_exist_beside_the_shared_ones(): void
+    public function test_all_27_platform_tables_and_no_others_exist_beside_the_shared_ones(): void
     {
-        $this->assertCount(26, self::PLATFORM_TABLES);
+        $this->assertCount(27, self::PLATFORM_TABLES);
         $this->assertEqualsCanonicalizing([...self::SHARED_TABLES, ...self::PLATFORM_TABLES], $this->currentTableNames());
     }
 
-    public function test_clean_rollback_and_remigrate_drops_and_recreates_all_26_tables(): void
+    public function test_clean_rollback_and_remigrate_drops_and_recreates_all_27_tables(): void
     {
-        Artisan::call('migrate:rollback', ['--step' => 8, '--force' => true]);
+        Artisan::call('migrate:rollback', ['--step' => 9, '--force' => true]);
         $this->assertEqualsCanonicalizing(self::SHARED_TABLES, $this->currentTableNames());
 
         Artisan::call('migrate', ['--force' => true]);
@@ -53,6 +55,10 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
         $a = $this->seedTenantFixture('a');
         $b = $this->seedTenantFixture('b');
         $now = now();
+        $messageOf = static fn (array $of): int => DB::table('messages')->insertGetId([
+            'tenant_id' => $of['tenant']->id, 'shop_id' => $of['shop']->id, 'conversation_id' => $of['conversation']->id,
+            'role' => 'assistant', 'body' => 'Hello', 'sent_at_ms' => 1, 'created_at' => $now, 'updated_at' => $now,
+        ]);
 
         $crossTenantInserts = [
             'membership_shop_scopes(B shop)' => fn () => DB::table('membership_shop_scopes')->insert([
@@ -111,6 +117,13 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
                 'sent_at_ms' => 1, 'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id,
                 'order_id' => $b['order']->id, 'role' => 'system', 'body' => 'linked', 'created_at' => $now, 'updated_at' => $now,
             ]),
+            ...array_combine(
+                ['message_deliveries(B message)', 'message_deliveries(B conv)', 'message_deliveries(B channel)', 'message_deliveries(B shop)'],
+                array_map(static fn (array $foreign): Closure => static fn () => DB::table('message_deliveries')->insert($foreign + [
+                    'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id, 'channel_id' => $a['channel']->id,
+                    'message_id' => $messageOf($a), 'reference' => (string) Str::uuid(), 'origin' => 'ai',
+                ]), [['message_id' => $messageOf($b)], ['conversation_id' => $b['conversation']->id], ['channel_id' => $b['channel']->id], ['shop_id' => $b['shop']->id]]),
+            ),
             'audit_logs(B shop)' => fn () => DB::table('audit_logs')->insert([
                 'tenant_id' => $a['tenant']->id, 'shop_id' => $b['shop']->id, 'actor_type' => 'system', 'event' => 'test', 'created_at' => $now,
             ]),
@@ -161,8 +174,8 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
         // Unique dedup keys MUST reject duplicates with MySQL 1062.
         $this->assertMysqlError(1062, fn () => DB::table('channels')->insert([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'type' => 'messenger',
-            'name' => 'Dup', 'external_identifier' => 'page-u', 'created_at' => $now, 'updated_at' => $now,
-        ]), 'channels(type, external_identifier)');
+            'name' => 'Dup', 'external_identifier' => 'page-u', 'status' => 'active', 'connection' => 'confirmed', 'created_at' => $now, 'updated_at' => $now,
+        ]), 'channels(type, active_identifier)');
 
         DB::table('webhook_events')->insert([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'product_source_id' => $a['source']->id,

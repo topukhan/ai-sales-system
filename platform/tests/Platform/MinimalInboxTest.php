@@ -160,7 +160,7 @@ class MinimalInboxTest extends PlatformTestCase
         $r1 = $this->postJson("{$base}/replies", ['body' => 'We will check now.', 'client_message_id' => 'cm-1'])
             ->assertCreated()
             ->assertJsonPath('role', 'merchant')
-            ->assertJsonPath('delivery_status', 'pending');
+            ->assertJsonPath('delivery.state', 'pending');
         $r2 = $this->postJson("{$base}/replies", ['body' => 'We will check now.', 'client_message_id' => 'cm-1'])
             ->assertCreated();
         $this->assertSame($r1->json('id'), $r2->json('id'));
@@ -168,12 +168,12 @@ class MinimalInboxTest extends PlatformTestCase
         $this->assertNotNull($episode->fresh()->first_human_reply_at);
         $this->assertSame('waiting_customer', $a['conversation']->fresh()->inbox_status);
 
-        // CI-06: >24h Messenger window marks delivery_status = skipped_window_expired & audits.
+        // More than 24 hours after the customer wrote, nothing may be sent, and everybody can see that.
         $a['conversation']->update(['last_customer_message_at' => now()->subHours(26)]);
         $this->postJson("{$base}/replies", ['body' => 'Late follow-up', 'client_message_id' => 'cm-2'])
             ->assertCreated()
-            ->assertJsonPath('delivery_status', 'skipped_window_expired');
-        $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'conversation.reply_skipped_window')->exists());
+            ->assertJsonPath('delivery', ['state' => 'skipped', 'label' => 'Not sent: the customer last wrote more than 24 hours ago']);
+        $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'message.skipped')->exists());
 
         // Close conversation -> resolves episode; reply & direct HUMAN toggle rejected 422.
         $this->patchJson("{$base}/status", ['status' => 'closed'])
@@ -229,7 +229,7 @@ class MinimalInboxTest extends PlatformTestCase
         return Message::query()->create([
             'tenant_id' => $fixture['tenant']->id, 'shop_id' => $fixture['shop']->id,
             'conversation_id' => $conversation->id, 'channel_id' => $fixture['channel']->id,
-            'role' => $role, 'body' => $body, 'delivery_status' => 'received',
+            'role' => $role, 'body' => $body,
         ]);
     }
 

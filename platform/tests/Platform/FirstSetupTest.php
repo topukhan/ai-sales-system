@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 /** A new merchant's whole way, from registering to a finished setup, only through the addresses a browser uses. */
@@ -13,7 +12,7 @@ class FirstSetupTest extends PlatformTestCase
     public function test_a_new_merchant_finishes_the_setup_without_any_other_help(): void
     {
         $this->withoutVite();
-        Http::preventStrayRequests();
+        $this->fakeMeta()->knowsPage('100200300', 'fake-page-token-000001');
 
         $this->postJson('/register', [
             'name' => 'Rupa', 'email' => 'rupa@example.test', 'password' => 'secret1234', 'password_confirmation' => 'secret1234',

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Application\Setup;
 
+use App\Application\Channels\ConnectionText;
 use App\Application\Messaging\AutoReply;
 use App\Application\Messaging\MessagingSettings;
 use App\Domain\Channels\Models\Channel;
 use App\Domain\Orders\Models\DeliveryZone;
 use App\Domain\Tenancy\Models\AiProviderConfig;
 use App\Domain\Tenancy\Models\ShopPolicy;
-use Illuminate\Support\Collection;
 
 /**
  * Which settings a shop still misses and what the application does without them. The texts describe the code as it is:
@@ -20,8 +20,8 @@ final class SetupStatus
 {
     /** Per setting: its name, what happens without it, and what cannot work without it. */
     private const SETTINGS = [
-        'channel' => ['Messenger or WhatsApp channel', 'Customers cannot write to this shop.', 'Receiving messages'],
-        'channel_token' => ['Access token of each channel', 'Replies cannot be sent to the customer.', 'Sending replies'],
+        'channel' => ['Connected Messenger page', 'Customers cannot write to this shop.', 'Receiving messages'],
+        'channel_connection' => ['Working connection to each page', 'Messages of that page do not arrive, or replies wait until it is connected again. See the channel below.', 'Receiving messages or sending replies'],
         'delivery_areas' => ['Delivery areas', 'Orders get a delivery charge of 0.00, so the total leaves delivery out.', null],
         'cod_fee' => ['Cash-on-delivery fee', 'Cash on delivery is available and costs the customer nothing extra.', null],
         'free_delivery' => ['Free-delivery limit', 'No order gets free delivery, whatever its total.', null],
@@ -48,12 +48,12 @@ final class SetupStatus
     /** @return array<string, bool> */
     private function missing(int $tenantId, int $shopId): array
     {
-        $channels = $this->channels($tenantId, $shopId);
+        $pages = Channel::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->where('type', 'messenger')->whereNotNull('active_identifier')->get();
         $policy = ShopPolicy::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->first();
 
         return [
-            'channel' => $channels->isEmpty(),
-            'channel_token' => $channels->isEmpty() || $channels->contains(static fn (Channel $channel): bool => (string) $channel->encrypted_credentials === ''),
+            'channel' => $pages->isEmpty(),
+            'channel_connection' => $pages->isEmpty() || $pages->contains(static fn (Channel $page): bool => ConnectionText::problem($page) !== null),
             'delivery_areas' => DeliveryZone::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->where('is_active', true)->doesntExist(),
             'cod_fee' => $policy?->cod_fee === null && ($policy?->cod_enabled ?? true),
             'free_delivery' => $policy?->free_delivery_enabled === null,
@@ -62,13 +62,6 @@ final class SetupStatus
             'handoff_timeout' => $policy?->handoff_timeout_minutes === null,
             'ai_key' => ! (AiProviderConfig::usedBy($tenantId, $shopId)?->hasKey() ?? false),
         ];
-    }
-
-    /** @return Collection<int, Channel> */
-    private function channels(int $tenantId, int $shopId): Collection
-    {
-        return Channel::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)
-            ->where('status', 'active')->whereIn('type', ['messenger', 'whatsapp'])->get();
     }
 
     /**

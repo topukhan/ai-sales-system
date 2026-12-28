@@ -87,7 +87,7 @@ jobs:
       - working-directory: platform
         run: cp .env.example .env && php artisan key:generate
       - working-directory: platform
-        run: ./vendor/bin/pint --test app/Domain app/Application app/Infrastructure app/Console/Messaging app/Http/Controllers/Merchant app/Http/Middleware/Tenancy app/Http/Middleware/Webhooks app/Http/Middleware/EnsureCurrentMerchant.php app/Providers bootstrap/app.php bootstrap/providers.php config/app.php config/catalog.php config/invitations.php config/messaging.php config/webhooks.php routes/merchant.php database/migrations/platform tests/Platform tests/Support
+        run: ./vendor/bin/pint --test app/Domain app/Application app/Infrastructure app/Console/Messaging app/Http/Controllers/Merchant app/Http/Middleware/Tenancy app/Http/Middleware/Webhooks app/Http/Middleware/EnsureCurrentMerchant.php app/Providers bootstrap/app.php bootstrap/providers.php config/app.php config/catalog.php config/invitations.php config/messaging.php config/meta.php config/webhooks.php routes/merchant.php database/migrations/platform tests/Platform tests/Support
       - working-directory: platform
         env:
           DB_CONNECTION: mysql

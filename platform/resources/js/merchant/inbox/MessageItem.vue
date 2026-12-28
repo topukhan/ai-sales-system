@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { attachmentLabel, deliveryLabel, roleLabel } from './labels';
+import { attachmentLabel, roleLabel } from './labels';
 import type { Message } from './types';
 
 defineProps<{ message: Message }>();
@@ -9,7 +9,7 @@ defineProps<{ message: Message }>();
   <article class="rounded border bg-white p-2 text-sm">
     <div class="flex flex-wrap justify-between gap-x-2 text-xs text-slate-600">
       <span class="font-medium">{{ roleLabel(message.role) }}</span>
-      <span>{{ deliveryLabel(message.delivery_status) }}</span>
+      <span v-if="message.delivery">{{ message.delivery.label }}</span>
     </div>
     <!-- The type only. The address comes from outside, so the server does not send it and nothing is loaded. -->
     <p v-for="(attachment, index) in message.attachments" :key="index" class="mt-1 text-slate-700">

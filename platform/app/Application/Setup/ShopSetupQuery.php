@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Setup;
 
+use App\Application\Channels\ConnectionText;
 use App\Domain\Channels\Models\Channel;
 use App\Domain\Orders\Models\DeliveryZone;
 use App\Domain\Tenancy\Models\Shop;
@@ -47,6 +48,9 @@ final class ShopSetupQuery
         return [
             ...$channel->only(['id', 'type', 'name', 'external_identifier', 'status']),
             'access_token' => SecretPreview::of($channel->encrypted_credentials),
+            'connection' => $channel->connection->value,
+            'connection_label' => ConnectionText::state($channel),
+            'problem' => ConnectionText::problem($channel),
         ];
     }
 

@@ -6,6 +6,7 @@ namespace Tests\Platform;
 
 use App\Application\Conversations\HandoffTimeoutService;
 use App\Domain\Catalog\Models\AvailabilityRecord;
+use App\Domain\Channels\Models\Channel;
 use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
@@ -26,7 +27,6 @@ class SetupStatusTest extends ShopSetupTestCase
     {
         parent::setUp();
 
-        Http::preventStrayRequests();
         $this->a['source']->update(['authority_mode' => 'internal']);
         AvailabilityRecord::query()->create([
             'tenant_id' => $this->a['tenant']->id, 'shop_id' => $this->a['shop']->id, 'product_id' => $this->a['product']->id, 'status' => 'in_stock',
@@ -40,7 +40,7 @@ class SetupStatusTest extends ShopSetupTestCase
         $status = $this->getJson("/merchant/shops/{$shopId}/setup")->assertOk()->json('status');
 
         $this->assertSame(
-            ['channel', 'channel_token', 'delivery_areas', 'cod_fee', 'free_delivery', 'advance_rule', 'refund_policy', 'handoff_timeout', 'ai_key'],
+            ['channel', 'channel_connection', 'delivery_areas', 'cod_fee', 'free_delivery', 'advance_rule', 'refund_policy', 'handoff_timeout', 'ai_key'],
             array_column($status, 'key'),
         );
         foreach ($status as $row) {
@@ -61,28 +61,36 @@ class SetupStatusTest extends ShopSetupTestCase
         $this->assertSame(0, WebhookEvent::query()->count());
 
         $this->postJson("{$this->shop}/channels", ['type' => 'messenger', 'name' => 'Page', 'external_identifier' => '100200300'])->assertCreated();
+        // Entered, but without its token nobody knows whose page it is.
+        $this->assertTrue($this->statusRow('channel')['is_missing']);
+        $this->inboundMessenger('100200300')->assertJsonPath('dropped_unknown', 1);
+
+        $this->meta->knowsPage('100200300', 'fake-page-token-000002');
+        $id = Channel::query()->where('external_identifier', '100200300')->value('id');
+        $this->patchJson("{$this->shop}/channels/{$id}", ['access_token' => 'fake-page-token-000002'])->assertOk();
         $this->assertSet('channel');
         $this->inboundMessenger('100200300')->assertJsonPath('saved', 1);
         $this->assertSame(1, WebhookEvent::query()->count());
     }
 
-    public function test_without_a_token_a_reply_is_not_sent(): void
+    public function test_without_a_working_connection_a_reply_waits(): void
     {
         $this->a['conversation']->update(['handling_mode' => 'human', 'last_customer_message_at' => now()]);
-        $this->assertMissing('channel_token', 'Replies cannot be sent to the customer.', 'Sending replies');
+        $this->assertSet('channel_connection');
+        $this->meta->knowsPage('page-setup', 'fake-token-setup', ['is_expired' => true]);
 
         $this->postJson("{$this->shop}/inbox/conversations/{$this->a['conversation']->id}/replies", ['body' => 'Hello'])->assertCreated();
-        Http::assertNothingSent();
-        $this->assertNotContains(Message::query()->sole()->delivery_status, ['sent', 'delivered', 'read']);
+        $this->assertMissing('channel_connection', 'Messages of that page do not arrive, or replies wait until it is connected again. See the channel below.', 'Receiving messages or sending replies');
+        $this->assertSame('pending', $this->getJson("{$this->shop}/inbox/conversations/{$this->a['conversation']->id}")->json('messages.0.delivery.state'));
 
         $this->patchJson("{$this->shop}/channels/{$this->a['channel']->id}", ['access_token' => 'fake-page-token-000001'])->assertOk();
-        $this->assertSet('channel_token');
+        $this->assertSet('channel_connection');
+        $this->artisan('messages:sweep');
+        $this->assertSame(['Hello', 'Hello'], $this->meta->texts());
 
-        // One channel without a token is enough for a warning, unless it is switched off.
-        $second = $this->postJson("{$this->shop}/channels", ['type' => 'whatsapp', 'name' => 'Second', 'external_identifier' => '5551234567'])->json('id');
-        $this->assertMissing('channel_token', 'Replies cannot be sent to the customer.', 'Sending replies');
-        $this->patchJson("{$this->shop}/channels/{$second}", ['status' => 'inactive'])->assertOk();
-        $this->assertSet('channel_token');
+        // A channel that was never connected says so itself. It is not one that stopped working.
+        $this->postJson("{$this->shop}/channels", ['type' => 'whatsapp', 'name' => 'Second', 'external_identifier' => '5551234567'])->assertCreated();
+        $this->assertSet('channel_connection');
     }
 
     public function test_without_delivery_areas_the_total_leaves_delivery_out(): void
@@ -276,7 +284,7 @@ class SetupStatusTest extends ShopSetupTestCase
         $this->patchJson("{$this->shop}/inbox/conversations/{$this->a['conversation']->id}/status", ['status' => 'ai'])->assertOk();
         Message::query()->create([
             ...$this->a['conversation']->only(['tenant_id', 'shop_id', 'channel_id']), 'conversation_id' => $this->a['conversation']->id,
-            'role' => 'customer', 'body' => $text, 'delivery_status' => 'received',
+            'role' => 'customer', 'body' => $text,
         ]);
 
         return $this->aiAnswers($this->a['conversation'])['outcome'];

@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Application\Channels\Inbound;
 
 use App\Application\Conversations\Turns\TurnQueue;
+use App\Application\Deliveries\ChannelEvidence;
 use App\Application\Messaging\MessagingSettings;
 use App\Application\Messaging\WorkFailed;
 use App\Application\Tenancy\TenantLock;
 use App\Domain\Audit\AuditEntry;
 use App\Domain\Audit\Models\AuditLog;
+use App\Domain\Channels\Inbound\EventKind;
 use App\Domain\Channels\Inbound\InboundEvent;
 use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Models\Conversation;
@@ -17,17 +19,20 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * Turns one saved event into a message of a chat. The message, the finished event and the wish for a reply are one
+ * Turns one saved event into a message of a chat, or into what it says about a message we sent. The message, the finished event and the wish for a reply are one
  * transaction, so a crash leaves either all of it or an event that is still to be processed.
  *
  * It never throws because of the event: the error is recorded, and the scheduler tries again until the last attempt.
  */
 final class InboundEventProcessor
 {
+    private const TOO_EARLY_SECONDS = 15;
+
     public function __construct(
         private readonly MessagingSettings $settings,
         private readonly TenantLock $tenantLock,
         private readonly CustomerConversations $conversations,
+        private readonly ChannelEvidence $evidence,
         private readonly TurnQueue $turns,
     ) {}
 
@@ -40,7 +45,9 @@ final class InboundEventProcessor
 
         try {
             $content = InboundEvent::fromJson((string) $event->encrypted_content);
-            $this->conversations->ensureIdentity($event, $content->senderId);
+            if ($content->kind !== EventKind::Delivery && $content->kind !== EventKind::Read) {
+                $this->conversations->ensureIdentity($event, $content->customerId);
+            }
             $waiting = DB::transaction(fn (): ?Conversation => $this->store($event, $content), 3);
         } catch (Throwable $e) {
             $this->attemptFailed($event, $e);
@@ -98,12 +105,33 @@ final class InboundEventProcessor
             return null;
         }
 
-        $conversation = $this->conversations->lockOpenOne($row, $content->senderId);
+        if ($content->kind->isAboutOurMessages()) {
+            return $this->storeEvidence($row, $content);
+        }
+
+        $conversation = $this->conversations->lockOpenOne($row, $content->customerId);
         $this->conversations->keepAdReference($row, $conversation, $content->referral);
         $needsReply = $content->kind->isCustomerMessage() && $this->conversations->addMessage($row, $conversation, $content);
-        $row->update(['status' => WebhookEvent::PROCESSED, 'processed_at' => now(), 'next_attempt_at' => null, 'error_code' => null]);
+        $this->finish($row);
 
         return $needsReply ? $conversation : null;
+    }
+
+    private function storeEvidence(WebhookEvent $row, InboundEvent $content): null
+    {
+        if ($this->evidence->record($row, $content)) {
+            $this->finish($row);
+        } else {
+            // Not a failed attempt: it waits until the message that is on its way now has its answer.
+            $row->update(['attempts' => $row->attempts - 1, 'next_attempt_at' => now()->addSeconds(self::TOO_EARLY_SECONDS)]);
+        }
+
+        return null;
+    }
+
+    private function finish(WebhookEvent $row): void
+    {
+        $row->update(['status' => WebhookEvent::PROCESSED, 'processed_at' => now(), 'next_attempt_at' => null, 'error_code' => null]);
     }
 
     private function attemptFailed(WebhookEvent $event, Throwable $error): void

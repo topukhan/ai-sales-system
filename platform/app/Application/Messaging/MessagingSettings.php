@@ -17,6 +17,7 @@ final class MessagingSettings
         'claim_seconds' => ['AUTO_REPLY_CLAIM_SECONDS', 120, 1, 3600],
         'max_attempts' => ['MESSAGE_MAX_ATTEMPTS', 5, 1, 20],
         'retry_seconds' => ['MESSAGE_RETRY_SECONDS', 60, 0, 3600],
+        'meta_timeout_seconds' => ['META_TIMEOUT_SECONDS', 10, 2, 30],
         'keep_processed_days' => ['MESSAGE_CONTENT_KEEP_DAYS', 7, 0, 90],
         'keep_failed_days' => ['MESSAGE_CONTENT_KEEP_FAILED_DAYS', 30, 0, 90],
     ];
@@ -45,6 +46,11 @@ final class MessagingSettings
     public function retryDelaySeconds(int $failedAttempts): int
     {
         return min(3600, $this->number('retry_seconds') * 2 ** max(0, min(10, $failedAttempts - 1)));
+    }
+
+    public function metaTimeoutSeconds(): int
+    {
+        return $this->number('meta_timeout_seconds');
     }
 
     public function keepProcessedDays(): int
@@ -82,6 +88,9 @@ final class MessagingSettings
             if (trim((string) config("webhooks.{$key}")) === '') {
                 $problems[] = "{$variable} is not set. {$effect}";
             }
+        }
+        if (trim((string) config('meta.app_id')) === '') {
+            $problems[] = 'META_APP_ID is not set. It is only known that an access token belongs to a page, not that it was made for your app and may send.';
         }
         foreach (self::NUMBERS as $key => [$variable, $default, $min, $max]) {
             if ($this->hasValue($key) && $this->valid($key) === null) {

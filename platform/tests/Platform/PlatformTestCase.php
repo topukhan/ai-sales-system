@@ -24,7 +24,9 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\FakeMeta;
 use Tests\TestCase;
 
 /**
@@ -53,11 +55,23 @@ abstract class PlatformTestCase extends TestCase
             self::$schemaIsReady = true;
         }
 
+        // Nothing leaves this computer, whatever a test does with the settings.
+        Http::preventStrayRequests()->allowStrayRequests(['http://127.0.0.1:*']);
+
         DB::listen(function (QueryExecuted $query): void {
             if (preg_match('/^\s*(create|alter|drop|rename|truncate)\b/i', $query->sql) === 1) {
                 self::$schemaIsReady = false;
             }
         });
+    }
+
+    /** A server in the place of Meta that knows no page yet. */
+    protected function fakeMeta(): FakeMeta
+    {
+        $meta = FakeMeta::fresh();
+        config()->set('meta.test_url', $meta->url);
+
+        return $meta;
     }
 
     /** IDs are not reset, so no test can rely on a row being number 1. */
@@ -92,6 +106,7 @@ abstract class PlatformTestCase extends TestCase
         ]);
         $channel = Channel::query()->create([
             'tenant_id' => $tenant->id, 'shop_id' => $shop->id, 'type' => 'messenger', 'name' => "Page {$suffix}", 'external_identifier' => "page-{$suffix}",
+            'status' => 'active', 'connection' => 'confirmed', 'encrypted_credentials' => "fake-token-{$suffix}", 'subscribed_at' => now(),
         ]);
         $customer = Customer::query()->create([
             'tenant_id' => $tenant->id, 'normalized_phone' => '+8801711000001', 'display_name' => "Cust {$suffix}",

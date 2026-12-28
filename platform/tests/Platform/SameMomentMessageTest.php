@@ -31,6 +31,7 @@ class SameMomentMessageTest extends MessagingTestCase
         $this->assertSame(1, WebhookEvent::query()->count());
         $this->assertSame(['customer: Hello', 'assistant: '.self::REPLY], $this->lines());
         $this->assertSame(1, $this->inbox()['meta']['total']);
+        $this->assertSame([self::REPLY], $this->meta->texts());
     }
 
     public function test_two_first_messages_of_a_new_customer_give_one_identity_and_one_chat(): void

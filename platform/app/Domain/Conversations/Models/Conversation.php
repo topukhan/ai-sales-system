@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Conversations\Models;
 
 use App\Domain\Channels\Models\Channel;
+use App\Domain\Conversations\Enums\HandlingMode;
+use App\Domain\Conversations\Enums\InboxStatus;
 use App\Domain\Customers\Models\AdAttribution;
 use App\Domain\Customers\Models\ChannelIdentity;
 use App\Domain\Customers\Models\Customer;
@@ -55,6 +57,21 @@ class Conversation extends Model
             'turn_claimed_until' => 'datetime',
             'turn_next_check_at' => 'datetime',
         ];
+    }
+
+    /** A new chat for the AI. Hold the lock on the identity, or the customer could get two. */
+    public static function startFor(ChannelIdentity $customer): self
+    {
+        return self::query()->create([
+            'tenant_id' => $customer->tenant_id,
+            'shop_id' => $customer->shop_id,
+            'channel_id' => $customer->channel_id,
+            'channel_identity_id' => $customer->id,
+            'customer_id' => $customer->customer_id,
+            'inbox_status' => InboxStatus::Open->value,
+            'handling_mode' => HandlingMode::Ai->value,
+            'conversation_mode' => 'browsing',
+        ]);
     }
 
     /** @return BelongsTo<Shop, $this> */

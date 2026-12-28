@@ -12,7 +12,6 @@ use App\Domain\Channels\Inbound\ChannelEvents;
 use App\Domain\Channels\Inbound\InboundEvent;
 use App\Domain\Channels\Models\Channel;
 use App\Domain\Channels\Models\WebhookEvent;
-use App\Domain\Conversations\Models\Message;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -34,7 +33,7 @@ final class InboundWebhooks
         $hash = hash('sha256', $rawBody);
 
         [$counts, $unfinished] = DB::transaction(function () use ($channelType, $hash, $received): array {
-            $counts = ['saved' => 0, 'duplicates' => 0, 'ignored' => 0, 'broken' => 0, 'status_updates' => 0, 'dropped_unknown' => 0];
+            $counts = ['saved' => 0, 'duplicates' => 0, 'ignored' => 0, 'broken' => 0, 'dropped_unknown' => 0];
             $unfinished = [];
             foreach ($received as $channelEvents) {
                 $channel = $this->activeChannel($channelType, $channelEvents->externalIdentifier);
@@ -75,12 +74,6 @@ final class InboundWebhooks
                 $unfinished[] = (int) $row->id;
             }
         }
-
-        foreach ($channelEvents->deliveryStatuses as $messageId => $status) {
-            Message::query()->where('tenant_id', $channel->tenant_id)->where('channel_id', $channel->id)
-                ->where('channel_message_id', (string) $messageId)->update(['delivery_status' => $status]);
-            $counts['status_updates']++;
-        }
     }
 
     private function save(Channel $channel, InboundEvent $event, string $hash): WebhookEvent
@@ -108,7 +101,7 @@ final class InboundWebhooks
 
     private function activeChannel(string $type, string $externalIdentifier): ?Channel
     {
-        return Channel::query()->where('type', $type)->where('external_identifier', $externalIdentifier)->where('status', 'active')->first();
+        return Channel::query()->where('type', $type)->where('active_identifier', $externalIdentifier)->first();
     }
 
     private function auditUnknownChannel(string $type, ChannelEvents $channelEvents): void

@@ -17,12 +17,14 @@ export interface ConversationSummary {
 }
 
 export interface AdReference { source: string | null; ad_id: string | null; title: string | null; ref: string | null }
+export interface Delivery { state: string; label: string }
 export interface Message {
   id: number;
   role: MessageRole;
   body: string;
   attachments: { type: AttachmentType }[];
-  delivery_status: string;
+  /** Null for messages of the customer. The label comes from the server. */
+  delivery: Delivery | null;
   created_at: string;
 }
 export interface Assignee { user_id: number; name: string; role: string }
@@ -37,6 +39,7 @@ export interface PageInfo { current_page: number; last_page: number; total: numb
 export interface ConversationPage {
   unanswered_handoff_count: number;
   unprocessed_messages: number;
+  channel_problems: string[];
   data: ConversationSummary[];
   meta: PageInfo;
 }

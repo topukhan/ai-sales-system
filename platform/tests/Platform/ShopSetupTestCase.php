@@ -6,6 +6,7 @@ namespace Tests\Platform;
 
 use App\Domain\Audit\Models\AuditLog;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\FakeMeta;
 
 /** One business ($this->a) with one shop, and its owner signed in. */
 abstract class ShopSetupTestCase extends PlatformTestCase
@@ -15,12 +16,17 @@ abstract class ShopSetupTestCase extends PlatformTestCase
 
     protected string $shop;
 
+    protected FakeMeta $meta;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->withoutVite();
         $this->a = $this->seedTenantFixture('setup');
+        $this->meta = $this->fakeMeta();
+        $this->meta->knowsPage('page-setup', 'fake-token-setup');
+        $this->meta->knowsPage('page-setup', 'fake-page-token-000001');
         $this->shop = "/merchant/shops/{$this->a['shop']->id}";
         $this->signIn($this->a['user'], $this->a['tenant']->id);
     }

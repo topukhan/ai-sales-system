@@ -16,15 +16,23 @@ final readonly class InboundEvent
      * @param  ?int  $sentAtMs  By the clock of the channel, in milliseconds since 1970.
      * @param  list<array<string, string|float>>  $attachments  See Attachment.
      * @param  ?array<string, string>  $referral  See AdReference.
+     * @param  ?string  $messageId  Echo: the channel's ID of the message.
+     * @param  ?string  $reference  Echo: what we sent along, so it is our own message. See OutgoingMessage.
+     * @param  ?int  $throughMs  Delivery and read: everything sent until this moment.
+     * @param  list<string>  $messageIds  Delivery and read: the channel's IDs, when it names them.
      */
     public function __construct(
         public EventKind $kind,
         public string $key,
-        public string $senderId,
+        public string $customerId,
         public ?int $sentAtMs = null,
         public string $text = '',
         public array $attachments = [],
         public ?array $referral = null,
+        public ?string $messageId = null,
+        public ?string $reference = null,
+        public ?int $throughMs = null,
+        public array $messageIds = [],
     ) {}
 
     /** The channel's time orders the messages of a chat. One that cannot be true is replaced by when we received it. */

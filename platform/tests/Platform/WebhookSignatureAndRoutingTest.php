@@ -8,7 +8,11 @@ use App\Application\Channels\Jobs\ProcessInboundEventJob;
 use App\Application\Channels\Jobs\ProcessMerchantSyncWebhookJob;
 use App\Domain\Channels\Models\Channel;
 use App\Domain\Channels\Models\WebhookEvent;
+use App\Domain\Conversations\Enums\DeliveryState;
+use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\Message;
+use App\Domain\Conversations\Models\MessageDelivery;
+use App\Domain\Customers\Models\ChannelIdentity;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
@@ -164,46 +168,53 @@ class WebhookSignatureAndRoutingTest extends PlatformTestCase
 
     public function test_messenger_echo_and_whatsapp_status_callbacks_create_zero_messages_or_ai_jobs(): void
     {
-        Queue::fake();
         $a = $this->seedTenantFixture('noop');
         $secret = 'meta-noop-secret';
-        config()->set('webhooks.meta_app_secret', $secret);
-        config()->set('webhooks.whatsapp_app_secret', $secret);
-
+        config()->set(['webhooks.meta_app_secret' => $secret, 'webhooks.whatsapp_app_secret' => $secret]);
         $waChannel = Channel::query()->create([
-            'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id,
-            'type' => 'whatsapp', 'name' => 'WA Shop', 'external_identifier' => 'wa-phone-100',
+            'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'type' => 'whatsapp', 'name' => 'WA Shop',
+            'external_identifier' => 'wa-phone-100', 'status' => 'active', 'connection' => 'confirmed',
         ]);
-        $outboundMsg = Message::query()->create([
-            'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id,
-            'conversation_id' => $a['conversation']->id, 'channel_id' => $waChannel->id,
-            'role' => 'assistant', 'body' => 'Order confirmed', 'channel_message_id' => 'wamid.out.1',
-            'delivery_status' => 'sent',
+        $messenger = $this->sentMessage($a['conversation'], 'mid.out.1');
+        $customer = ChannelIdentity::query()->create([
+            'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'channel_id' => $waChannel->id, 'external_user_id' => '8801',
         ]);
+        $whatsApp = $this->sentMessage(Conversation::startFor($customer), 'wamid.out.1');
 
-        $echoBody = (string) json_encode([
-            'entry' => [[
-                'id' => $a['channel']->external_identifier,
-                'messaging' => [
-                    ['sender' => ['id' => 'p'], 'message' => ['mid' => 'mid.echo.1', 'text' => 'echo', 'is_echo' => true]],
-                    ['sender' => ['id' => 'u'], 'delivery' => ['mids' => ['mid.1']]],
-                ],
-            ]],
-        ]);
+        $page = $a['channel']->external_identifier;
+        $echoBody = (string) json_encode(['entry' => [['id' => $page, 'messaging' => [
+            ['sender' => ['id' => $page], 'recipient' => ['id' => 'psid-noop'], 'message' => ['mid' => 'mid.out.1', 'text' => 'echo', 'is_echo' => true]],
+            ['sender' => ['id' => 'psid-noop'], 'recipient' => ['id' => $page], 'delivery' => ['mids' => ['mid.out.1'], 'watermark' => 1]],
+        ]]]]);
         $this->postRaw('/webhooks/messenger', $echoBody, ['HTTP_X_HUB_SIGNATURE_256' => $this->sign($echoBody, $secret)])
-            ->assertOk()->assertJsonPath('ignored', 2)->assertJsonPath('saved', 0);
+            ->assertOk()->assertJsonPath('saved', 2);
 
-        $waStatusBody = (string) json_encode([
-            'entry' => [['changes' => [['value' => [
-                'metadata' => ['phone_number_id' => 'wa-phone-100'],
-                'statuses' => [['id' => 'wamid.out.1', 'status' => 'delivered']],
-            ]]]]],
-        ]);
+        $waStatusBody = (string) json_encode(['entry' => [['changes' => [['value' => [
+            'metadata' => ['phone_number_id' => 'wa-phone-100'],
+            'statuses' => [
+                ['id' => 'wamid.out.1', 'recipient_id' => '8801', 'status' => 'read'],
+                ['id' => 'wamid.out.1', 'recipient_id' => '8801', 'status' => 'delivered'],
+                ['id' => 'wamid.out.1', 'recipient_id' => '8801', 'status' => 'sent'],
+            ],
+        ]]]]]]);
         $this->postRaw('/webhooks/whatsapp', $waStatusBody, ['HTTP_X_HUB_SIGNATURE_256' => $this->sign($waStatusBody, $secret)])
-            ->assertOk()->assertJsonPath('status_updates', 1)->assertJsonPath('saved', 0);
+            ->assertOk()->assertJsonPath('saved', 2)->assertJsonPath('ignored', 1);
 
-        $this->assertSame('delivered', $outboundMsg->fresh()->delivery_status);
-        Queue::assertNothingPushed();
+        // The later, older report does not take "read" back.
+        $this->assertSame([DeliveryState::Delivered, DeliveryState::Read], [$messenger->fresh()->state, $whatsApp->fresh()->state]);
+        $this->assertSame(2, Message::query()->count());
+        $this->assertSame([], Conversation::query()->whereNotNull('needs_reply_since')->pluck('id')->all());
+    }
+
+    private function sentMessage(Conversation $chat, string $providerId): MessageDelivery
+    {
+        $owner = ['tenant_id' => $chat->tenant_id, 'shop_id' => $chat->shop_id, 'conversation_id' => $chat->id, 'channel_id' => $chat->channel_id];
+        $message = Message::query()->create($owner + ['role' => 'assistant', 'body' => 'Order confirmed']);
+
+        return MessageDelivery::query()->create($owner + [
+            'message_id' => $message->id, 'reference' => "reference-{$providerId}", 'origin' => 'ai', 'state' => 'sent',
+            'provider_message_id' => $providerId, 'sent_at_ms' => now()->getTimestampMs(),
+        ]);
     }
 
     /** @param array<string, string> $serverHeaders */

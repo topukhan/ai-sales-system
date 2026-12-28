@@ -19,6 +19,8 @@ class ChannelIdentity extends Model
         'channel_id',
         'external_user_id',
         'customer_id',
+        'delivered_through_ms',
+        'read_through_ms',
         'link_status',
     ];
 

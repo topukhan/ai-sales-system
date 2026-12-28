@@ -24,6 +24,7 @@ final class TurnReader
             tenantId: (int) $conversation->tenant_id,
             shopId: (int) $conversation->shop_id,
             conversationId: (int) $conversation->id,
+            afterMessageId: (int) $conversation->answered_through_message_id,
             throughMessageId: (int) $messages->max('id'),
             customerMessages: array_values($messages->map(self::asText(...))->all()),
         );
