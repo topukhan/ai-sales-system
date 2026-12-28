@@ -20,7 +20,8 @@
 
 ## Pending Work
 - R3 to R6, then R8. R7 comes after the first release.
-- Topu decides before R8, not blocking now: email (SMTP) provider, backup retention, alert destination, cutover window, final UI design pass.
+- Topu decides before R8, not blocking now: email (SMTP) provider, backup retention, alert destination, cutover window.
+- Decided by Topu on 2026-12-29: the order of the nodes stays. Screens built until then only have to work; all of them are redesigned in R8 (AC-R8-05, 06), with no compromise on UI or architecture. New screens stay separate from server logic, so that the redesign changes no rules.
 
 ## Blockers
 - Release: AC-R3-06 and AC-R4-10 are release blockers. AC-R1-05 stays outstanding until both pass.

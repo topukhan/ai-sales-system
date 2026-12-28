@@ -175,6 +175,8 @@ Language cases run in **Bangla, Banglish and English**.
 | AC-R8-02 | N | Real Gemini, Messenger and WhatsApp accounts on staging | One full order on each, with evidence | Not tested in M2 |
 | AC-R8-03 | N | Backup, restore and rollback are practised on staging | Done and timed | Runbook |
 | AC-R8-04 | N | Deploy or cutover | Only with Topu's explicit approval | Directive |
+| AC-R8-05 | N | A merchant does daily work on a phone | All merchant screens are redesigned, not only polished. Inbox and orders come first and setup is separate; one task per screen, no long page with every form; a new merchant is led through setup step by step | Topu, 2026-12-29 |
+| AC-R8-06 | N | The redesign is ready | Topu saw samples before it was built and approves the result on a real phone. Without this approval there is no release | Topu, 2026-12-29 |
 
 ## Coverage of findings
 

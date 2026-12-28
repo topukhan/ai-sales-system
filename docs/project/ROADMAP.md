@@ -13,7 +13,7 @@ All milestones follow strict phase gates (Master Prompt §20–§21). Do not sta
   - **R4** Chat orders and payments
   - **R5** Website widget, on R4's order services
   - **R6** WhatsApp, on R2's messaging contracts
-  - **R8** Release gate, UI handover, cutover plan
+  - **R8** Release gate, full redesign of the merchant UI (no compromise on quality, Topu), cutover plan
   - *After the first release:* **R7** external catalog sync, sales-insight reports, second AI provider, automatic approval
 - **M3+ — Incremental Product Implementation (historical, replaced by the v2 plan):** Deliver backend modules and screen-by-screen frontend workflows across all three mandatory first-release channels (Website embedded assistant, Facebook Messenger, WhatsApp) over one shared sales domain: merchant onboarding, tenant & shop management, catalog/sources/availability, customer identity, conversation state machine & provider-neutral AI layer, channel adapters, orders & pricing/COD, merchant dashboard, human handoff, attribution & operational visibility.
 - **Deferred (Post-First-Release):** Platform superadmin, SaaS billing/subscriptions, hosted SaaS management, exact ERP warehouse accounting.
