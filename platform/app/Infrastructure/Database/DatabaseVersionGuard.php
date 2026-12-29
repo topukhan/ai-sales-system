@@ -21,7 +21,7 @@ final class DatabaseVersionGuard
     public const PLATFORM_ONLY_TABLES = [
         'tenants', 'shops', 'tenant_memberships', 'membership_shop_scopes', 'tenant_invitations', 'shop_policies',
         'ai_provider_configs',
-        'product_sources', 'product_variants', 'availability_records',
+        'product_sources', 'product_variants', 'availability_records', 'catalog_imports',
         'channels', 'webhook_events', 'customers', 'channel_identities',
         'conversation_slots', 'handoff_episodes', 'ad_attributions', 'order_payment_submissions', 'system_audit_logs',
         'message_deliveries', 'server_heartbeats',

@@ -6,6 +6,8 @@ namespace App\Http\Controllers\Merchant;
 
 use App\Application\Catalog\AuthoritativeCatalogQueryService;
 use App\Application\Catalog\CatalogSyncService;
+use App\Application\Catalog\ProductWriter;
+use App\Application\Setup\MoneyAmount;
 use App\Application\Setup\ProductSources;
 use App\Application\Setup\SecretInput;
 use App\Application\Setup\ShopActor;
@@ -13,7 +15,6 @@ use App\Domain\Catalog\Enums\AvailabilityStatus;
 use App\Domain\Catalog\Exceptions\ExternalAuthorityViolationException;
 use App\Domain\Catalog\Exceptions\InvalidCatalogPayloadException;
 use App\Domain\Catalog\Exceptions\ProductSourceUnavailableException;
-use App\Domain\Catalog\Models\Product;
 use App\Domain\Catalog\Models\ProductSource;
 use App\Domain\Tenancy\Context\ContextStore;
 use App\Domain\Tenancy\Enums\Permission;
@@ -21,6 +22,7 @@ use App\Http\Controllers\Controller;
 use App\Infrastructure\Catalog\CatalogPayloadNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
@@ -121,37 +123,23 @@ final class ProductSourceController extends Controller
         return response()->json(['status' => $outcome->status, 'product_id' => $outcome->productId, 'reason' => $outcome->reason]);
     }
 
-    public function updateManualAvailability(Request $request, int $shop, int $product): JsonResponse
+    public function updateManualAvailability(Request $request, ProductWriter $writer, int $shop, int $product): JsonResponse
     {
-        $shopContext = $this->contextStore->requireShop();
-        Gate::authorize(Permission::ManageCatalog->value, [$shopContext->shopId]);
-
-        $record = Product::query()
-            ->where('id', $product)
-            ->where('tenant_id', $shopContext->tenantId)
-            ->where('shop_id', $shopContext->shopId)
-            ->firstOrFail();
+        $actor = ShopActor::inShop($this->contextStore);
+        Gate::authorize(Permission::ManageCatalog->value, [$actor->shopId]);
 
         $data = $request->validate([
             'availability_status' => ['required', Rule::in(array_column(AvailabilityStatus::cases(), 'value'))],
-            'price' => ['sometimes', 'numeric', 'min:0'],
+            'price' => ['sometimes', 'required', new MoneyAmount],
         ]);
 
-        $price = array_key_exists('price', $data) ? number_format((float) $data['price'], 2, '.', '') : null;
-
         try {
-            $updated = $this->syncService->updateManualAvailability(
-                $shopContext->tenantId,
-                $shopContext->shopId,
-                $record,
-                AvailabilityStatus::from((string) $data['availability_status']),
-                $price,
-            );
+            $updated = $writer->update($actor, $product, ['availability' => $data['availability_status']] + Arr::only($data, 'price'));
         } catch (ExternalAuthorityViolationException $e) {
             return response()->json(['error' => $e->getMessage()], $e->httpStatus);
         }
 
-        return response()->json($updated);
+        return response()->json($updated->unsetRelation('availability')->load('availabilityRecords'));
     }
 
     public function showAuthoritativeProduct(int $shop, int $product): JsonResponse

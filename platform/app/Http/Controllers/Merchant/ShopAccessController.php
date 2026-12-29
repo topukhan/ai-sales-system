@@ -6,7 +6,6 @@ namespace App\Http\Controllers\Merchant;
 
 use App\Application\Setup\ShopActor;
 use App\Application\Setup\ShopDetails;
-use App\Domain\Catalog\Models\Product;
 use App\Domain\Tenancy\Context\ContextStore;
 use App\Domain\Tenancy\Enums\Permission;
 use App\Http\Controllers\Controller;
@@ -51,39 +50,5 @@ final class ShopAccessController extends Controller
         ]);
 
         return response()->json($this->shops->update($actor, $data));
-    }
-
-    public function indexProducts(): JsonResponse
-    {
-        $shopContext = $this->contextStore->requireShop();
-        Gate::authorize(Permission::ReadCatalog->value, [$shopContext->shopId]);
-
-        $products = Product::query()
-            ->where('tenant_id', $shopContext->tenantId)
-            ->where('shop_id', $shopContext->shopId)
-            ->get();
-
-        return response()->json(['data' => $products]);
-    }
-
-    public function storeProduct(Request $request): JsonResponse
-    {
-        $shopContext = $this->contextStore->requireShop();
-        Gate::authorize(Permission::ManageCatalog->value, [$shopContext->shopId]);
-
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:191'],
-            'price' => ['required', 'numeric', 'min:0'],
-        ]);
-
-        // Server-bound tenant_id + shop_id only; forged client IDs are ignored.
-        $product = Product::query()->create([
-            'tenant_id' => $shopContext->tenantId,
-            'shop_id' => $shopContext->shopId,
-            'name' => $data['name'],
-            'price' => number_format((float) $data['price'], 2, '.', ''),
-        ]);
-
-        return response()->json($product, 201);
     }
 }

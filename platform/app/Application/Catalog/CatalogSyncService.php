@@ -9,13 +9,13 @@ use App\Domain\Catalog\Contracts\ProductSourceResolver;
 use App\Domain\Catalog\DTOs\NormalizedCatalogItem;
 use App\Domain\Catalog\DTOs\SyncOutcome;
 use App\Domain\Catalog\Enums\AuthorityMode;
-use App\Domain\Catalog\Enums\AvailabilityStatus;
 use App\Domain\Catalog\Exceptions\ExternalAuthorityViolationException;
 use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Catalog\Models\Product;
 use App\Domain\Catalog\Models\ProductSource;
 use App\Domain\Catalog\Services\StaleEventGuard;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 final class CatalogSyncService
@@ -48,6 +48,19 @@ final class CatalogSyncService
             throw new ExternalAuthorityViolationException('External sync rejected: shop authority mode is internal.', 409);
         }
 
+        try {
+            return $this->apply($tenantId, $shopId, $source, $item);
+        } catch (UniqueConstraintViolationException $e) {
+            if (! str_contains($e->getMessage(), 'uq_prod_code')) {
+                throw $e;
+            }
+
+            throw new ExternalAuthorityViolationException('External sync rejected: another product of this shop has this code.', 409);
+        }
+    }
+
+    private function apply(int $tenantId, int $shopId, ProductSource $source, NormalizedCatalogItem $item): SyncOutcome
+    {
         return DB::transaction(function () use ($tenantId, $shopId, $source, $item): SyncOutcome {
             $product = Product::query()
                 ->where('tenant_id', $tenantId)
@@ -168,46 +181,5 @@ final class CatalogSyncService
         $item = $adapter->fetchProduct($source, $externalProductId);
 
         return $this->applyExternalUpdate($tenantId, $shopId, $source, $item);
-    }
-
-    public function updateManualAvailability(int $tenantId, int $shopId, Product $product, AvailabilityStatus $status, ?string $price = null): Product
-    {
-        if ((int) $product->tenant_id !== $tenantId || (int) $product->shop_id !== $shopId) {
-            throw new ExternalAuthorityViolationException('Product does not belong to active tenant/shop.', 404);
-        }
-
-        if ($product->product_source_id !== null) {
-            $source = ProductSource::query()
-                ->where('id', $product->product_source_id)
-                ->where('tenant_id', $tenantId)
-                ->first();
-
-            if ($source !== null && $source->authority_mode === AuthorityMode::ExternalApi->value) {
-                throw new ExternalAuthorityViolationException('Manual overwrite rejected: external merchant system is authoritative (D1/P06).', 422);
-            }
-        }
-
-        return DB::transaction(function () use ($tenantId, $shopId, $product, $status, $price): Product {
-            if ($price !== null) {
-                $product->update(['price' => $price]);
-            }
-
-            // Internal manual status NEVER fabricates exact inventory counts (stock_count = null).
-            AvailabilityRecord::query()->updateOrCreate(
-                [
-                    'tenant_id' => $tenantId,
-                    'shop_id' => $shopId,
-                    'product_id' => $product->id,
-                    'product_variant_id' => null,
-                ],
-                [
-                    'source_type' => 'status',
-                    'status' => $status->value,
-                    'stock_count' => null,
-                ],
-            );
-
-            return $product->fresh(['availabilityRecords']);
-        });
     }
 }

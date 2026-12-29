@@ -35,14 +35,20 @@ return new class extends Migration
             $table->unsignedBigInteger('product_source_id')->nullable();
             $table->string('external_product_id', 191)->nullable();
             $table->string('sku', 128)->nullable();
+            // Codes and searches are compared in these, byte by byte, so that both databases agree.
+            $table->string('sku_key', 255)->nullable()->collation('utf8mb4_bin');
+            $table->text('search_code')->nullable()->collation('utf8mb4_bin');
             $table->string('name', 191);
+            $table->text('search_name')->nullable()->collation('utf8mb4_bin');
             $table->text('description')->nullable();
+            $table->text('search_description')->nullable()->collation('utf8mb4_bin');
             $table->decimal('price', 12, 2);
             $table->boolean('is_active')->default(true);
             $table->timestamps();
 
             $table->unique(['id', 'tenant_id'], 'uq_prod_id_tenant');
             $table->unique(['tenant_id', 'shop_id', 'product_source_id', 'external_product_id'], 'uq_prod_ext_id');
+            $table->unique(['tenant_id', 'shop_id', 'sku_key'], 'uq_prod_code');
             $table->index(['tenant_id', 'shop_id', 'is_active'], 'idx_prod_tenant_shop_active');
             $table->foreign(['shop_id', 'tenant_id'], 'fk_prod_shop_tenant')
                 ->references(['id', 'tenant_id'])->on('shops')->restrictOnDelete();

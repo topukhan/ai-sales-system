@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Tests\Platform;
 
 use App\Domain\Catalog\Models\AvailabilityRecord;
+use App\Domain\Catalog\Models\CatalogImport;
 use App\Domain\Catalog\Models\ProductSource;
 use App\Domain\Orders\Models\DeliveryZone;
 use App\Domain\Orders\Models\OrderPaymentSubmission;
 use App\Domain\Tenancy\Models\Shop;
 use App\Domain\Tenancy\Models\TenantInvitation;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Route as RegisteredRoute;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -67,6 +69,11 @@ class MerchantRouteAccessTest extends PlatformTestCase
             "GET {$shop}/products" => [],
             "POST {$shop}/products" => ['name' => 'Shirt', 'price' => 10],
             "PATCH {$shop}/products/{product}/availability" => ['availability_status' => 'in_stock'],
+            "GET {$shop}/catalog" => [],
+            "PATCH {$shop}/products/{product}" => ['name' => 'Renamed'],
+            "POST {$shop}/imports" => ['file' => UploadedFile::fake()->createWithContent('p.csv', "code,name,price\nR-1,Cap,1\n")],
+            "PUT {$shop}/imports/{import}/columns" => ['columns' => ['sku' => 0, 'name' => 1, 'price' => 2]],
+            "POST {$shop}/imports/{import}/save" => ['revision' => 'seen'],
             "GET {$shop}/catalog/{product}" => [],
             "GET {$shop}/inbox" => [],
             "GET {$shop}/inbox/conversations" => [],
@@ -242,6 +249,12 @@ class MerchantRouteAccessTest extends PlatformTestCase
         $a['invitation'] = TenantInvitation::query()->create([
             'tenant_id' => $a['tenant']->id, 'email' => "guest-{$suffix}@example.test", 'role' => 'staff', 'scope_type' => 'tenant', 'shop_ids' => [],
             'token_hash' => hash('sha256', $suffix), 'invited_by_user_id' => $a['user']->id, 'expires_at' => now()->addDay(),
+        ]);
+
+        $a['import'] = CatalogImport::query()->create([
+            'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'user_id' => $a['user']->id,
+            'headers' => ['code', 'name', 'price'], 'rows' => [['line' => 2, 'cells' => ['R-1', 'Cap', '1'], 'problem' => null]],
+            'columns' => ['sku' => 0, 'name' => 1, 'price' => 2], 'plan' => [], 'revision' => 'seen',
         ]);
 
         return $a;

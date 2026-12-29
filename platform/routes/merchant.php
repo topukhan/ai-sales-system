@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Merchant\CatalogImportController;
 use App\Http\Controllers\Merchant\ChannelController;
 use App\Http\Controllers\Merchant\DeliveryZoneController;
 use App\Http\Controllers\Merchant\HomeController;
 use App\Http\Controllers\Merchant\InboxController;
 use App\Http\Controllers\Merchant\InvitationAcceptController;
 use App\Http\Controllers\Merchant\OrderController;
+use App\Http\Controllers\Merchant\ProductController;
 use App\Http\Controllers\Merchant\ProductSourceController;
 use App\Http\Controllers\Merchant\RegisterController;
 use App\Http\Controllers\Merchant\ShopAccessController;
@@ -84,8 +86,13 @@ Route::middleware('auth')->prefix('merchant')->group(function (): void {
             Route::post('/product-sources/{source}/pull', [ProductSourceController::class, 'pull']);
             Route::post('/product-sources/{source}/sync', [ProductSourceController::class, 'syncItem']);
             Route::put('/policy', [ShopSetupController::class, 'updatePolicy']);
-            Route::get('/products', [ShopAccessController::class, 'indexProducts']);
-            Route::post('/products', [ShopAccessController::class, 'storeProduct']);
+            Route::get('/catalog', [ProductController::class, 'page']);
+            Route::get('/products', [ProductController::class, 'index']);
+            Route::post('/products', [ProductController::class, 'store']);
+            Route::patch('/products/{product}', [ProductController::class, 'update'])->whereNumber('product');
+            Route::post('/imports', [CatalogImportController::class, 'store']);
+            Route::put('/imports/{import}/columns', [CatalogImportController::class, 'columns'])->whereNumber('import');
+            Route::post('/imports/{import}/save', [CatalogImportController::class, 'save'])->whereNumber('import');
             Route::patch('/products/{product}/availability', [ProductSourceController::class, 'updateManualAvailability']);
             Route::get('/catalog/{product}', [ProductSourceController::class, 'showAuthoritativeProduct']);
 

@@ -255,7 +255,7 @@ In size M'));
             $scheduled[(string) preg_replace('/^.*artisan[\'"]? /', '', (string) $event->command)] = $event->expression;
         }
 
-        $this->assertSame(['messages:sweep' => '* * * * *', 'messages:erase-content' => '17 3 * * *'], $scheduled);
+        $this->assertSame(['messages:sweep' => '* * * * *', 'messages:erase-content' => '17 3 * * *', 'catalog:erase-imports' => '0 * * * *'], $scheduled);
     }
 
     private function useRealAi(?callable $whileAnswering = null): void

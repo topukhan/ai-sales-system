@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Application\Messaging\Heartbeats;
+use App\Console\Catalog\EraseImports;
 use App\Console\Messaging\CheckMessaging;
 use App\Console\Messaging\EraseMessageContent;
 use App\Console\Messaging\SweepMessages;
@@ -38,13 +39,14 @@ final class AppVersionServiceProvider extends ServiceProvider
         Event::listen(CommandStarting::class, [GuardSchemaCommands::class, 'handle']);
 
         if (! config('app.legacy_v1')) {
-            $this->commands([SweepMessages::class, EraseMessageContent::class, CheckMessaging::class]);
+            $this->commands([SweepMessages::class, EraseMessageContent::class, CheckMessaging::class, EraseImports::class]);
             Event::listen(JobPopping::class, fn (JobPopping $look) => $this->app->make(Heartbeats::class)->onLooking($look));
             Event::listen(ScheduledTaskFinished::class, fn (ScheduledTaskFinished $finished) => $this->app->make(Heartbeats::class)->onTaskFinished($finished));
             $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
                 // Two runs at once are safe, so a run that hangs must not keep the next ones from starting.
                 $schedule->command('messages:sweep')->everyMinute();
                 $schedule->command('messages:erase-content')->dailyAt('03:17');
+                $schedule->command('catalog:erase-imports')->hourly();
             });
         }
 
