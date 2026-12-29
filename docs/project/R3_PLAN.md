@@ -51,6 +51,15 @@ AC-R3-06 closes a release blocker and the first half of AC-R1-05. Each batch: te
 
 B4 needs a Gemini key. It runs by hand, never in CI, and records model, prompt version and the number of false statements that would have been sent. The Reviewer and Topu see that number before R4.
 
+## Choices made while building
+**B1**
+- A new product without an availability is in stock; the preview shows it. A number of pieces in a file means out of stock (0) or in stock (above 0); pieces are not counted.
+- An empty cell keeps the stored value. A code that is twice in a file makes both lines bad.
+- Codes differ only by more than upper and lower case. `১০১` and `101` are two codes, but search finds both.
+- A price of 0 is accepted, as before. **For the Reviewer:** should the AI treat 0 as "price not set"? Recommended: yes, built that way in B2.
+- In the edit form the last save wins; only the CSV import shows conflicts.
+- Installations: the catalog migration changed, so a v2 database made earlier must be made new. nginx needs `client_max_body_size 2m` for files near 1 MB.
+
 ## What Google's documentation says
 Read through search results on 2026-12-29. **Not tried with a real key.**
 
