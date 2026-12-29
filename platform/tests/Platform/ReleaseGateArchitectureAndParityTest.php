@@ -105,7 +105,7 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
         ]);
         ShopPolicy::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'policy_version' => 1,
-            'cod_enabled' => true, 'cod_fee' => '20.00', 'advance_payment_mode' => 'none',
+            'cod_enabled' => true, 'cod_fee' => '20.00',
         ]);
         $zone = DeliveryZone::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'name' => 'Dhaka', 'charge' => '60.00',
@@ -211,7 +211,7 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
         // 3. Order -> Payment proof -> Owner verify -> Cancel-only lifecycle
         $order = app(OrderService::class)->createOrder($a['tenant']->id, $a['shop']->id, $conv->id, [
             'idempotency_key' => 'e2e-ord-1', 'customer_name' => 'E2E', 'phone' => '01766000001',
-            'delivery_address' => 'Dhaka', 'payment_method' => 'partial_advance',
+            'delivery_address' => 'Dhaka', 'payment_method' => 'prepaid',
             'items' => [['product_id' => $a['product']->id, 'quantity' => 1]],
         ]);
         $sub = app(PaymentService::class)->submitPaymentProof($a['tenant']->id, $a['shop']->id, $order->id, [

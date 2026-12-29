@@ -36,9 +36,11 @@ class MigrationCycleTest extends CommandLineTestCase
         $this->assertGreaterThan(0, $steps);
 
         for ($step = 1; $step <= $steps; $step++) {
-            $before = $this->database->tables();
+            $before = array_column($this->database->snapshot(), 'definition');
             $this->assertSucceeded($this->database->artisan(false, ['migrate:rollback', '--step=1', '--force']));
-            $this->assertLessThan(count($before), count($this->database->tables()), "Rollback step {$step} removed no table.");
+            // A migration that only changes tables removes none, so the definitions are compared.
+            $after = array_column($this->database->snapshot(), 'definition');
+            $this->assertNotSame($this->withoutCounters($before), $this->withoutCounters($after), "Rollback step {$step} changed nothing.");
         }
 
         $this->assertSame(self::SHARED_TABLES, $this->database->tables());

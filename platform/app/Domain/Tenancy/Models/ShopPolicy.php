@@ -21,7 +21,8 @@ class ShopPolicy extends Model
         'cod_fee',
         'advance_rule',
         'advance_amount',
-        'advance_payment_mode',
+        'payment_accounts',
+        'payment_note',
         'free_delivery_enabled',
         'free_delivery_threshold',
         'updated_by_user_id',
@@ -36,6 +37,7 @@ class ShopPolicy extends Model
             'cod_enabled' => 'boolean',
             'cod_fee' => 'decimal:2',
             'advance_amount' => 'decimal:2',
+            'payment_accounts' => 'array',
             'free_delivery_enabled' => 'boolean',
             'free_delivery_threshold' => 'decimal:2',
         ];

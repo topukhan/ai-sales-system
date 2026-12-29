@@ -18,7 +18,7 @@ use App\Domain\Orders\Exceptions\OrderDomainException;
 use App\Domain\Orders\Models\DeliveryZone;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderItem;
-use App\Domain\Orders\Services\OrderPricingCalculator;
+use App\Domain\Orders\Services\OrderAmounts;
 use App\Domain\Orders\Services\PhoneNormalizer;
 use App\Domain\Tenancy\Models\ShopPolicy;
 use Illuminate\Database\QueryException;
@@ -28,7 +28,7 @@ final class OrderService
 {
     public function __construct(
         private readonly AuthoritativeCatalogQueryService $catalogQuery,
-        private readonly OrderPricingCalculator $pricingCalculator,
+        private readonly OrderAmounts $orderAmounts,
         private readonly PhoneNormalizer $phoneNormalizer,
         private readonly AuditedTransaction $transaction,
     ) {}
@@ -64,7 +64,7 @@ final class OrderService
         $validatedLines = $this->validateAuthoritativeItems($tenantId, $shopId, (array) ($input['items'] ?? []));
         $zone = $this->resolveDeliveryZone($tenantId, $shopId, $input['delivery_zone_id'] ?? null);
         $policy = ShopPolicy::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->first();
-        $totals = $this->pricingCalculator->calculate($validatedLines, $policy, $zone, $paymentMethod);
+        $totals = $this->orderAmounts->calculate($validatedLines, $policy, $zone, $paymentMethod);
 
         // P05: duplicate phone in same tenant sets warning flag & audits, NEVER rejects or auto-merges ChannelIdentity.
         $duplicateWarning = Customer::query()->where('tenant_id', $tenantId)->where('normalized_phone', $normalizedPhone)->exists()
@@ -154,6 +154,10 @@ final class OrderService
 
             if ($order->status !== OrderStatus::Pending->value) {
                 $this->reject($order, $actorUserId, 'invalid_confirm_state', "Cannot confirm order in [{$order->status}] status.");
+            }
+
+            if ($order->grand_total === null) {
+                $this->reject($order, $actorUserId, 'amounts_not_set', 'The total of this order is not set, so it cannot be confirmed.');
             }
 
             // P04: unverified or pending payment MUST block confirmation.

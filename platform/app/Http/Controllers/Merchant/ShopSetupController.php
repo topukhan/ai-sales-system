@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Merchant;
 use App\Application\Ai\AiProviders;
 use App\Application\Setup\AiKey;
 use App\Application\Setup\MoneyAmount;
+use App\Application\Setup\PaymentAccounts;
 use App\Application\Setup\SecretInput;
 use App\Application\Setup\ShopActor;
 use App\Application\Setup\ShopPolicySettings;
@@ -47,7 +48,7 @@ final class ShopSetupController extends Controller
             'free_delivery_threshold' => ['exclude_unless:free_delivery_enabled,true', 'required', new MoneyAmount(mayBeZero: false)],
             'advance_rule' => [Rule::enum(AdvanceRule::class)],
             'advance_amount' => ['exclude_unless:advance_rule,ask,required', 'required', new MoneyAmount(mayBeZero: false)],
-        ], [
+        ] + PaymentAccounts::rules(), [
             'free_delivery_threshold.required' => 'Enter the order total from which delivery is free.',
             'advance_amount.required' => 'Enter the advance amount.',
         ]);

@@ -29,7 +29,7 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
         ]);
         ShopPolicy::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'policy_version' => 1,
-            'cod_enabled' => true, 'cod_fee' => '20.00', 'free_delivery_threshold' => '2000.00', 'advance_payment_mode' => 'none',
+            'cod_enabled' => true, 'cod_fee' => '20.00', 'free_delivery_enabled' => true, 'free_delivery_threshold' => '2000.00',
         ]);
         $zone = DeliveryZone::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'name' => 'Inside Dhaka', 'charge' => '60.00',
@@ -115,7 +115,7 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
         ]);
         ShopPolicy::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'policy_version' => 1,
-            'cod_enabled' => true, 'cod_fee' => '20.00', 'advance_payment_mode' => 'partial',
+            'cod_enabled' => true, 'cod_fee' => '20.00', 'advance_rule' => 'required', 'advance_amount' => '300.00',
         ]);
         $zone = DeliveryZone::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'name' => 'Dhaka', 'charge' => '60.00',
@@ -128,7 +128,7 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
         $orderRes = $this->postJson("/merchant/shops/{$a['shop']->id}/orders", [
             'conversation_id' => $a['conversation']->id, 'idempotency_key' => 'pay-ord-1',
             'customer_name' => 'Buyer', 'phone' => '01911000011', 'delivery_address' => 'Dhaka',
-            'delivery_zone_id' => $zone->id, 'payment_method' => 'partial_advance',
+            'delivery_zone_id' => $zone->id, 'payment_method' => 'cod',
             'items' => [['product_id' => $a['product']->id, 'quantity' => 2]],
         ])->assertCreated()->assertJsonPath('payment_status', 'awaiting_payment')->assertJsonPath('grand_total', '1780.00');
         $oid = (int) $orderRes->json('id');

@@ -43,7 +43,7 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
 
     public function test_clean_rollback_and_remigrate_drops_and_recreates_all_31_tables(): void
     {
-        Artisan::call('migrate:rollback', ['--step' => 13, '--force' => true]);
+        Artisan::call('migrate:rollback', ['--step' => 14, '--force' => true]);
         $this->assertEqualsCanonicalizing(self::SHARED_TABLES, $this->currentTableNames());
 
         Artisan::call('migrate', ['--force' => true]);
@@ -105,7 +105,7 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
             ]),
             'orders(B shop)' => fn () => DB::table('orders')->insert([
                 'tenant_id' => $a['tenant']->id, 'shop_id' => $b['shop']->id, 'conversation_id' => $a['conversation']->id,
-                'idempotency_key' => 'k-x', 'subtotal' => '10.00', 'grand_total' => '10.00', 'due_amount' => '10.00',
+                'idempotency_key' => 'k-x', 'subtotal' => '10.00', 'delivery_charge' => '0.00', 'cod_fee' => '0.00', 'grand_total' => '10.00', 'due_amount' => '10.00',
                 'payment_method' => 'cod', 'customer_name' => 'X', 'normalized_phone' => '+8801700000000',
                 'delivery_address' => 'Dhaka', 'created_at' => $now, 'updated_at' => $now,
             ]),
@@ -200,7 +200,7 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
 
         $this->assertMysqlError(1062, fn () => DB::table('orders')->insert([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id,
-            'idempotency_key' => 'idem-u', 'subtotal' => '850.00', 'grand_total' => '850.00', 'due_amount' => '850.00',
+            'idempotency_key' => 'idem-u', 'subtotal' => '850.00', 'delivery_charge' => '0.00', 'cod_fee' => '0.00', 'grand_total' => '850.00', 'due_amount' => '850.00',
             'payment_method' => 'cod', 'customer_name' => 'Dup', 'normalized_phone' => '+8801711000001',
             'delivery_address' => 'Dhaka', 'created_at' => $now, 'updated_at' => $now,
         ]), 'orders(idempotency_key)');

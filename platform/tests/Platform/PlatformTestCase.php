@@ -140,7 +140,7 @@ abstract class PlatformTestCase extends TestCase
         ]);
         $order = Order::query()->create([
             'tenant_id' => $tenant->id, 'shop_id' => $shop->id, 'conversation_id' => $conversation->id, 'customer_id' => $customer->id,
-            'idempotency_key' => "idem-{$suffix}", 'subtotal' => '850.00', 'grand_total' => '850.00', 'due_amount' => '850.00',
+            'idempotency_key' => "idem-{$suffix}", 'subtotal' => '850.00', 'delivery_charge' => '0.00', 'cod_fee' => '0.00', 'grand_total' => '850.00', 'due_amount' => '850.00',
             'payment_method' => 'cod', 'customer_name' => "Cust {$suffix}", 'normalized_phone' => '+8801711000001', 'delivery_address' => 'Dhaka',
         ]);
 

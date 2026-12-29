@@ -12,10 +12,14 @@ use App\Domain\Orders\Enums\PaymentStatus;
 use App\Domain\Orders\Exceptions\OrderDomainException;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderPaymentSubmission;
+use App\Domain\Orders\Services\OrderAmounts;
 
 final class PaymentService
 {
-    public function __construct(private readonly AuditedTransaction $transaction) {}
+    public function __construct(
+        private readonly AuditedTransaction $transaction,
+        private readonly OrderAmounts $orderAmounts,
+    ) {}
 
     /**
      * P04: Records customer/AI payment claim as 'submitted' ONLY.
@@ -162,19 +166,19 @@ final class PaymentService
             }
 
             $rawAmount = $verifiedAmount
-                ?? ($submission->submitted_amount !== null ? number_format((float) $submission->submitted_amount, 2, '.', '') : null)
-                ?? number_format((float) $order->due_amount, 2, '.', '');
+                ?? ($submission->submitted_amount !== null ? (string) $submission->submitted_amount : null)
+                ?? ($order->due_amount !== null ? (string) $order->due_amount : null);
 
-            if (bccomp($rawAmount, '0.00', 2) <= 0 || bccomp($rawAmount, number_format((float) $order->due_amount, 2, '.', ''), 2) > 0) {
+            if ($rawAmount === null) {
+                throw new OrderDomainException('The total of this order is not set. Enter the amount that was received.', 422);
+            }
+            $tooMuch = $order->due_amount !== null && bccomp($rawAmount, (string) $order->due_amount, 2) > 0;
+            if (bccomp($rawAmount, '0.00', 2) <= 0 || $tooMuch) {
                 throw new OrderDomainException('Verified amount must be greater than zero and not exceed due_amount.', 422);
             }
 
-            $newAdvance = bcadd(number_format((float) $order->advance_paid, 2, '.', ''), $rawAmount, 2);
-            $newDue = bcsub(number_format((float) $order->grand_total, 2, '.', ''), $newAdvance, 2);
-            if (bccomp($newDue, '0.00', 2) < 0) {
-                $newDue = '0.00';
-            }
-            $codCollectible = in_array((string) $order->payment_method, ['cod', 'partial_advance'], true) ? $newDue : '0.00';
+            $newAdvance = bcadd((string) $order->advance_paid, $rawAmount, 2);
+            $balance = $this->orderAmounts->balance($order->grand_total, $newAdvance, (string) $order->payment_method);
 
             $submission->update([
                 'status' => 'verified',
@@ -184,8 +188,7 @@ final class PaymentService
 
             $order->update([
                 'advance_paid' => $newAdvance,
-                'due_amount' => $newDue,
-                'cod_collectible' => $codCollectible,
+                ...$balance,
                 'payment_status' => PaymentStatus::Verified->value,
             ]);
 

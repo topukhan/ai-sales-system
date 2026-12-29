@@ -22,8 +22,8 @@ final class SetupStatus
     private const SETTINGS = [
         'channel' => ['Connected Messenger page', 'Customers cannot write to this shop.', 'Receiving messages'],
         'channel_connection' => ['Working connection to each page', 'Messages of that page do not arrive, or replies wait until it is connected again. See the channel below.', 'Receiving messages or sending replies'],
-        'delivery_areas' => ['Delivery areas', 'Orders get a delivery charge of 0.00, so the total leaves delivery out.', null],
-        'cod_fee' => ['Cash-on-delivery fee', 'Cash on delivery is available and costs the customer nothing extra.', null],
+        'delivery_areas' => ['Delivery areas', 'An order has no delivery charge and no total, unless delivery is free, and it cannot be confirmed.', null],
+        'cod_fee' => ['Cash-on-delivery fee', 'Cash on delivery is available, but its fee is not set: such an order has no total and cannot be confirmed.', null],
         'free_delivery' => ['Free-delivery limit', 'No order gets free delivery, whatever its total.', null],
         'advance_rule' => ['Advance payment', 'Off. Cash-on-delivery orders do not wait for a payment.', null],
         'refund_policy' => ['Refund policy', 'Questions about refunds and returns go to a person.', null],

@@ -8,6 +8,7 @@ use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Orders\Models\DeliveryZone;
 use App\Domain\Tenancy\Models\Shop;
 use App\Domain\Tenancy\Models\ShopPolicy;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -31,11 +32,13 @@ class ShopSetupTest extends ShopSetupTestCase
         $policy = [
             'refund_policy_text' => '7 days', 'handoff_timeout_minutes' => 15, 'cod_enabled' => true, 'cod_fee' => '20.50',
             'free_delivery_enabled' => true, 'free_delivery_threshold' => '2000.00', 'advance_rule' => 'ask', 'advance_amount' => '200.00',
+            'payment_accounts' => [['method' => 'bkash', 'type' => 'send_money', 'number' => '01711000001']], 'payment_note' => 'Write your name.',
         ];
 
         $this->putJson("{$this->shop}/policy", $policy)->assertOk();
 
-        $this->assertSame($policy, $this->setupPage()->json('policy'));
+        // The database may give the keys of an account back in another order.
+        $this->assertSame(Arr::sortRecursive($policy), Arr::sortRecursive($this->setupPage()->json('policy')));
         $this->assertAudited('policy.updated', 'shop_policy', (int) ShopPolicy::query()->sole()->id, array_keys($policy));
     }
 
@@ -132,6 +135,76 @@ class ShopSetupTest extends ShopSetupTestCase
 
         $this->assertNull($this->setupPage()->json('policy.free_delivery_threshold'));
         $this->assertNull($this->setupPage()->json('policy.advance_amount'));
+    }
+
+    public function test_payment_accounts_may_be_none_one_or_several(): void
+    {
+        $this->assertNull($this->setupPage()->json('policy.payment_accounts'));
+        $accounts = [
+            ['method' => 'bkash', 'type' => 'send_money', 'number' => '01711000001'],
+            ['method' => 'nagad', 'type' => 'payment', 'number' => '+880 1811-000002'],
+            ['method' => 'rocket', 'type' => 'cash_out', 'number' => '০১৯১১০০০০০৩'],
+        ];
+
+        $this->putJson("{$this->shop}/policy", ['payment_accounts' => $accounts, 'payment_note' => 'বিকাশে নাম লিখবেন।'])->assertOk();
+
+        $stored = $this->setupPage()->assertJsonPath('policy.payment_note', 'বিকাশে নাম লিখবেন।')->json('policy.payment_accounts');
+        $this->assertSame(['01711000001', '01811000002', '01911000003'], array_column($stored, 'number'));
+        $this->assertSame(['bkash', 'nagad', 'rocket'], array_column($stored, 'method'));
+        $this->assertSame(['send_money', 'payment', 'cash_out'], array_column($stored, 'type'));
+        $this->assertAudited('policy.updated', 'shop_policy', (int) ShopPolicy::query()->sole()->id, ['payment_accounts', 'payment_note']);
+
+        // Saving the same accounts again is not a change, and other settings leave them alone.
+        $this->putJson("{$this->shop}/policy", ['payment_accounts' => $accounts])->assertOk()->assertJsonPath('policy_version', 1);
+        $this->putJson("{$this->shop}/policy", ['cod_fee' => '5'])->assertOk();
+        $this->assertCount(3, $this->setupPage()->json('policy.payment_accounts'));
+
+        $this->putJson("{$this->shop}/policy", ['payment_accounts' => [], 'payment_note' => ''])->assertOk();
+        $this->setupPage()->assertJsonPath('policy.payment_accounts', [])->assertJsonPath('policy.payment_note', null);
+    }
+
+    /** @return array<string, array{array<string, mixed>, string}> */
+    public static function badAccounts(): array
+    {
+        $good = ['method' => 'bkash', 'type' => 'payment', 'number' => '01711000001'];
+        $one = static fn (array $change): array => ['payment_accounts' => [$change + $good]];
+
+        return [
+            'too short' => [$one(['number' => '0171100000']), 'payment_accounts.0.number'],
+            'no such operator' => [$one(['number' => '01211000001']), 'payment_accounts.0.number'],
+            'foreign number' => [$one(['number' => '+14155550100']), 'payment_accounts.0.number'],
+            'words' => [$one(['number' => 'call me']), 'payment_accounts.0.number'],
+            'a number as a number' => [$one(['number' => 1711000001]), 'payment_accounts.0.number'],
+            'no number' => [['payment_accounts' => [['method' => 'bkash', 'type' => 'payment']]], 'payment_accounts.0.number'],
+            'unknown method' => [$one(['method' => 'bank']), 'payment_accounts.0.method'],
+            'unknown type' => [$one(['type' => 'transfer']), 'payment_accounts.0.type'],
+            'more keys' => [$one(['name' => 'x']), 'payment_accounts.0'],
+            'not a list' => [['payment_accounts' => ['a' => $good]], 'payment_accounts'],
+            'too many' => [['payment_accounts' => array_fill(0, 11, $good)], 'payment_accounts'],
+            'long note' => [['payment_note' => str_repeat('a', 301)], 'payment_note'],
+        ];
+    }
+
+    /** @param  array<string, mixed>  $body */
+    #[DataProvider('badAccounts')]
+    public function test_a_wrong_payment_account_changes_nothing(array $body, string $field): void
+    {
+        $before = $this->databaseChecksum();
+
+        $this->putJson("{$this->shop}/policy", $body)->assertUnprocessable()->assertJsonValidationErrorFor($field);
+
+        $this->assertSame($before, $this->databaseChecksum());
+    }
+
+    public function test_staff_cannot_change_payment_accounts(): void
+    {
+        $staff = $this->member($this->a['tenant']->id, 'staff', 'staff', 'shop', [$this->a['shop']->id]);
+        $this->signIn($staff->user, $this->a['tenant']->id);
+
+        $this->putJson("{$this->shop}/policy", ['payment_accounts' => [['method' => 'bkash', 'type' => 'payment', 'number' => '01711000001']]])
+            ->assertForbidden();
+
+        $this->assertSame(0, ShopPolicy::query()->count());
     }
 
     public function test_delivery_areas_are_added_changed_switched_off_and_removed(): void

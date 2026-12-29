@@ -89,7 +89,7 @@ class AuthRoleIsolationTest extends PlatformTestCase
         ]);
         $ord2 = Order::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $shop2->id, 'conversation_id' => $conv2->id,
-            'idempotency_key' => 'k-s2', 'subtotal' => '200.00', 'grand_total' => '200.00', 'due_amount' => '200.00',
+            'idempotency_key' => 'k-s2', 'subtotal' => '200.00', 'delivery_charge' => '0.00', 'cod_fee' => '0.00', 'grand_total' => '200.00', 'due_amount' => '200.00',
             'payment_method' => 'cod', 'customer_name' => 'B', 'normalized_phone' => '+8801711000002', 'delivery_address' => 'CTG',
         ]);
         $sub1 = OrderPaymentSubmission::query()->create([

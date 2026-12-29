@@ -10,6 +10,10 @@ export interface SecretPreview { is_set: boolean; last_four: string | null }
 
 export interface ShopDetails { id: number; name: string; timezone: string; currency: string }
 
+export type PaymentMethod = 'bkash' | 'nagad' | 'rocket';
+export type PaymentType = 'send_money' | 'payment' | 'cash_out';
+export interface PaymentAccount { method: PaymentMethod; type: PaymentType; number: string }
+
 export interface Policy {
   refund_policy_text: string | null;
   handoff_timeout_minutes: number | null;
@@ -19,6 +23,8 @@ export interface Policy {
   free_delivery_threshold: string | null;
   advance_rule: AdvanceRule | null;
   advance_amount: string | null;
+  payment_accounts: PaymentAccount[] | null;
+  payment_note: string | null;
 }
 
 export interface DeliveryZone { id: number; name: string; charge: string; is_active: boolean }
