@@ -8,7 +8,10 @@ use SensitiveParameter;
 
 final readonly class OutgoingMessage
 {
-    /** @param  string  $reference  Comes back in the echo of the channel and proves that it took this message. */
+    /**
+     * @param  string  $reference  Comes back in the echo of the channel and proves that it took this message.
+     * @param  list<array{title: string, payload: string}>  $quickReplies  Buttons under the text. A press brings back its payload.
+     */
     public function __construct(
         public string $pageId,
         #[SensitiveParameter]
@@ -17,5 +20,6 @@ final readonly class OutgoingMessage
         #[SensitiveParameter]
         public string $text,
         public string $reference,
+        public array $quickReplies = [],
     ) {}
 }

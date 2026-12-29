@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Orders;
 
 use App\Application\Conversations\Handoffs;
+use App\Application\Conversations\ServerTexts;
 use App\Application\Deliveries\DeliveryCheck;
 use App\Application\Deliveries\Outbox;
 use App\Application\Setup\ShopActor;
@@ -14,6 +15,7 @@ use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\MessageDelivery;
 use App\Domain\Orders\Models\OrderDraft;
 use App\Domain\Orders\Models\OrderQuote;
+use App\Domain\Orders\QuoteButton;
 
 /** Stores quotes and sends them. Writing methods need the lock on the conversation. */
 final class OrderQuotes
@@ -82,9 +84,25 @@ final class OrderQuotes
     /** @param  array<string, mixed>  $message  More columns of the message. */
     public function send(Conversation $chat, OrderQuote $quote, MessageOrigin $origin, array $message = []): void
     {
-        $metadata = ['kind' => 'order_quote', 'quote_id' => (int) $quote->id] + ($message['metadata'] ?? []);
+        $metadata = ['kind' => 'order_quote', 'quote_id' => (int) $quote->id, 'quick_replies' => $this->buttons($chat, $quote)]
+            + ($message['metadata'] ?? []);
         $sent = $this->outbox->add($chat, $origin, $this->text->of($chat, $quote), ['metadata' => $metadata] + $message);
         $quote->update(['message_id' => $sent->id]);
+    }
+
+    /** @return list<array{title: string, payload: string}> "Confirm" and "Change", in the language of the quote. */
+    private function buttons(Conversation $chat, OrderQuote $quote): array
+    {
+        $language = ServerTexts::languageOf((int) $chat->tenant_id, (int) $chat->id);
+        $button = static fn (string $title, string $action): array => [
+            'title' => OrderTexts::get($title, $language),
+            'payload' => QuoteButton::of((int) $quote->id, $action)->payload(),
+        ];
+
+        return [
+            $button(OrderTexts::BUTTON_CONFIRM, QuoteButton::CONFIRM),
+            $button(OrderTexts::BUTTON_CHANGE, QuoteButton::CHANGE),
+        ];
     }
 
     /** The customer has it or may still get it. */

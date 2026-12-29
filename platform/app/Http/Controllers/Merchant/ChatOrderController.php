@@ -8,11 +8,13 @@ use App\Application\Deliveries\DeliveryText;
 use App\Application\Orders\OrderAcceptance;
 use App\Application\Orders\OrderDrafts;
 use App\Application\Orders\OrderQuotes;
+use App\Application\Orders\QuotePresses;
 use App\Application\Setup\ShopActor;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Orders\Exceptions\OrderDomainException;
 use App\Domain\Orders\Models\OrderDraft;
 use App\Domain\Orders\Models\OrderQuote;
+use App\Domain\Orders\QuoteButton;
 use App\Domain\Orders\Services\OrderAmounts;
 use App\Domain\Tenancy\Context\ContextStore;
 use App\Domain\Tenancy\Enums\Permission;
@@ -38,6 +40,7 @@ final class ChatOrderController extends Controller
         private readonly OrderDrafts $drafts,
         private readonly OrderQuotes $quotes,
         private readonly OrderAcceptance $acceptance,
+        private readonly QuotePresses $presses,
     ) {}
 
     public function show(int $shop, int $conversation): JsonResponse
@@ -138,7 +141,17 @@ final class ChatOrderController extends Controller
         return [
             'id' => $quote->id, 'draft_version' => $quote->draft_version, 'result' => $quote->result, 'reason' => $quote->reason,
             'facts' => $quote->facts,
+            'pressed' => $this->pressed($quote),
             'delivery' => $delivery === null ? null : DeliveryText::of($delivery, $delivery->channel),
         ];
+    }
+
+    /** @return ?array{button: string, message_id: int} What the customer last pressed under the quote. */
+    private function pressed(OrderQuote $quote): ?array
+    {
+        $press = $this->presses->latest($quote);
+        $button = QuoteButton::pressedIn($press);
+
+        return $button === null ? null : ['button' => $button->action, 'message_id' => (int) $press->id];
     }
 }

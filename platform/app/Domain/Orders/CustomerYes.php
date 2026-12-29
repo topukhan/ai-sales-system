@@ -20,9 +20,10 @@ final readonly class CustomerYes
         public ?int $memberId = null,
     ) {}
 
-    public static function pressed(int $messageId): self
+    /** A member is named when they created the order from a press, with their own words about it. */
+    public static function pressed(int $messageId, ?int $memberId = null, ?string $note = null): self
     {
-        return new self(self::BUTTON, $messageId);
+        return new self(self::BUTTON, $messageId, $note, $memberId);
     }
 
     public static function written(int $messageId): self
@@ -36,8 +37,9 @@ final readonly class CustomerYes
         return new self(self::MEMBER, note: $note, memberId: $memberId);
     }
 
+    /** A person creates the order, whatever the evidence is. */
     public function isByMember(): bool
     {
-        return $this->source === self::MEMBER;
+        return $this->memberId !== null;
     }
 }

@@ -66,6 +66,9 @@ final class MessengerWebhook
             reference: $kind === EventKind::Echo ? Untrusted::key($message['metadata'] ?? null) : null,
             throughMs: Untrusted::positiveInt($seen['watermark'] ?? null),
             messageIds: array_values(array_filter(array_map(Untrusted::key(...), Untrusted::array($seen['mids'] ?? null)))),
+            buttonPayload: $kind === EventKind::Message
+                ? (Untrusted::key(Untrusted::array($message['quick_reply'] ?? null)['payload'] ?? null) ?: null)
+                : null,
         );
     }
 

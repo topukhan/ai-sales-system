@@ -21,7 +21,7 @@ final class MessengerSender implements ChannelSender
             'recipient' => ['id' => $message->recipientId],
             // An answer inside the 24 hours. We never use the tags that allow more.
             'messaging_type' => 'RESPONSE',
-            'message' => ['text' => $message->text, 'metadata' => $message->reference],
+            'message' => $this->content($message),
         ]);
 
         $messageId = $answer->data['message_id'] ?? null;
@@ -40,5 +40,16 @@ final class MessengerSender implements ChannelSender
         Log::warning('A message was not accepted by Messenger.', ['delivery' => $message->reference, 'outcome' => $outcome->name, 'code' => $code]);
 
         return SendResult::of($outcome, $code);
+    }
+
+    /** @return array<string, mixed> */
+    private function content(OutgoingMessage $message): array
+    {
+        $content = ['text' => $message->text, 'metadata' => $message->reference];
+        foreach ($message->quickReplies as $button) {
+            $content['quick_replies'][] = ['content_type' => 'text'] + $button;
+        }
+
+        return $content;
     }
 }

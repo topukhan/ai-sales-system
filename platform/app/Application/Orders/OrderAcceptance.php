@@ -23,6 +23,7 @@ use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderDraft;
 use App\Domain\Orders\Models\OrderItem;
 use App\Domain\Orders\Models\OrderQuote;
+use App\Domain\Orders\QuoteButton;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -39,25 +40,30 @@ final class OrderAcceptance
         private readonly OrderCustomers $customers,
         private readonly Outbox $outbox,
         private readonly Handoffs $handoffs,
+        private readonly QuotePresses $presses,
     ) {}
 
-    /** A person entered the order and says how the customer agreed. A refused one sends nothing. */
+    /**
+     * A person entered the order and says how the customer agreed. A press of the button is stored as the evidence.
+     * A refused one sends nothing.
+     */
     public function byMember(ShopActor $actor, int $conversationId, int $quoteId, string $note): Acceptance
     {
         return $this->lock->forMember($actor, $conversationId, fn (Conversation $chat): Acceptance => $this->accept(
-            $chat, $quoteId, CustomerYes::enteredBy($actor->userId, $note),
+            $chat, $quoteId, $this->yesToMember($chat, $quoteId, $actor->userId, $note),
         ), readsPrices: true);
     }
 
-    /** The customer pressed the button of a quote; $messageId is the press. */
-    public function byButton(int $tenantId, int $shopId, int $conversationId, int $quoteId, int $messageId): Acceptance
+    /** The customer pressed a button; $messageId is the press, and names the quote. */
+    public function byButton(int $tenantId, int $shopId, int $conversationId, int $messageId): Acceptance
     {
-        return $this->lock->run($tenantId, $shopId, $conversationId, function (Conversation $chat) use ($quoteId, $messageId): Acceptance {
-            if (! $this->customerMessages($chat)->whereKey($messageId)->exists()) {
+        return $this->lock->run($tenantId, $shopId, $conversationId, function (Conversation $chat) use ($messageId): Acceptance {
+            $button = QuoteButton::pressedIn($this->customerMessages($chat)->find($messageId));
+            if ($button?->action !== QuoteButton::CONFIRM) {
                 return Acceptance::refused('no_evidence');
             }
 
-            return $this->byCustomer($chat, $quoteId, CustomerYes::pressed($messageId), []);
+            return $this->byCustomer($chat, $button->quoteId, CustomerYes::pressed($messageId), []);
         }, readsPrices: true);
     }
 
@@ -75,6 +81,16 @@ final class OrderAcceptance
                 'earliest' => (int) $turn->min('sent_at_ms'),
             ]);
         }, readsPrices: true);
+    }
+
+    private function yesToMember(Conversation $chat, int $quoteId, int $userId, string $note): CustomerYes
+    {
+        $quote = OrderQuote::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)->find($quoteId);
+        $press = $quote === null ? null : $this->presses->latest($quote);
+
+        return QuoteButton::pressedIn($press)?->action === QuoteButton::CONFIRM
+            ? CustomerYes::pressed((int) $press->id, $userId, $note)
+            : CustomerYes::enteredBy($userId, $note);
     }
 
     /**

@@ -111,6 +111,7 @@ final class DeliverySender
                 recipientId: (string) $chat->channelIdentity->external_user_id,
                 text: (string) $delivery->message->body,
                 reference: $delivery->reference,
+                quickReplies: $delivery->message->metadata['quick_replies'] ?? [],
             )];
         }
 

@@ -15,6 +15,7 @@ use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Customers\Models\AdAttribution;
 use App\Domain\Customers\Models\ChannelIdentity;
+use App\Domain\Orders\QuoteButton;
 use Carbon\CarbonImmutable;
 
 /**
@@ -61,6 +62,7 @@ final class CustomerConversations
     /** @return bool True when an automatic reply may follow. */
     public function addMessage(WebhookEvent $event, Conversation $conversation, InboundEvent $content): bool
     {
+        $button = QuoteButton::fromPayload((string) $content->buttonPayload);
         $message = Message::query()->create([
             'tenant_id' => $event->tenant_id,
             'shop_id' => $event->shop_id,
@@ -71,7 +73,8 @@ final class CustomerConversations
             'attachments' => $content->attachments === [] ? null : $content->attachments,
             'sent_at_ms' => $content->sentAtMs,
             'channel_message_id' => $event->external_event_id,
-            'metadata' => ['webhook_event_id' => (int) $event->id, 'kind' => $content->kind->value],
+            'metadata' => ['webhook_event_id' => (int) $event->id, 'kind' => $content->kind->value]
+                + ($button === null ? [] : ['button' => $button->payload()]),
         ]);
 
         $sentAt = CarbonImmutable::createFromTimestampMsUTC($content->sentAtMs);

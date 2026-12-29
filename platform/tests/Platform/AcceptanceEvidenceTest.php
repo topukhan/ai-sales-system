@@ -71,30 +71,30 @@ class AcceptanceEvidenceTest extends MessagingTestCase
         $this->change(['customer_name' => 'Rahim']);
         $new = $this->sentQuote();
 
-        $refused = $this->byButton($old, $this->says2('Confirm'));
+        $refused = $this->byButton($this->presses($old));
         $this->assertSame(['old_quote', (int) $new->id], [$refused->refused, (int) $refused->quote->id]);
-        $press = $this->says2('Confirm');
-        $this->assertSame('button', $this->byButton($new, $press)->order->customer_yes_source);
+        $press = $this->presses($new);
+        $this->assertSame('button', $this->byButton($press)->order->customer_yes_source);
     }
 
     public function test_nothing_is_ordered_behind_a_newer_message_a_takeover_or_for_another_chat(): void
     {
         $quote = $this->sentQuote();
-        $press = $this->says2('Confirm');
+        $press = $this->presses($quote);
         $this->says2('wait');
         $sent = count($this->meta->texts());
-        $this->assertSame('newer_message', $this->byButton($quote, $press)->refused);
+        $this->assertSame('newer_message', $this->byButton($press)->refused);
 
         $other = $this->newChat('bob');
-        $foreign = $this->says2('Confirm', chat: $other);
-        $this->assertSame('unknown_quote', $this->byButton($quote, $foreign, $other)->refused);
-        $this->assertSame('no_evidence', $this->byButton($quote, $foreign)->refused);
+        $foreign = $this->presses($quote, $other);
+        $this->assertSame('unknown_quote', $this->byButton($foreign, $other)->refused);
+        $this->assertSame('no_evidence', $this->byButton($foreign)->refused);
 
-        $latest = $this->says2('Confirm');
+        $latest = $this->presses($quote);
         $this->chat->update(['handling_mode' => 'human']);
-        $this->assertSame('with_person', $this->byButton($quote, $latest)->refused);
+        $this->assertSame('with_person', $this->byButton($latest)->refused);
         $this->chat->update(['handling_mode' => 'ai', 'inbox_status' => 'closed']);
-        $this->assertSame('chat_closed', $this->byButton($quote, $latest)->refused);
+        $this->assertSame('chat_closed', $this->byButton($latest)->refused);
 
         $this->assertSame(0, Order::query()->count());
         $this->assertCount($sent, $this->meta->texts());
@@ -105,7 +105,7 @@ class AcceptanceEvidenceTest extends MessagingTestCase
         $old = $this->sentQuote();
         $this->a['product']->update(['price' => '900.00']);
 
-        $result = $this->byButton($old, $this->says2('Confirm'));
+        $result = $this->byButton($this->presses($old));
         $this->assertSame(['facts_changed', '900.00'], [$result->refused, $result->quote->facts['subtotal']]);
         $this->assertSame('outdated', $old->fresh()->result);
         $sent = $this->meta->texts();
@@ -130,6 +130,14 @@ class AcceptanceEvidenceTest extends MessagingTestCase
             ...$chat->only(['tenant_id', 'shop_id', 'channel_id']), 'conversation_id' => $chat->id,
             'role' => 'customer', 'body' => $text, 'sent_at_ms' => now()->addSeconds($seconds)->getTimestampMs(),
         ]);
+    }
+
+    private function presses(OrderQuote $quote, ?Conversation $chat = null): Message
+    {
+        $message = $this->says2('Confirm', chat: $chat);
+        $message->update(['metadata' => ['button' => "quote:{$quote->id}:confirm"]]);
+
+        return $message;
     }
 
     /** @param  array<string, mixed>  $fields */
@@ -166,10 +174,10 @@ class AcceptanceEvidenceTest extends MessagingTestCase
         return app(OrderAcceptance::class)->byMessage((int) $yes->tenant_id, (int) $yes->shop_id, (int) $yes->conversation_id, $yes->id - 1, (int) $yes->id);
     }
 
-    private function byButton(OrderQuote $quote, Message $press, ?Conversation $chat = null): Acceptance
+    private function byButton(Message $press, ?Conversation $chat = null): Acceptance
     {
         $chat ??= $this->chat;
 
-        return app(OrderAcceptance::class)->byButton((int) $chat->tenant_id, (int) $chat->shop_id, (int) $chat->id, (int) $quote->id, (int) $press->id);
+        return app(OrderAcceptance::class)->byButton((int) $chat->tenant_id, (int) $chat->shop_id, (int) $chat->id, (int) $press->id);
     }
 }
