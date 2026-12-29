@@ -27,6 +27,12 @@ enum DeliveryState: string
         return [self::Pending, self::FailedRetryable];
     }
 
+    /** Not decided yet: the channel may still get it from us. */
+    public function isOnItsWay(): bool
+    {
+        return in_array($this, [...self::waiting(), self::Sending], true);
+    }
+
     public function isSent(): bool
     {
         return $this->evidence() > 0;

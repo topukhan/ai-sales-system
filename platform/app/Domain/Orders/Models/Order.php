@@ -6,7 +6,9 @@ namespace App\Domain\Orders\Models;
 
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Customers\Models\Customer;
+use App\Domain\Orders\Services\OrderAmounts;
 use App\Domain\Tenancy\Models\Shop;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -23,6 +25,7 @@ class Order extends Model
         'quote_id',
         'idempotency_key',
         'status',
+        'version',
         'payment_status',
         'subtotal',
         'discount',
@@ -32,6 +35,14 @@ class Order extends Model
         'advance_paid',
         'due_amount',
         'cod_collectible',
+        'charges_set_by_user_id',
+        'total_message_id',
+        'total_told_by_user_id',
+        'total_told_at',
+        'total_told_note',
+        'approved_by_user_id',
+        'approved_at',
+        'approval_note',
         'delivery_zone_name',
         'payment_method',
         'customer_name',
@@ -45,10 +56,19 @@ class Order extends Model
         'customer_yes_member_id',
         'advance_rule',
         'advance_amount',
+        'advance_at_approval',
+        'advance_received_at_approval',
         'cancelled_at',
         'cancelled_by_type',
+        'cancellation_code',
+        'cancelled_by_user_id',
         'cancellation_reason',
     ];
+
+    /** A new order, as the database has it, also before it is read back. */
+    protected $attributes = ['version' => 1];
+
+    protected $appends = ['overpaid_amount'];
 
     /** @return array<string, string> */
     protected function casts(): array
@@ -63,10 +83,20 @@ class Order extends Model
             'due_amount' => 'decimal:2',
             'cod_collectible' => 'decimal:2',
             'advance_amount' => 'decimal:2',
+            'advance_received_at_approval' => 'decimal:2',
+            'version' => 'integer',
+            'approved_at' => 'datetime',
+            'total_told_at' => 'datetime',
             'duplicate_phone_warning' => 'boolean',
             'customer_confirmed_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
+    }
+
+    /** @return Attribute<?string, never> */
+    protected function overpaidAmount(): Attribute
+    {
+        return Attribute::get(fn (): ?string => (new OrderAmounts)->overpaid($this->grand_total, (string) ($this->advance_paid ?? '0')));
     }
 
     /** @return BelongsTo<Shop, $this> */

@@ -73,6 +73,16 @@ final class OrderAmounts
         return ['due_amount' => $due, 'cod_collectible' => $paymentMethod === 'cod' ? $due : self::ZERO];
     }
 
+    /** What was paid above the total. Unknown while the total is. */
+    public function overpaid(?string $total, string $paid): ?string
+    {
+        if ($total === null) {
+            return null;
+        }
+
+        return bccomp($paid, $total, 2) > 0 ? bcsub($paid, $total, 2) : self::ZERO;
+    }
+
     /** @param  list<array{unit_price: string, quantity: int}>  $lines */
     private function refuseWhatCannotBeOrdered(array $lines, ?ShopPolicy $policy, string $paymentMethod): void
     {

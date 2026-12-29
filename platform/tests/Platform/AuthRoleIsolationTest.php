@@ -150,7 +150,7 @@ class AuthRoleIsolationTest extends PlatformTestCase
         $asAdmin = $this->actingAs($adminUser)->withSession(['active_tenant_id' => $a['tenant']->id]);
 
         // Admin ALLOWED on delegated actions (payment verify, policy, secrets, creating Staff with shop scope)
-        $asAdmin->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/payments/{$sub->id}/verify")->assertOk();
+        $asAdmin->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/payments/{$sub->id}/verify", ['verified_amount' => '100'])->assertOk();
         $asAdmin->putJson("/merchant/shops/{$a['shop']->id}/policy", ['refund_policy_text' => '3 days', 'handoff_timeout_minutes' => 10])->assertOk();
         $this->inviteAndAccept($adminUser, $a['tenant']->id, $extraUser, ['role' => 'staff', 'scope_type' => 'shop', 'shop_ids' => [$a['shop']->id]]);
         $asAdmin = $this->actingAs($adminUser)->withSession(['active_tenant_id' => $a['tenant']->id]);

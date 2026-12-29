@@ -132,9 +132,6 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
         ])->assertCreated()->assertJsonPath('payment_status', 'awaiting_payment')->assertJsonPath('grand_total', '1780.00');
         $oid = (int) $orderRes->json('id');
 
-        // Confirm blocked while awaiting_payment (422).
-        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$oid}/confirm")->assertUnprocessable();
-
         // OS-03: Payment proof submitted -> proof_submitted ONLY, Order stays pending, advance_paid stays 0.00.
         $sub1 = $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$oid}/payments", [
             'method' => 'bkash', 'reference' => 'TRX-BAD', 'submitted_amount' => 300,
@@ -147,12 +144,9 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
             ->assertJsonPath('payment_status', 'proof_submitted')
             ->assertJsonPath('advance_paid', '0.00');
 
-        // Confirm STILL blocked while proof_submitted (P04).
-        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$oid}/confirm")->assertUnprocessable();
-
         // OS-04: Staff denied 403 on verify.
         $this->actingAs($staff)->withSession(['active_tenant_id' => $a['tenant']->id])
-            ->postJson("/merchant/shops/{$a['shop']->id}/orders/{$oid}/payments/{$sub1Id}/verify", ['decision' => 'verified'])
+            ->postJson("/merchant/shops/{$a['shop']->id}/orders/{$oid}/payments/{$sub1Id}/verify", ['decision' => 'verified', 'verified_amount' => '300'])
             ->assertForbidden();
 
         // Admin rejects bad proof -> order returns to awaiting_payment, advance_paid remains 0.00.
@@ -166,16 +160,16 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
             'method' => 'bkash', 'reference' => 'TRX-OK', 'submitted_amount' => 300,
         ])->assertCreated()->json('id');
 
-        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$oid}/payments/{$sub2Id}/verify", ['decision' => 'verified'])
+        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$oid}/payments/{$sub2Id}/verify", ['decision' => 'verified', 'verified_amount' => '300'])
             ->assertOk()
             ->assertJsonPath('payment_status', 'verified')
             ->assertJsonPath('advance_paid', '300.00')
             ->assertJsonPath('due_amount', '1480.00')
             ->assertJsonPath('cod_collectible', '1480.00');
 
-        // Double-verify rejected 422; order confirm now succeeds.
-        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$oid}/payments/{$sub2Id}/verify", ['decision' => 'verified'])->assertUnprocessable();
-        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$oid}/confirm")->assertOk()->assertJsonPath('status', 'confirmed');
+        // A second check with another amount is refused; the order is approved.
+        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$oid}/payments/{$sub2Id}/verify", ['decision' => 'verified', 'verified_amount' => '500'])->assertUnprocessable();
+        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$oid}/confirm", ['version' => 1])->assertOk()->assertJsonPath('status', 'confirmed');
     }
 
     public function test_os05_os10_p07_cancel_only_slot_boundary_delete_405_and_cross_tenant_isolation(): void
@@ -196,7 +190,7 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
         $this->deleteJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}")->assertStatus(405);
 
         // Cancel clears active conversation slots & writes authoritative _post_cancel_boundary.
-        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/cancel", ['cancellation_reason' => 'Customer changed mind'])
+        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/cancel", ['version' => 1, 'cancellation_reason' => 'Customer changed mind'])
             ->assertOk()
             ->assertJsonPath('status', 'cancelled')
             ->assertJsonPath('cancellation_reason', 'Customer changed mind');
@@ -205,8 +199,8 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
         $this->assertTrue(ConversationSlot::query()->where('conversation_id', $a['conversation']->id)->where('slot_key', '_post_cancel_boundary')->exists());
 
         // Terminal CANCELLED blocks confirm, double-cancel, and payment proof (422).
-        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/confirm")->assertUnprocessable();
-        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/cancel", ['cancellation_reason' => 'Again'])->assertUnprocessable();
+        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/confirm", ['version' => 2])->assertUnprocessable();
+        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/cancel", ['version' => 2, 'cancellation_reason' => 'Again'])->assertUnprocessable();
         $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/payments", ['method' => 'bkash'])->assertUnprocessable();
 
         // Tenant A cannot put Tenant B's product into a draft (422).
@@ -217,7 +211,7 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
         $this->actingAs($b['user'])->withSession(['active_tenant_id' => $b['tenant']->id]);
         $this->getJson("/merchant/shops/{$a['shop']->id}/orders")->assertNotFound();
         $this->getJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}")->assertNotFound();
-        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/cancel", ['cancellation_reason' => 'Hack'])->assertNotFound();
+        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/cancel", ['version' => 2, 'cancellation_reason' => 'Hack'])->assertNotFound();
 
         $this->actingAs($staff1)->withSession(['active_tenant_id' => $a['tenant']->id]);
         $this->getJson("/merchant/shops/{$shop2->id}/orders")->assertNotFound();

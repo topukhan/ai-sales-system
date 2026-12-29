@@ -20,6 +20,7 @@ class OrderPaymentSubmission extends Model
         'attachment_path',
         'status',
         'submitted_amount',
+        'verified_amount',
         'verified_by_user_id',
         'verified_at',
         'rejection_reason',
@@ -30,6 +31,7 @@ class OrderPaymentSubmission extends Model
     {
         return [
             'submitted_amount' => 'decimal:2',
+            'verified_amount' => 'decimal:2',
             'verified_at' => 'datetime',
         ];
     }

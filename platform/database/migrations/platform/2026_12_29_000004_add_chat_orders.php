@@ -23,6 +23,13 @@ return new class extends Migration
         ." AND COALESCE((customer_yes_source IN ('button', 'message') AND customer_yes_message_id IS NOT NULL)"
         ." OR (customer_yes_source = 'member' AND customer_yes_member_id IS NOT NULL AND customer_yes_note IS NOT NULL), 0) = 1)";
 
+    private const MEMBER_COLUMNS = [
+        'charges_set_by_user_id' => 'fk_ord_charges_member_user',
+        'total_told_by_user_id' => 'fk_ord_told_member_user',
+        'approved_by_user_id' => 'fk_ord_approver_user',
+        'cancelled_by_user_id' => 'fk_ord_canceller_user',
+    ];
+
     public function up(): void
     {
         Schema::table('orders', function (Blueprint $table): void {
@@ -41,6 +48,7 @@ return new class extends Migration
         });
         $this->createDraftsAndQuotes();
         $this->addEvidenceToOrders();
+        $this->addApprovalToOrders();
     }
 
     private function createDraftsAndQuotes(): void
@@ -122,6 +130,51 @@ return new class extends Migration
         DB::statement('ALTER TABLE orders ADD CONSTRAINT ck_ord_confirmed_yes CHECK ('.self::YES_CHECK.')');
     }
 
+    /** The version a member has seen, what was done with it, and the verified amount of each payment. */
+    private function addApprovalToOrders(): void
+    {
+        Schema::table('orders', function (Blueprint $table): void {
+            $table->unsignedInteger('version')->default(1)->after('status');
+            $table->unsignedBigInteger('charges_set_by_user_id')->nullable()->after('cod_collectible');
+            $table->unsignedBigInteger('total_message_id')->nullable()->after('charges_set_by_user_id');
+            $table->unsignedBigInteger('total_told_by_user_id')->nullable()->after('total_message_id');
+            $table->timestamp('total_told_at')->nullable()->after('total_told_by_user_id');
+            $table->string('total_told_note', 500)->nullable()->after('total_told_at');
+            $table->unsignedBigInteger('approved_by_user_id')->nullable()->after('total_told_note');
+            $table->timestamp('approved_at')->nullable()->after('approved_by_user_id');
+            $table->string('approval_note', 500)->nullable()->after('approved_at');
+            $table->string('advance_at_approval', 16)->nullable()->after('advance_amount');
+            $table->decimal('advance_received_at_approval', 12, 2)->nullable()->after('advance_at_approval');
+            $table->string('cancellation_code', 16)->nullable()->after('cancelled_by_type');
+            $table->unsignedBigInteger('cancelled_by_user_id')->nullable()->after('cancellation_code');
+
+            $table->foreign(['total_message_id', 'tenant_id'], 'fk_ord_total_message_tenant')
+                ->references(['id', 'tenant_id'])->on('messages')->restrictOnDelete();
+            foreach (self::MEMBER_COLUMNS as $column => $name) {
+                $table->foreign($column, $name)->references('id')->on('users')->restrictOnDelete();
+            }
+        });
+        Schema::table('order_payment_submissions', function (Blueprint $table): void {
+            $table->decimal('verified_amount', 12, 2)->nullable()->after('submitted_amount');
+        });
+    }
+
+    private function removeApprovalFromOrders(): void
+    {
+        Schema::table('order_payment_submissions', function (Blueprint $table): void {
+            $table->dropColumn('verified_amount');
+        });
+        Schema::table('orders', function (Blueprint $table): void {
+            foreach (['fk_ord_total_message_tenant', ...array_values(self::MEMBER_COLUMNS)] as $foreign) {
+                $table->dropForeign($foreign);
+            }
+            $table->dropColumn([
+                'version', 'total_message_id', 'total_told_at', 'total_told_note', 'approved_at', 'approval_note',
+                'advance_at_approval', 'advance_received_at_approval', 'cancellation_code', ...array_keys(self::MEMBER_COLUMNS),
+            ]);
+        });
+    }
+
     private function removeDraftsAndQuotes(): void
     {
         DB::statement('ALTER TABLE orders DROP CONSTRAINT ck_ord_confirmed_yes');
@@ -142,6 +195,7 @@ return new class extends Migration
     /** Fails while an order has an empty amount: there is no honest number to put there. */
     public function down(): void
     {
+        $this->removeApprovalFromOrders();
         $this->removeDraftsAndQuotes();
         foreach (array_keys(self::CHECKS) as $name) {
             DB::statement("ALTER TABLE orders DROP CONSTRAINT {$name}");

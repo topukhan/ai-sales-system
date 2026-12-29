@@ -44,6 +44,12 @@ final class OrderTexts
 
     public const ORDER_RECEIVED = 'order_received';
 
+    public const TOTAL_KNOWN = 'total_known';
+
+    public const APPROVED = 'approved';
+
+    public const CANCELLED = 'cancelled';
+
     private const TEXTS = [
         self::QUOTE_FIRST_LINE => ['আপনার অর্ডারের হিসাব:', 'Apnar order er hisab:', 'Your order:'],
         self::FACTS_CHANGED => [
@@ -100,6 +106,21 @@ final class OrderTexts
             'আপনার অর্ডার নেওয়া হয়েছে, ধন্যবাদ। অর্ডার নম্বর #:order। আমাদের টিম দেখে নিশ্চিত করবে।',
             'Apnar order neoya hoyeche, dhonnobad. Order number #:order. Amader team dekhe confirm korbe.',
             'Your order has been taken, thank you. Order number #:order. Our team will check and confirm it.',
+        ],
+        self::TOTAL_KNOWN => [
+            'অর্ডার #:order: ডেলিভারি :delivery, মোট :total।',
+            'Order #:order: delivery :delivery, mot :total.',
+            'Order #:order: delivery :delivery, total :total.',
+        ],
+        self::APPROVED => [
+            'আমাদের টিম আপনার অর্ডার #:order নিশ্চিত করেছে।',
+            'Amader team apnar order #:order confirm koreche.',
+            'Our team has confirmed your order #:order.',
+        ],
+        self::CANCELLED => [
+            'আপনার অর্ডার #:order বাতিল হয়েছে।',
+            'Apnar order #:order cancel hoyeche.',
+            'Your order #:order has been cancelled.',
         ],
     ];
 

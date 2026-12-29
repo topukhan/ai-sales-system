@@ -215,9 +215,9 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
         $sub = app(PaymentService::class)->submitPaymentProof($a['tenant']->id, $a['shop']->id, $order->id, [
             'method' => 'bkash', 'reference' => 'E2E-TRX', 'submitted_amount' => 200,
         ]);
-        $verified = app(PaymentService::class)->verifySubmission($a['tenant']->id, $a['shop']->id, $order->id, $sub->id, 'verified', $a['user']->id);
+        $verified = app(PaymentService::class)->verifySubmission($a['tenant']->id, $a['shop']->id, $order->id, $sub->id, 'verified', $a['user']->id, '200.00');
         $this->assertSame('200.00', (string) $verified->advance_paid);
-        $cancelled = app(OrderCancellationService::class)->cancel($a['tenant']->id, $a['shop']->id, $order->id, 'E2E cancel', 'merchant', $a['user']->id);
+        $cancelled = app(OrderCancellationService::class)->cancel(new ShopActor($a['tenant']->id, $a['user']->id, $a['shop']->id), $order->id, 1, 'E2E cancel');
         $this->assertSame('cancelled', $cancelled->status);
     }
 

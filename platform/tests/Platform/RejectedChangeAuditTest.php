@@ -65,10 +65,8 @@ class RejectedChangeAuditTest extends PlatformTestCase
 
         return [
             'confirm a confirmed order' => [['status' => 'confirmed'], 'confirm', [], 'invalid_confirm_state'],
-            'confirm before the payment is checked' => [['payment_status' => 'proof_submitted'], 'confirm', [], 'payment_not_verified'],
             'cancel a cancelled order' => [$cancelled, 'cancel', ['cancellation_reason' => 'Again'], 'already_cancelled'],
             'pay for a cancelled order' => [$cancelled, 'payments', ['method' => 'bkash'], 'payment_proof_on_cancelled'],
-            'pay for a paid order' => [['payment_status' => 'verified'], 'payments', ['method' => 'bkash'], 'payment_already_verified'],
         ];
     }
 
@@ -85,7 +83,7 @@ class RejectedChangeAuditTest extends PlatformTestCase
         }
         $a['order']->update($state);
 
-        $this->assertRefusedAndRecorded($a, 'POST', "orders/{$a['order']->id}/{$action}", $data, 'order', $a['order']->id, ['reason' => $reason]);
+        $this->assertRefusedAndRecorded($a, 'POST', "orders/{$a['order']->id}/{$action}", $data + ['version' => 1], 'order', $a['order']->id, ['reason' => $reason]);
     }
 
     public function test_a_refused_payment_check_is_recorded_once(): void
@@ -95,7 +93,7 @@ class RejectedChangeAuditTest extends PlatformTestCase
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'order_id' => $a['order']->id, 'method' => 'bkash', 'status' => 'rejected',
         ]);
 
-        $this->assertRefusedAndRecorded($a, 'POST', "orders/{$a['order']->id}/payments/{$submission->id}/verify", [], 'order', $a['order']->id,
+        $this->assertRefusedAndRecorded($a, 'POST', "orders/{$a['order']->id}/payments/{$submission->id}/verify", ['verified_amount' => '10'], 'order', $a['order']->id,
             ['reason' => 'invalid_payment_verification_state', 'submission_id' => $submission->id]);
     }
 
@@ -106,7 +104,7 @@ class RejectedChangeAuditTest extends PlatformTestCase
         AuditLog::creating(fn () => throw new RuntimeException('Audit is down.'));
 
         $this->signIn($a['user'], $a['tenant']->id)
-            ->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/cancel", ['cancellation_reason' => 'Again'])
+            ->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/cancel", ['version' => 1, 'cancellation_reason' => 'Again'])
             ->assertUnprocessable()->assertExactJson(['error' => 'Order is already cancelled.']);
     }
 

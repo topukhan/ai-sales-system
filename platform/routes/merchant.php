@@ -119,6 +119,7 @@ Route::middleware('auth')->prefix('merchant')->group(function (): void {
             Route::get('/orders/{order}', [OrderController::class, 'show']);
             Route::post('/orders/{order}/confirm', [OrderController::class, 'confirm']);
             Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel']);
+            Route::post('/orders/{order}/charges', [OrderController::class, 'setCharges']);
             Route::post('/orders/{order}/payments', [OrderController::class, 'submitPaymentProof']);
             Route::post('/orders/{order}/payments/{submission}/verify', [OrderController::class, 'verifyPayment']);
             Route::delete('/orders/{order}', [OrderController::class, 'destroy']);

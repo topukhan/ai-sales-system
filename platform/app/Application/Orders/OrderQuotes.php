@@ -8,7 +8,6 @@ use App\Application\Conversations\Handoffs;
 use App\Application\Deliveries\DeliveryCheck;
 use App\Application\Deliveries\Outbox;
 use App\Application\Setup\ShopActor;
-use App\Domain\Conversations\Enums\DeliveryState;
 use App\Domain\Conversations\Enums\InboxStatus;
 use App\Domain\Conversations\Enums\MessageOrigin;
 use App\Domain\Conversations\Models\Conversation;
@@ -97,9 +96,7 @@ final class OrderQuotes
     /** It waits to be sent, so sending it again would give the customer two. */
     public function isStillToGo(OrderQuote $quote): bool
     {
-        $state = $this->delivery($quote)?->state;
-
-        return in_array($state, [...DeliveryState::waiting(), DeliveryState::Sending], true);
+        return $this->delivery($quote)?->state->isOnItsWay() === true;
     }
 
     public function delivery(OrderQuote $quote): ?MessageDelivery

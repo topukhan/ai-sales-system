@@ -5,42 +5,67 @@ declare(strict_types=1);
 namespace Tests\Platform;
 
 use PHPUnit\Framework\Attributes\DataProvider;
-use Tests\Support\OrdersByAPerson;
 
 /**
- * The merchant chooses off, ask or required. "Ask" is a wish, so orders must treat it exactly like "off".
+ * The advance is information. An order is created and approved under every rule, paid or not, and the approval keeps
+ * what had arrived by then. The order is 920.
  */
-class AdvanceRuleTest extends ShopSetupTestCase
+class AdvanceRuleTest extends ApprovalTestCase
 {
-    use OrdersByAPerson;
-
-    /** @return array<string, array{string, string, int}> */
-    public static function rules(): array
+    /** @return iterable<string, array{string, ?string, string, string}> */
+    public static function cases(): iterable
     {
-        return [
-            'off' => ['off', 'not_required', 200],
-            'ask never blocks' => ['ask', 'not_required', 200],
-            'required' => ['required', 'awaiting_payment', 422],
-        ];
+        // What happened with the money, the state the approval records, and what stays due.
+        foreach (['off', 'ask', 'required'] as $rule) {
+            foreach (['nothing' => null, 'claim only' => null, 'a part' => '150', 'all' => '200'] as $paid => $amount) {
+                $state = match (true) {
+                    $rule === 'off' => 'not_asked',
+                    $amount === null => 'not_received',
+                    $amount === '150' => 'part_received',
+                    default => 'received',
+                };
+                yield "{$rule}, {$paid}" => [$rule, $amount, $paid === 'claim only' ? 'claim' : $state, $state];
+            }
+        }
     }
 
-    #[DataProvider('rules')]
-    public function test_what_a_cash_on_delivery_order_does_under_each_rule(string $rule, string $paymentStatus, int $confirmStatus): void
+    #[DataProvider('cases')]
+    public function test_the_order_is_created_and_approved_and_keeps_what_had_arrived(string $rule, ?string $amount, string $how, string $state): void
     {
-        $this->stockProduct();
-        $this->save($rule);
-        $zoneId = $this->postJson("{$this->shop}/delivery-zones", ['name' => 'Dhaka', 'charge' => '0'])->assertCreated()->json('id');
+        $this->a['shop']->policy()->update(['advance_rule' => $rule, 'advance_amount' => $rule === 'off' ? null : '200.00']);
+        $order = $this->order();
+        $this->assertSame([$rule, $rule === 'off' ? null : '200.00'], [$order->advance_rule, $order->advance_amount]);
+        if ($amount !== null) {
+            $this->verify($order, $this->claim($order), ['verified_amount' => $amount])->assertOk();
+        } elseif ($how === 'claim') {
+            $this->claim($order);
+        }
 
-        $order = $this->orderByForm(['delivery_zone_id' => $zoneId])->assertCreated()->assertJsonPath('payment_status', $paymentStatus)->assertJsonPath('due_amount', '850.00');
+        $due = bcsub('920.00', $amount ?? '0', 2);
+        $warnings = array_column($this->getJson($this->orderUrl($order))->json('warnings'), 'code');
+        $this->assertSame(in_array($state, ['not_received', 'part_received'], true) ? ['advance_not_received'] : [], $warnings);
+        $this->approve($order)->assertOk()->assertJsonPath('advance_at_approval', $state)
+            ->assertJsonPath('advance_received_at_approval', bcadd($amount ?? '0', '0', 2))->assertJsonPath('due_amount', $due);
 
-        $this->postJson("{$this->shop}/orders/{$order->json('id')}/confirm")->assertStatus($confirmStatus);
+        // A later payment lowers what is due; the record of the approval stays.
+        $this->verify($order, $this->claim($order, 'LATER'), ['verified_amount' => '20'])->assertOk()
+            ->assertJsonPath('advance_at_approval', $state)->assertJsonPath('due_amount', bcsub($due, '20', 2));
     }
 
-    private function save(string $rule): void
+    public function test_the_warning_says_what_is_asked_and_what_stays_due(): void
     {
-        $this->putJson("{$this->shop}/policy", [
-            'cod_enabled' => true, 'cod_fee' => '0', 'advance_rule' => $rule, 'advance_amount' => $rule === 'off' ? null : '200',
-        ])->assertOk();
-        $this->setupPage()->assertJsonPath('policy.advance_rule', $rule)->assertJsonPath('policy.advance_amount', $rule === 'off' ? null : '200.00');
+        $this->a['shop']->policy()->update(['advance_rule' => 'required', 'advance_amount' => '200.00']);
+        $order = $this->order();
+
+        $this->getJson($this->orderUrl($order))->assertJsonPath('warnings.0.message', 'Advance 200 not received. The full 920 stays due.');
+        $this->verify($order, $this->claim($order), ['verified_amount' => '150'])->assertOk();
+        $this->getJson($this->orderUrl($order))->assertJsonPath('warnings.0.message', 'Advance 200: 150 received. 770 stays due.');
+    }
+
+    public function test_a_prepaid_order_asks_for_the_total(): void
+    {
+        $order = $this->order(['payment_method' => 'prepaid']);
+
+        $this->approve($order)->assertOk()->assertJsonPath('advance_at_approval', 'not_received')->assertJsonPath('advance_amount', '910.00');
     }
 }

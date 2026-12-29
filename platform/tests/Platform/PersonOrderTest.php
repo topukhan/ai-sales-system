@@ -217,7 +217,7 @@ class PersonOrderTest extends MessagingTestCase
         $id = $this->orderQuote((int) $this->quote(false, $chat)->json('id'), $chat)->assertCreated()->json('id');
         $before = Order::query()->findOrFail($id);
 
-        $this->postJson("/merchant/shops/{$this->a['shop']->id}/orders/{$id}/confirm")->assertOk();
+        $this->postJson("/merchant/shops/{$this->a['shop']->id}/orders/{$id}/confirm", ['version' => 1])->assertOk();
         $after = Order::query()->findOrFail($id);
         $fields = ['quote_id', 'customer_yes_source', 'customer_yes_note', 'customer_yes_member_id', 'customer_confirmed_at'];
         $this->assertEquals($before->only($fields), $after->only($fields));
@@ -229,7 +229,7 @@ class PersonOrderTest extends MessagingTestCase
             ]),
             'idempotency_key' => 'bare',
         ]);
-        $this->postJson("/merchant/shops/{$this->a['shop']->id}/orders/{$bare->id}/confirm")->assertUnprocessable();
+        $this->postJson("/merchant/shops/{$this->a['shop']->id}/orders/{$bare->id}/confirm", ['version' => 1])->assertUnprocessable();
         $this->assertNull($bare->fresh()->customer_confirmed_at);
     }
 

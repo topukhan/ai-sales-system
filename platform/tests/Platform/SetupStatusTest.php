@@ -97,7 +97,7 @@ class SetupStatusTest extends ShopSetupTestCase
         $this->putJson("{$this->shop}/policy", ['cod_fee' => '0'])->assertOk();
         $this->assertMissing('delivery_areas', 'An order has no delivery charge and no total, unless delivery is free, and it cannot be confirmed.', null);
         $id = $this->order()->assertCreated()->assertJsonPath('delivery_zone_name', null)->assertJsonPath('delivery_charge', null)->assertJsonPath('grand_total', null)->json('id');
-        $this->postJson("{$this->shop}/orders/{$id}/confirm")->assertUnprocessable();
+        $this->postJson("{$this->shop}/orders/{$id}/confirm", ['version' => 1])->assertUnprocessable();
 
         $zoneId = $this->postJson("{$this->shop}/delivery-zones", ['name' => 'Dhaka', 'charge' => '60'])->assertCreated()->json('id');
         $this->assertSet('delivery_areas');
@@ -115,7 +115,7 @@ class SetupStatusTest extends ShopSetupTestCase
         $order = fn (): TestResponse => $this->order(['delivery_zone_id' => $zoneId])->assertCreated();
         $this->assertMissing('cod_fee', 'Cash on delivery is available, but its fee is not set: such an order has no total and cannot be confirmed.', null);
         $id = $order()->assertJsonPath('cod_fee', null)->assertJsonPath('grand_total', null)->json('id');
-        $this->postJson("{$this->shop}/orders/{$id}/confirm")->assertUnprocessable();
+        $this->postJson("{$this->shop}/orders/{$id}/confirm", ['version' => 1])->assertUnprocessable();
 
         // Saving other settings does not make the fee look chosen.
         $this->putJson("{$this->shop}/policy", ['refund_policy_text' => '7 days'])->assertOk();
@@ -160,7 +160,7 @@ class SetupStatusTest extends ShopSetupTestCase
         $zoneId = $this->postJson("{$this->shop}/delivery-zones", ['name' => 'Dhaka', 'charge' => '60'])->json('id');
         $this->putJson("{$this->shop}/policy", ['cod_fee' => '0'])->assertOk();
         $order = $this->order(['delivery_zone_id' => $zoneId])->assertCreated()->assertJsonPath('payment_status', 'not_required')->json('id');
-        $this->postJson("{$this->shop}/orders/{$order}/confirm")->assertOk();
+        $this->postJson("{$this->shop}/orders/{$order}/confirm", ['version' => 1])->assertOk();
 
         $this->putJson("{$this->shop}/policy", ['advance_rule' => 'off'])->assertOk();
         $this->assertSet('advance_rule');

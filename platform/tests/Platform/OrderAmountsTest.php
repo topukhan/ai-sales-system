@@ -110,7 +110,7 @@ class OrderAmountsTest extends ShopSetupTestCase
             ->assertJsonPath('grand_total', null)->assertJsonPath('due_amount', null)->assertJsonPath('cod_collectible', null)
             ->assertJsonPath('normalized_phone', '+8801711000009')->json('id');
 
-        $this->postJson("{$this->shop}/orders/{$id}/confirm")->assertUnprocessable();
+        $this->postJson("{$this->shop}/orders/{$id}/confirm", ['version' => 1])->assertUnprocessable();
         $this->assertSame('pending', Order::query()->findOrFail($id)->status);
         $this->getJson("{$this->shop}/orders/{$id}")->assertOk()->assertJsonPath('grand_total', null);
     }

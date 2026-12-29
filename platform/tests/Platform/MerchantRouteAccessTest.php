@@ -98,10 +98,11 @@ class MerchantRouteAccessTest extends PlatformTestCase
             "POST {$shop}/inbox/conversations/{conversation}/orders" => ['quote_id' => $a['quote']->id, 'customer_yes' => 'by phone'],
             "GET {$shop}/orders" => [],
             "GET {$shop}/orders/{order}" => [],
-            "POST {$shop}/orders/{order}/confirm" => [],
-            "POST {$shop}/orders/{order}/cancel" => ['cancellation_reason' => 'Changed mind'],
+            "POST {$shop}/orders/{order}/confirm" => ['version' => 1],
+            "POST {$shop}/orders/{order}/cancel" => ['version' => 1, 'cancellation_reason' => 'Changed mind'],
+            "POST {$shop}/orders/{order}/charges" => ['version' => 1, 'delivery_charge' => '60'],
             "POST {$shop}/orders/{order}/payments" => ['method' => 'bkash'],
-            "POST {$shop}/orders/{order}/payments/{submission}/verify" => [],
+            "POST {$shop}/orders/{order}/payments/{submission}/verify" => ['verified_amount' => '10'],
             "DELETE {$shop}/orders/{order}" => [],
         ];
     }
@@ -124,6 +125,7 @@ class MerchantRouteAccessTest extends PlatformTestCase
             $expected = match (true) {
                 in_array($route, self::NEVER_ALLOWED, true) => [405],
                 str_ends_with($route, '/pull') => [503], // No external shop answers in a test.
+                str_ends_with($route, '/charges') => [422], // The order of the fixture has no charge left to fill in.
                 default => [200, 201, 204],
             };
             if (! in_array($status, $expected, true)) {

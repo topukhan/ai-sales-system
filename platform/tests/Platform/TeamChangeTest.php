@@ -76,7 +76,7 @@ class TeamChangeTest extends PlatformTestCase
         $message = $this->postJson("{$chat}/replies", ['body' => 'Hello'])->assertCreated()->json('id');
         $this->putJson("{$shop}/policy", ['refund_policy_text' => '7 days'])->assertOk();
         $payment = $this->postJson("{$shop}/orders/{$a['order']->id}/payments", ['method' => 'bkash'])->assertCreated()->json('id');
-        $this->postJson("{$shop}/orders/{$a['order']->id}/payments/{$payment}/verify")->assertOk();
+        $this->postJson("{$shop}/orders/{$a['order']->id}/payments/{$payment}/verify", ['verified_amount' => '10'])->assertOk();
         $past = AuditLog::query()->where('actor_id', $user->id)->orderBy('id')->get()->toArray();
         $this->assertGreaterThanOrEqual(5, count($past));
 
