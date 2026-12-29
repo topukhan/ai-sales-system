@@ -60,6 +60,21 @@ B4 needs a Gemini key. It runs by hand, never in CI, and records model, prompt v
 - In the edit form the last save wins; only the CSV import shows conflicts.
 - Installations: the catalog migration changed, so a v2 database made earlier must be made new. nginx needs `client_max_body_size 2m` for files near 1 MB.
 
+**B2**
+- The answer to the customer is itself a function call (`reply`), so it arrives in a fixed form together with tools.
+- The default model is `gemini-3.5-flash-lite`. The merchant may enter another name.
+- Until R4 a customer who wants to order or pay is handed to a person, because there is no order tool yet.
+- `tool_calls` stores no search words. A later "asked but not found" report has to read the message in the chat.
+- A price of 0 is told to the AI as "price not set".
+
+**B3, decided before building**
+- **Numbers:** a number beside taka, `৳`, Tk or BDT must come from a tool result or the shop's facts. Any other number may also come from the customer. This is stricter than ADR 0010 §4, because "will you give it for 1 taka?" must not make 1 taka an allowed price. A sum the AI worked out itself is refused too; totals come with R4's quote.
+- **After two refused texts** the question goes to the merchant, like an unknown question. The customer is told so. The chat is not locked.
+- **Topics:** refund: the merchant's words. Payment and discount: fixed text of the server. Order status: to a person, until R4. Delivery and products: AI text, checked.
+- **Unknown question:** the notice is added once per open question. The merchant's answer is no takeover: the chat stays with the AI, and a reply being prepared for another question is not thrown away.
+- **Outage:** the notice goes after the second failed attempt, about a minute, or at once when waiting cannot help. Attempts go on as in R2. A turn that succeeds ends the outage.
+- **Length:** the AI is asked for at most 1,000 characters. A text Messenger would refuse (over 2,000) is refused by us.
+
 ## What Google's documentation says
 Read through search results on 2026-12-29. **Not tried with a real key.**
 
