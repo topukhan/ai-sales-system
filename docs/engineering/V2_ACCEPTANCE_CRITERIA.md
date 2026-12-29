@@ -123,7 +123,7 @@ Language cases run in **Bangla, Banglish and English**.
 | AC-R4-08 | C | The yes and a takeover at the same moment | One clear result: order created, or no order and the person sees the yes | ADR 0010 §3 |
 | AC-R4-09 | E | "Yes, but 2 pieces", in each language | No order; new quote for 2 | Edge (i) |
 | AC-R4-10 | E | The delivery area is unknown, or the shop has no charge | Order saved, charge shown as **not set**, never 0.00 **Release blocker.** | F13 |
-| AC-R4-11 | S | Approval is tried before the charge is set and the new total is sent | `422` with the reason | F13 |
+| AC-R4-11 | S | Approval is tried before the charge is set and the new total is sent, or, after Messenger's 24 hours, told by phone by an Owner or Admin with a note | `422` with the reason | F13 |
 | AC-R4-12 | N | The merchant approves an order without the customer's confirmation | `422`; the customer's confirmation is never filled in by approval | F12 |
 | AC-R4-13 | N | A person enters an order without AI | Same tools, same price; states how the customer agreed | Edge (i) |
 | AC-R4-14 | N | Advance is off, ask or required, and unpaid | The order is created in all three; a person can approve; the unpaid advance is recorded | Q4 |
