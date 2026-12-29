@@ -137,10 +137,13 @@ abstract class MessagingTestCase extends PlatformTestCase
         return Message::query()->where('role', 'assistant')->count();
     }
 
-    /** A worker with a queue in the database, until there is nothing it may do yet. */
+    /**
+     * A worker with a queue in the database, until there is nothing it may do yet. It runs in the process of all tests,
+     * whose memory has nothing to do with the limit of a real worker.
+     */
     protected function work(): void
     {
-        $this->artisan('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--sleep' => 0])->assertSuccessful();
+        $this->artisan('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--sleep' => 0, '--memory' => 1024])->assertSuccessful();
     }
 
     /** Runs what the scheduler starts at this moment, in this process. */
