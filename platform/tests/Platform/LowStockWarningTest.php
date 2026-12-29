@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
+use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Orders\Models\Order;
 
 /** Nothing is reserved. The merchant sees that a product runs out and how many other pending orders want it. */
@@ -14,7 +15,10 @@ class LowStockWarningTest extends ApprovalTestCase
         $first = $this->order();
         $this->assertSame([], $this->warnings($first));
         $this->setAvailability('low_stock');
-        $second = $this->order();
+        $this->messenger(self::says('bob', 'mid.bob', 'Hello'))->assertOk();
+        $this->customerChat = Conversation::query()->latest('id')->firstOrFail();
+        $second = $this->order(['phone' => '01811000002']);
+        $this->assertNotSame($first->customer_id, $second->customer_id);
 
         foreach ([$first, $second] as $order) {
             $this->assertSame([['low_stock', 1]], $this->warnings($order));

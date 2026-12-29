@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Platform;
 
 use App\Domain\Audit\Models\AuditLog;
+use App\Domain\Channels\Models\Channel;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Customers\Models\Customer;
@@ -200,6 +201,28 @@ class PersonOrderTest extends MessagingTestCase
         $customers = Customer::query()->count();
         $this->orderByForm(['phone' => '01711000001'], $chat)->assertCreated()->assertJsonPath('duplicate_phone_warning', true);
         $this->assertSame($customers + 1, Customer::query()->count());
+    }
+
+    public function test_the_phone_of_a_customer_of_another_channel_warns_and_merges_nothing(): void
+    {
+        $first = $this->orderByForm([], $this->chatForForm())->assertCreated()->json();
+        Channel::query()->create([
+            'tenant_id' => $this->a['tenant']->id, 'shop_id' => $this->a['shop']->id, 'type' => 'whatsapp', 'name' => 'WA', 'external_identifier' => '555',
+            'status' => 'active', 'connection' => 'confirmed',
+        ]);
+        $message = ['id' => 'wamid.1', 'from' => '8801711000009', 'timestamp' => (string) now()->timestamp, 'type' => 'text', 'text' => ['body' => 'Hello']];
+        $this->webhook('whatsapp', ['entry' => [['changes' => [['value' => ['metadata' => ['phone_number_id' => '555'], 'messages' => [$message]]]]]]])->assertOk();
+        $chat = Conversation::query()->latest('id')->firstOrFail();
+        $this->signIn($this->a['user'], $this->a['tenant']->id);
+        $customers = Customer::query()->count();
+
+        $second = $this->orderByForm([], $chat)->assertCreated()->assertJsonPath('duplicate_phone_warning', true);
+
+        $this->assertNotSame($first['customer_id'], $second->json('customer_id'));
+        $this->assertSame($customers + 1, Customer::query()->count());
+        $this->assertSame($first['customer_id'], Order::query()->findOrFail($first['id'])->customer_id);
+        $this->assertSame($second->json('customer_id'), $chat->fresh()->customer_id);
+        $this->assertSame(1, AuditLog::query()->where('event', 'order.duplicate_phone_warning')->where('subject_id', $second->json('id'))->count());
     }
 
     public function test_an_order_without_a_request_for_a_quote_cannot_be_made(): void

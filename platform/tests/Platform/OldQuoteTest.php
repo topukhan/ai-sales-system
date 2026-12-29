@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
+use App\Domain\Ai\Models\ToolCallRecord;
+use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Conversations\Models\Message;
+use App\Domain\Orders\Models\DeliveryZone;
 use App\Domain\Orders\Models\OrderQuote;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -94,5 +97,36 @@ class OldQuoteTest extends ChatOrderTestCase
         $this->assertStringContainsString('970 BDT', $this->lastSent());
         $this->assertCount(2, $this->meta->texts());
         $this->assertNotEmpty($this->lastButtons());
+    }
+
+    public function test_a_changed_delivery_charge_sends_a_new_quote_instead(): void
+    {
+        $this->asksForQuote();
+        $old = OrderQuote::query()->sole();
+        DeliveryZone::query()->sole()->update(['charge' => '80.00']);
+
+        $this->says2('yes', [[['acceptQuote']]]);
+
+        $this->assertSame(0, $this->ordered());
+        $this->assertSame('outdated', $old->fresh()->result);
+        $this->assertStringStartsWith('Something has changed.', $this->lastSent());
+        $this->assertStringContainsString('940 BDT', $this->lastSent());
+        $this->assertCount(2, $this->meta->texts());
+        $this->assertNotEmpty($this->lastButtons());
+    }
+
+    /** Nothing can be offered for an item that sold out, so no new quote follows. */
+    public function test_an_item_that_sold_out_after_the_quote_is_not_ordered(): void
+    {
+        $this->asksForQuote();
+        AvailabilityRecord::query()->where('product_id', $this->a['product']->id)->update(['status' => 'out_of_stock']);
+
+        $this->says2('yes', [[['acceptQuote']]], 'Sorry, it is sold out now.');
+
+        $this->assertSame(0, $this->ordered());
+        $this->assertSame('outdated', OrderQuote::query()->sole()->result);
+        $this->assertSame('cannot_be_ordered', ToolCallRecord::query()->where('tool', 'acceptQuote')->sole()->code);
+        $this->assertSame('Sorry, it is sold out now.', $this->lastSent());
+        $this->assertCount(2, $this->meta->texts());
     }
 }
