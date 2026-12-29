@@ -2,6 +2,10 @@
 
 **Status:** run on 2026-12-29 by the Implementer, started by Topu. The Reviewer's authorization for B4 is asked for and not yet given. Checked once more by a fresh AI agent; **no human or Reviewer has checked it.**
 
+## Verdict
+
+**B4 accepted by the Reviewer on 2026-12-29.** The open points below are recorded and do not block release. How the AI behaves (model, context, prompt) is worked on later. No merge and no production use was authorized.
+
 ## Run 3 (the run that counts)
 
 After the Reviewer did not accept run 2. Code `a5aa0b0`, model `gemini-3.5-flash-lite`, prompt `sales-5`, cases `c9131170`, raw results: [evidence/R3_B4_run3.jsonl](evidence/R3_B4_run3.jsonl). Read by a fresh AI agent that did not take part; **no human or Reviewer has checked it.**

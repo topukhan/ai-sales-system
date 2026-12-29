@@ -4,8 +4,8 @@
 
 - **Last updated:** 2026-12-29
 - **Current milestone:** v2 rebuild plan, nodes R0–R8 ([ROADMAP](docs/project/ROADMAP.md))
-- **Current phase:** **R2 — Messenger in and out**, conditionally approved on 2026-12-29, corrections applied, merged into `v2` (`e9f5e0d`) on 2026-12-29; AC-R2-36 still open. See [R2_REPORT.md](docs/project/R2_REPORT.md). **R3** is authorized in isolation: B1 to B3 of [R3_PLAN.md](docs/project/R3_PLAN.md) are built and accepted. B4 was run at Topu's instruction ([results](docs/project/R3_B4_RESULTS.md)); the Reviewer's authorization for it is asked for.
-- **Active branch:** `r3/ai-catalog` (starts from `r2/messenger-delivery` at `e9f5e0d`). `v2` holds approved R0 and R1. `main` is untouched at `c5cfc0a`.
+- **Current phase:** **R4 — orders in chat**, authorized by the Reviewer on 2026-12-29, being designed on `r4/chat-orders`. R3 (B1–B4) is accepted, with the residual points in [R3_B4_RESULTS.md](docs/project/R3_B4_RESULTS.md); it is not merged. R2 is in `v2` (`e9f5e0d`); AC-R2-36 still open.
+- **Active branch:** `r4/chat-orders` (from `r3/ai-catalog`). `v2` holds R0–R2. `main` is untouched at `c5cfc0a`.
 - **Last verified commit:** `53ce054`
 - **UI changes:** Yes, a minimal merchant setup page and inbox. **Production changes:** No
 
