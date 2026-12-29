@@ -23,6 +23,11 @@ final class ResultsFile
      */
     public function add(array $result, string $secret = ''): void
     {
+        // Attempts that failed in an earlier start of the harness stay counted.
+        $before = $this->read()[($result['case'] ?? '').'#'.($result['run'] ?? '')] ?? null;
+        $failed = ($before['status'] ?? '') === 'provider_failure' ? [...$before['earlier_failures'] ?? [], $before['failure']] : [];
+        $result['earlier_failures'] = [...$failed, ...$result['earlier_failures'] ?? []];
+        $result['attempts'] = count($result['earlier_failures']) + 1;
         $line = json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
         $line = $secret === '' ? $line : str_replace($secret, '[key]', $line);
         // A run that was killed while writing may have left half a line.

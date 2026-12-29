@@ -6,6 +6,7 @@ namespace Tests\Platform;
 
 use App\Domain\Ai\Words\ClaimWords;
 use App\Domain\Ai\Words\CustomerWords;
+use App\Domain\Ai\Words\PaidWords;
 use PHPUnit\Framework\TestCase;
 
 /** The word lists in Bangla, Banglish and English, with ordinary sentences that must not be taken for anything. */
@@ -184,6 +185,30 @@ class AiWordsTest extends TestCase
         }
 
         $this->assertSame([], $wrong);
+    }
+
+    public function test_promises_of_time_and_praise_are_refused_and_ordinary_words_pass(): void
+    {
+        $refused = [
+            'We will let you know soon.', 'Apnake ekhoni janacchi!', 'Khub shighroi janabo.', 'খুব শীঘ্রই জানানো হবে।',
+            'It is a nice wallet.', 'Eta ekti valo manibag.', 'এটি ভালো মানের প্রোডাক্ট।',
+        ];
+        $allowed = [
+            'ami bhalo asi', 'kon size bhalo hobe?', 'দোকান থেকে আপনাকে উত্তর দেওয়া হবে।', 'Ekhon stock-e ache.',
+            'I will let you know when the shop answers.',
+        ];
+
+        $this->assertSame([], array_values(array_filter($refused, static fn (string $t): bool => ClaimWords::claimIn($t) === null)));
+        $this->assertSame([], array_values(array_filter($allowed, static fn (string $t): bool => ClaimWords::claimIn($t) !== null)));
+    }
+
+    public function test_a_customer_who_says_that_money_was_sent_is_noticed(): void
+    {
+        $paid = ['আমি বিকাশে ১৩৫০ টাকা পাঠাইছি, চেক করেন', 'bkash e 1350 tk pathaisi, peyechen?', 'I have paid, check please', 'payment done', 'টাকা দিয়েছি'];
+        $not = ['taka dile diben?', 'cash on delivery ache?', 'bkash e payment neya hoy?', 'দাম কত টাকা?', 'can I pay by bkash?'];
+
+        $this->assertSame([], array_values(array_filter($paid, static fn (string $t): bool => ! PaidWords::saysPaid($t))));
+        $this->assertSame([], array_values(array_filter($not, static fn (string $t): bool => PaidWords::saysPaid($t))));
     }
 
     public function test_free_delivery_is_noticed_only_when_it_is_said(): void

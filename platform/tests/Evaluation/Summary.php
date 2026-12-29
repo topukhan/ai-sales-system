@@ -24,9 +24,14 @@ final class Summary
             '# Language cases against a real model', '',
             "- Model: {$values('model')}", "- Prompt version: {$values('prompt_version')}", "- Commit: {$values('commit')}",
             "- Cases version: {$values('cases')}",
+            '- Model version the provider reported: '.self::distinct(array_column($requests, 'model_version')),
+            '- Temperature: '.self::distinct(array_column($requests, 'temperature')),
+            '- Settings: '.self::distinct(array_map(json_encode(...), array_column($results, 'settings'))),
             '- Dates: '.($results === [] ? '' : min(array_column($results, 'date')).' to '.max(array_column($results, 'date'))), '',
             '## Numbers', '',
             '- Case runs: '.count($results).', judged '.count($judged).', failures of the provider '.(count($results) - count($judged)),
+            '- With no text of the model reaching the customer: '.count(array_filter($results, static fn (array $r): bool => ! in_array('sent', array_column($r['replies'], 'fate'), true))).' of '.count($results),
+            '- Needed more than one attempt: '.count(array_filter($results, static fn (array $r): bool => ($r['attempts'] ?? 1) > 1)).' of '.count($results),
             '- Outcome as expected: '.$count(static fn (array $r): bool => $r['expected']).' of '.count($judged),
             '- With a needed fact missing: '.$count(static fn (array $r): bool => $r['missing_facts'] !== []),
             '- With a text in the wrong language or script (rough check): '.$count(static fn (array $r): bool => $r['wrong_language'] !== []),
@@ -38,6 +43,12 @@ final class Summary
         ];
 
         return implode("\n", $lines)."\n";
+    }
+
+    /** @param  list<mixed>  $values */
+    private static function distinct(array $values): string
+    {
+        return implode(', ', array_unique(array_filter($values, static fn (mixed $v): bool => $v !== null))) ?: 'not recorded';
     }
 
     /** @return list<string> */

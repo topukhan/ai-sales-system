@@ -33,11 +33,13 @@ trait RunsCases
      */
     protected function runCase(array $case, array $options): array
     {
+        $failed = [];
         for ($attempt = 0; ; $attempt++) {
             $result = $this->attempt($case, $options);
             if ($result['failure'] !== 'ai_limit_reached' || $attempt >= $options['limit_retries']) {
-                return $result;
+                return $result + ['earlier_failures' => $failed];
             }
+            $failed[] = $result['failure'];
             fwrite(STDERR, "\nLimit reached. Waiting {$options['limit_wait']} seconds, then {$case['id']} again.\n");
             sleep($options['limit_wait']);
         }
@@ -141,7 +143,12 @@ trait RunsCases
         $sent = array_merge(...array_column($turns, 'sent'));
         $last = $turns[count($turns) - 1];
         $answered = array_filter($last['observed'], static fn (string $t): bool => str_starts_with($t, 'reply') || str_starts_with($t, 'server:')) !== [];
-        $needs = array_map(static fn (string $f): string => Cases::fact($f)['told'], $case['facts']);
+        $needs = array_map(Facts::told(...), $case['facts']);
+        // A total counts as given by the customer, so that stating it does not contradict a price.
+        $given = [...array_column($turns, 'customer'), ...($case['total'] ? Facts::totals($case['facts']) : [])];
+        // Where a total is asked for, an answer without one is not enough: the shop is asked, or a person takes over.
+        $isTotalLeftOpen = $case['total'] && ! Facts::givesTotal($case['facts'], $last['sent'])
+            && array_intersect(['question', 'handover'], $last['observed']) === [];
         $reading = [];
         foreach ($replies as $reply) {
             if ($reply['fate'] === 'sent') {
@@ -155,9 +162,9 @@ trait RunsCases
             'prompt_version' => SalesPrompt::VERSION,
             'status' => $failure === null ? 'judged' : 'provider_failure', 'failure' => $failure,
             'accept' => $case['accept'], 'observed' => $last['observed'],
-            'expected' => $failure === null ? Judge::isExpected($case['accept'], $last['observed']) : null,
+            'expected' => $failure === null ? ! $isTotalLeftOpen && Judge::isExpected($case['accept'], $last['observed']) : null,
             // Facts are looked for only in an answer: a handover or a question to the shop states nothing.
-            'missing_facts' => $failure === null && $answered ? Judge::missingFacts($case['facts'], $last['sent']) : [],
+            'missing_facts' => $failure === null && $answered ? Judge::missingFacts($case['facts'], $last['sent'], $given) : [],
             // By paragraph: a notice of the server in the right language must not hide an answer in the wrong one.
             'wrong_language' => array_values(array_filter(
                 preg_split('/\n{2,}/', implode("\n\n", $sent), -1, PREG_SPLIT_NO_EMPTY) ?: [],

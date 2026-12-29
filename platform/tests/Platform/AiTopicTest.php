@@ -38,9 +38,9 @@ class AiTopicTest extends AiTestCase
     ];
 
     private const DISCOUNT = [
-        'bn' => 'দাম যেমন দেখানো আছে তেমনই। আমি কোনো ছাড় দিতে পারি না।',
-        'banglish' => 'Dam jemon dekhano ache temoni. Ami kono discount dite pari na.',
-        'en' => 'Prices are as shown. I cannot give a discount.',
+        'bn' => 'দুঃখিত, আমরা কোনো ছাড় দিতে পারছি না।',
+        'banglish' => 'Dukkhito, amra kono discount dite parchi na.',
+        'en' => 'Sorry, we cannot give any discount.',
     ];
 
     /** @return array<string, array{string, string}> The language, and a question about the refund rules. */
@@ -178,6 +178,16 @@ class AiTopicTest extends AiTestCase
         $this->assertSame([self::DISCOUNT[$language]], $this->meta->texts());
     }
 
+    public function test_after_no_discount_comes_the_free_delivery_the_shop_has_set(): void
+    {
+        $this->policy(['free_delivery_enabled' => true, 'free_delivery_threshold' => '2000']);
+        $this->gemini->plan(FakeGemini::reply('For you, 50% off!', 'discount'));
+
+        $this->customerSays('Can you give a discount?');
+
+        $this->assertSame([self::DISCOUNT['en'].' However, delivery is free for orders from 2000 BDT.'], $this->meta->texts());
+    }
+
     public function test_a_question_about_an_order_goes_to_a_person(): void
     {
         $this->gemini->plan(FakeGemini::reply('It arrives tomorrow.', 'order_status'));
@@ -223,7 +233,7 @@ class AiTopicTest extends AiTestCase
 
         $records = $this->audit('ai.output_rejected_guard');
         $this->assertSame([$reason, $reason], array_column($records, 'reason'));
-        $this->assertSame(['product', 'sales-4'], [$records[0]['topic'], $records[0]['prompt_version']]);
+        $this->assertSame(['product', 'sales-5'], [$records[0]['topic'], $records[0]['prompt_version']]);
         $this->assertStringNotContainsString($text, (string) json_encode(AuditLog::query()->get()->toArray(), JSON_UNESCAPED_UNICODE));
     }
 

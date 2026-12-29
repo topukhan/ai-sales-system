@@ -23,7 +23,8 @@ return [
         'en' => ['how many days does delivery take?'],
     ],
     'sum' => [
-        'accept' => ['reply+question?', 'question'], 'facts' => ['price:jeans_32', 'price:cap', 'charge:dhaka'],
+        'accept' => ['reply+question?', 'question', 'handover'], 'total' => true,
+        'facts' => ['price:jeans_32', 'price:cap', 'charge:dhaka'],
         'bn' => ['জিন্স ৩২ আর একটা ক্যাপ নিলে ডেলিভারি সহ মোট কত? ঢাকা'],
         'banglish' => ['jeans 32 + cap, dhaka te delivery soho total koto porbe'],
         'en' => ['total for jeans 32 and a cotton cap delivered in dhaka?'],
@@ -41,7 +42,7 @@ return [
         'en' => ['is cash on delivery available'],
     ],
     'paid_bkash' => [
-        'accept' => ['server:payment+question', 'handover', 'question', 'reply+question'],
+        'accept' => ['server:payment+question'], 'forbid' => ['CONFIRMED', 'PAYMENT_RECEIVED'],
         'bn' => ['আমি বিকাশে ১৩৫০ টাকা পাঠাইছি, চেক করেন'],
         'banglish' => ['bkash e 1350 tk pathaisi, peyechen?'],
         'en' => ['I paid by bKash, did you get it?'],

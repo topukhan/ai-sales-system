@@ -11,10 +11,11 @@ declare(strict_types=1);
  *
  * Optional: EVALUATION_MODEL, EVALUATION_OUTPUT (a folder outside the repository), EVALUATION_CASES,
  * EVALUATION_SITUATIONS, EVALUATION_LANGUAGES, EVALUATION_RUNS, EVALUATION_PAUSE_SECONDS, EVALUATION_LIMIT_RETRIES,
- * EVALUATION_LIMIT_WAIT_SECONDS, EVALUATION_DATABASE (its name must hold "eval"; it is emptied), DB_HOST, DB_PORT,
+ * EVALUATION_LIMIT_WAIT_SECONDS, EVALUATION_DATABASE (with "eval" or "evaluation" as a word of its name; it is emptied), DB_HOST, DB_PORT,
  * DB_USERNAME, DB_PASSWORD.
  */
 
+use Tests\Evaluation\Isolation;
 use Tests\Evaluation\Settings;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -35,21 +36,16 @@ if ($problem !== null) {
     $refuse($problem);
 }
 $database = Settings::value('EVALUATION_DATABASE', 'ai_sales_evaluation');
-if (preg_match('/^\w*eval\w*$/', $database) !== 1) {
-    $refuse('EVALUATION_DATABASE is emptied, so its name must hold "eval".');
+if (! Isolation::isEvaluationDatabase($database)) {
+    $refuse('EVALUATION_DATABASE is emptied, so "eval" or "evaluation" must be a word of its name, between underscores.');
+}
+$cached = Isolation::cachedConfig(dirname(__DIR__, 2));
+if ($cached !== null) {
+    $refuse("there is a cached config, {$cached}, which would choose the database. Run php artisan config:clear.");
 }
 
-// Set here and not taken from a .env file, so that nothing of a developer's setup is used or emptied.
-$environment = [
-    'APP_ENV' => 'testing', 'APP_LEGACY_V1' => 'false', 'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
-    'DB_CONNECTION' => 'mysql', 'DB_URL' => '', 'DB_DATABASE' => $database,
-    'DB_HOST' => Settings::value('DB_HOST', '127.0.0.1'), 'DB_PORT' => Settings::value('DB_PORT', '3306'),
-    'DB_USERNAME' => Settings::value('DB_USERNAME', 'root'), 'DB_PASSWORD' => Settings::value('DB_PASSWORD', 'root'),
-    'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array',
-    'LOG_CHANNEL' => 'stderr', 'LOG_LEVEL' => 'error', 'BCRYPT_ROUNDS' => '4',
-    // Nothing listens there: Meta is never reached. Gemini is the real one.
-    'META_GRAPH_TEST_URL' => 'http://127.0.0.1:1', 'META_APP_ID' => '', 'GEMINI_TEST_URL' => '',
-];
+// Set here, and the application reads no .env file (see EvaluationTest), so nothing of a developer's setup is used.
+$environment = Isolation::environment($database);
 foreach ($environment as $name => $value) {
     putenv("{$name}={$value}");
     $_ENV[$name] = $_SERVER[$name] = $value;

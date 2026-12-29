@@ -12,6 +12,9 @@ enum RefusalReason: string
     case DiscountClaim = 'discount_claim';
     case PaymentClaim = 'payment_claim';
     case OrderClaim = 'order_claim';
+    /** It says when the shop will answer or deliver: nobody has promised that. */
+    case TimePromise = 'time_promise';
+    case Praise = 'praise';
     case SystemText = 'system_text';
     case TooLong = 'too_long';
     /** It asked for tools again and again, and never answered. */

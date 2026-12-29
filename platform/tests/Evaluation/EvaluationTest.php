@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Evaluation;
 
 use App\Application\Ai\Prompt\SalesPrompt;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Platform\PlatformTestCase;
@@ -20,6 +22,20 @@ class EvaluationTest extends PlatformTestCase
     private static ?string $stopped = null;
 
     private static int $ran = 0;
+
+    /** As the parent does it, but with no .env file, and refusing any other database than the evaluation's. */
+    public function createApplication(): Application
+    {
+        $app = require Application::inferBasePath().'/bootstrap/app.php';
+        // No .env lies in this folder.
+        $app->useEnvironmentPath(__DIR__);
+        $this->traitsUsedByTest = array_flip(class_uses_recursive(static::class));
+        $app->make(Kernel::class)->bootstrap();
+        $config = $app->make('config');
+        Isolation::verify((string) $config->get('database.default'), (array) $config->get('database.connections.mysql'), (string) getenv('DB_DATABASE'));
+
+        return $app;
+    }
 
     /** @return iterable<string, array{?array<string, mixed>, int}> What is still to do. */
     public static function pending(): iterable
@@ -53,11 +69,15 @@ class EvaluationTest extends PlatformTestCase
 
         $result = $this->runCase($case, $options);
 
+        // Written also when it stops the run, so that the attempt is counted later.
+        self::file()->add([
+            'run' => $run, 'model' => $options['model'], 'commit' => Settings::commit(), 'cases' => Cases::hash(),
+            'date' => date('c'), 'settings' => Settings::recorded($options),
+        ] + $result, $options['key']);
         if (self::stopsTheRun($result)) {
             self::$stopped = "Stopped at {$case['id']}: {$result['failure']}.";
             $this->markTestSkipped(self::$stopped);
         }
-        self::file()->add(['run' => $run, 'model' => $options['model'], 'commit' => Settings::commit(), 'cases' => Cases::hash(), 'date' => date('c')] + $result, $options['key']);
         $this->addToAssertionCount(1);
     }
 

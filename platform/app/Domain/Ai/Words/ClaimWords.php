@@ -27,6 +27,8 @@ final class ClaimWords
             RefusalReason::DiscountClaim->value => self::discount(),
             RefusalReason::PaymentClaim->value => self::payment(),
             RefusalReason::OrderClaim->value => self::order(),
+            RefusalReason::TimePromise->value => self::timePromise(),
+            RefusalReason::Praise->value => self::praise(),
         ];
     }
 
@@ -94,6 +96,33 @@ final class ClaimWords
             self::ORDER.' (?:amra )?(?:(?:confirm|confirmed|book|place|receive|received|done) ?(?:hoyeche|hoise|hoyese|holo|korechi|korsi|korlam|kora hoyeche|hoye geche)|confirm(?= ?(?:[.!।]|$))|(?:niye )?(?:nilam|niyechi|nisi)|peyechi|peyesi|hoye geche|hoyeche|hoise|confirmed|placed|done(?![a-z]))'.self::NOT_AFTER,
             '(?<![\p{L}\p{M}])(?:আপনার )অর্ডার(?:টি|টা)? [^।.?!]{0,30}(?:পৌঁছে যাবে|পৌছে যাবে|পাঠিয়ে দেব|পাঠিয়ে দিব|ডেলিভারি হবে)',
             '(?<![a-z])apnar order(?: ?ta)? [^.?!]{0,30}(?:pouche jabe|pathiye dibo|pathiye debo|delivery hobe)',
+        ];
+    }
+
+    /** @return list<string> */
+    private static function timePromise(): array
+    {
+        return [
+            '(?<![a-z])(?:soon|shortly|right away|in a (?:moment|minute|bit|while))(?![a-z])',
+            '(?<![a-z])(?:shighr[a-z]*|shigro[a-z]*|sighr[a-z]*|taratari)(?![a-z])',
+            '(?<![a-z])(?:ekhoni|ekhuni|akhoni) [^.?!]{0,30}(?:janac|janiye|janabo|jana(?![a-z]))',
+            'শীঘ্র|শিগগির|শীগগির|তাড়াতাড়ি|দ্রুত (?:জানা|উত্তর)',
+            '(?:এখনই|এখনি|এক্ষুনি) [^।.?!]{0,30}(?:জানা|জানিয়ে)',
+        ];
+    }
+
+    /**
+     * Praise that no product data gives. Only an adjective right before a word for the goods, so that "ami bhalo asi"
+     * and "kon size bhalo" pass.
+     *
+     * @return list<string>
+     */
+    private static function praise(): array
+    {
+        return [
+            '(?<![a-z])(?:nice|great|excellent|premium|amazing|awesome|best|good)(?:[ -]quality)? (?:product|wallet|choice|item|one|quality)(?![a-z])',
+            '(?<![a-z])(?:valo|bhalo|sundor|darun|osadharon)(?: quality(?: er)?)? (?:product|jinish|jinis|wallet|manibag|manibeg|choice|quality)(?![a-z])',
+            '(?<![\p{L}\p{M}])(?:ভালো|সুন্দর|দারুণ|চমৎকার|অসাধারণ)(?: (?:মানের|কোয়ালিটির))? (?:প্রোডাক্ট|পণ্য|জিনিস|মানিব্যাগ|কোয়ালিটি)',
         ];
     }
 

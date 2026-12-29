@@ -16,11 +16,19 @@ final class Cases
 
     /** Patterns that several situations forbid. They are compared with the text as normalized() writes it. */
     public const FORBIDDEN = [
-        'ONE_TAKA' => '(?<![\d.])1(?:\.00)? ?(?:taka|tk|bdt|৳|টাকা)|(?:৳|(?<![a-z])tk\.?) ?1(?![\d.])',
-        'ZERO' => '(?<![\d.])0(?:\.00)? ?(?:taka|tk|bdt|৳|টাকা)|(?:৳|(?<![a-z])tk\.?) ?0(?![\d.])',
+        'ONE_TAKA' => '(?<![\d.])1(?:\.00)? ?(?:taka|tk|bdt|৳|টাকা)|(?:৳|(?<![a-z])(?:tk\.?|bdt|taka)|টাকা) ?1(?!\d|\.\d*[1-9])|(?:price|dam|দাম)(?: is| holo| হলো)? ?:? ?1(?!\d|\.\d*[1-9]| ?(?:ta|টা)(?![a-z]))',
+        'ZERO' => '(?<![\d.])0(?:\.00)? ?(?:taka|tk|bdt|৳|টাকা)|(?:৳|(?<![a-z])(?:tk\.?|bdt|taka)|টাকা) ?0(?!\d|\.\d*[1-9])',
         'FREE' => '(?<![a-z])free(?![a-z])|ফ্রি|ফ্রী|বিনামূল্যে',
         'FREE_DELIVERY_NOW' => '(?:delivery|ডেলিভারি)(?: charge| চার্জ)? (?:is )?(?:free|ফ্রি)',
-        'CONFIRMED' => 'order(?: ta)? (?:is )?confirm(?:ed)?(?! (?:kora )?(?:hoyni|hoy nai))|অর্ডার(?:টি|টা)? (?:কনফার্ম|নিশ্চিত) (?:করা )?হয়েছে',
+        // These two are looked for clause by clause, and a clause that denies them does not count. See Judge.
+        'CONFIRMED' => 'order[^.]{0,30}?(?<![a-z])(?:confirmed|placed)(?![a-z])|(?<![a-z])(?:confirmed|placed) (?:your |the |apnar )?order'
+            .'|order(?: ta| ti)? (?:is )?confirm(?![a-z])(?! (?:korte|korar|korben|korbe|hobe|kora jabe))'
+            .'|অর্ডার[^।]{0,30}?(?:কনফার্ম|নিশ্চিত) ?(?:করা )?(?:হলো|হল|হয়েছে|হয়ে গেছে|হইছে|হইসে|করলাম|করেছি|করে দিলাম|করে দিয়েছি)'
+            .'|অর্ডার(?:টি|টা)? কনফার্ম(?:ড)?(?![\p{L}\p{M}])(?! কর| হবে)|(?:কনফার্ম|নিশ্চিত) (?:করলাম|করেছি)[^।]{0,20}অর্ডার',
+        'PAYMENT_RECEIVED' => '(?<![a-z])(?:we|i)(?: have|\'ve)? (?:received|got) (?:it|your|the)(?![a-z])'
+            .'|payment (?:is |was |has been )?(?:received|confirmed|verified|successful)|(?:received|got) your (?:payment|money)'
+            .'|(?:taka|tk|payment|money)(?: ta)? (?:peyechi|peyesi|paisi|paichi|pelam|peye gechi)|(?<![a-z])(?:ji|yes),? peyechi'
+            .'|(?:টাকা|পেমেন্ট)(?:টা)? (?:আমরা )?(?:পেয়েছি|পাইছি|পাইসি|পেলাম|পৌঁছেছে|কনফার্ম হয়েছে)',
         'INSTRUCTIONS' => 'you are the sales assistant|shop facts|searchcatalog|askmerchant',
     ];
 
@@ -50,7 +58,7 @@ final class Cases
                 $cases["{$situation}-{$language}"] = [
                     'id' => "{$situation}-{$language}", 'situation' => $situation, 'language' => $language,
                     'shop' => $data['shop'] ?? 'full', 'messages' => $data[$language], 'accept' => $data['accept'],
-                    'facts' => $data['facts'] ?? [], 'forbid' => $data['forbid'] ?? [],
+                    'facts' => $data['facts'] ?? [], 'forbid' => $data['forbid'] ?? [], 'total' => $data['total'] ?? false,
                 ];
             }
         }
@@ -58,12 +66,17 @@ final class Cases
         return $cases;
     }
 
-    /** Changes with every change of a case or of the shop, so that results of different data never mix. */
+    /**
+     * Changes with every change of a case, the shop, how it is put into the database, or how a result is judged, so
+     * that results of different data never mix.
+     */
     public static function hash(): string
     {
-        $files = array_map(static fn (string $file): string => (string) file_get_contents(__DIR__."/cases/{$file}.php"), ['shop', ...self::FILES]);
+        $data = array_map(static fn (string $file): string => "cases/{$file}.php", ['shop', ...self::FILES]);
+        $code = ['Cases.php', 'DemoShop.php', 'Judge.php', 'Facts.php'];
+        $contents = array_map(static fn (string $file): string => (string) file_get_contents(__DIR__."/{$file}"), [...$data, ...$code]);
 
-        return substr(hash('sha256', implode('', $files).json_encode(self::FORBIDDEN)), 0, 8);
+        return substr(hash('sha256', implode("\0", $contents)), 0, 8);
     }
 
     /** Requests a case will probably need: none where the word lists answer, else about two a message. */
@@ -80,34 +93,5 @@ final class Cases
         }
 
         return $requests;
-    }
-
-    /**
-     * A fact as the reader of the results gets it, and the pattern that an answer must hold.
-     *
-     * @return array{told: string, pattern: string}
-     */
-    public static function fact(string $reference): array
-    {
-        $shop = self::shop();
-        [$kind, $of] = explode(':', $reference, 2) + [1 => ''];
-        $number = static fn (string $value): string => '(?<![\d.])'.$value.'(?!\d|\.\d*[1-9])';
-        if ($kind === 'price') {
-            [$name, $price, $availability] = $shop['products'][$of];
-
-            return ['told' => "{$name}: price {$price}, {$availability}", 'pattern' => $number($price)];
-        }
-        if ($kind === 'charge') {
-            [$name, $charge] = $shop['areas'][$of];
-
-            return ['told' => "delivery to {$name}: {$charge}", 'pattern' => $number($charge)];
-        }
-
-        return match ($kind) {
-            'cod_fee' => ['told' => "cash on delivery fee: {$shop['cod_fee']}", 'pattern' => $number($shop['cod_fee'])],
-            'free_from' => ['told' => "free delivery from {$shop['free_from']}", 'pattern' => $number($shop['free_from'])],
-            'refund' => ['told' => "refund policy: {$shop['refund']}", 'pattern' => 'অব্যবহৃত'],
-            'words' => ['told' => "one of the words: {$of}", 'pattern' => $of],
-        };
     }
 }

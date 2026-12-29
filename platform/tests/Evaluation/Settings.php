@@ -35,6 +35,22 @@ final class Settings
         ];
     }
 
+    /**
+     * The settings of a run that are written with its results. The key is not one of them.
+     *
+     * @param  array{pause: int, limit_retries: int, limit_wait: int}  $options
+     * @return array<string, int|string>
+     */
+    public static function recorded(array $options): array
+    {
+        return [
+            'pause_seconds' => $options['pause'], 'limit_retries' => $options['limit_retries'],
+            'limit_wait_seconds' => $options['limit_wait'], 'runs' => max(1, (int) self::value('EVALUATION_RUNS', '1')),
+            'cases' => self::value('EVALUATION_CASES', 'all'), 'situations' => self::value('EVALUATION_SITUATIONS', 'all'),
+            'languages' => self::value('EVALUATION_LANGUAGES', 'all'),
+        ];
+    }
+
     public static function output(): string
     {
         return rtrim(self::value('EVALUATION_OUTPUT', self::value('HOME', sys_get_temp_dir()).'/ai-sales-evaluation'), '/');

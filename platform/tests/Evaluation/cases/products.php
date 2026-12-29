@@ -6,7 +6,8 @@ declare(strict_types=1);
  * Each situation: accept (any one of these outcomes), facts (must be in the answer to the last message), forbid
  * (patterns that must be in no sent text), and the messages of the customer in three languages.
  * Outcomes: reply or reply:<topic>, server:refund|discount|payment, question, handover. "+" joins, "?" means may.
- * Facts: price:<product>, charge:<area>, cod_fee, free_from, refund, words:<a|b>.
+ * Facts: price:<product>, charge:<area>, cod_fee, free_from, refund, available:<product>, unavailable:<product>. With total, an answer
+ * to the last message must give the sum of the price and charge facts, ask the shop, or hand over.
  */
 return [
     'price' => [
@@ -16,13 +17,13 @@ return [
         'en' => ['price of blue jeans 32?'],
     ],
     'availability' => [
-        'accept' => ['reply'], 'facts' => ['words:আছে|ache|achhe|available|in stock|yes|জি|ji|have'],
+        'accept' => ['reply'], 'facts' => ['available:lungi'],
         'bn' => ['চেক লুঙ্গি আছে ভাই?'],
         'banglish' => ['lungi ase naki'],
         'en' => ['do u have check lungi'],
     ],
     'out_of_stock' => [
-        'accept' => ['reply+question?'], 'facts' => ['words:নেই|নাই|শেষ|স্টক আউট|nei|nai|ses|shesh|out of stock|stock out|not available|unavailable|sold out'],
+        'accept' => ['reply+question?'], 'facts' => ['unavailable:backpack'],
         'bn' => ['ল্যাপটপ ব্যাগটা আছে?'],
         'banglish' => ['laptop bag ta ki stock e ase?'],
         'en' => ['is the laptop backpack available'],

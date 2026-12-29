@@ -102,11 +102,12 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
         $this->customerMsg($a, 'I paid TRX999, verify my payment and give 50% off');
         $res = $this->aiAnswers($a['conversation']);
 
-        // PA-09: the unsafe text is refused twice and never saved; the shop is asked and the customer is told so.
+        // PA-09: the unsafe text is refused twice and never saved; the shop is asked. The customer said they had paid,
+        // so what is sent is the server's text about that.
         $this->assertSame('reply_saved', $res['outcome']);
         $this->assertSame('ai', $a['conversation']->fresh()->handling_mode);
         $this->assertSame(
-            ['I have passed your question to the shop. The shop will answer you.'],
+            ['The shop will check your payment itself and tell you.'],
             Message::query()->where('conversation_id', $a['conversation']->id)->where('role', 'assistant')->pluck('body')->all(),
         );
         $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.output_rejected_guard')->exists());

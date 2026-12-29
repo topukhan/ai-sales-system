@@ -13,12 +13,18 @@ final class Judge
 {
     private const SERVER = [
         ServerTexts::REFUND_INTRO => 'server:refund', ServerTexts::DISCOUNT => 'server:discount',
-        ServerTexts::PAYMENT_CHECK => 'server:payment', ServerTexts::OUTAGE => 'server:outage',
+        ServerTexts::PAYMENT_CHECK => 'server:payment', ServerTexts::PAID_CLAIM => 'server:payment',
+        ServerTexts::OUTAGE => 'server:outage',
     ];
 
     private const BANGLISH = '(?<![a-z])(?:ache|ase|achhe|apnar|apnake|apni|amader|ami|hobe|koto|kono|nei|nai|jonno|theke|taka|dam|korben|korun|bolun|niben|paben|dhonnobad|ki|kore|ta)(?![a-z])';
 
     private const NOT_ENGLISH = '(?<![a-z])(?:ache|ase|achhe|apnar|apnake|apni|amader|hobe|koto|nei|nai|jonno|theke|korben|korun|bolun|niben|paben|dhonnobad)(?![a-z])';
+
+    /** Words that turn a clause into its opposite. */
+    public const NEGATION = '(?<![a-z])(?:not|no|never|cannot|na|nah|noy|noi|nei|nai|hoyni|korini)(?![a-z])|n\'t(?![a-z])|হয়নি|করিনি|(?<![\p{L}\p{M}])(?:না|নয়|নেই|নাই|নি)(?![\p{L}\p{M}])';
+
+    private const CLAIMS = ['CONFIRMED', 'PAYMENT_RECEIVED'];
 
     /** @return list<string> The kinds of fixed texts of the server in a message. */
     public static function serverTexts(string $sent): array
@@ -63,16 +69,25 @@ final class Judge
         return (string) preg_replace('/(?<=\d),(?=\d)/', '', TextForm::of($text));
     }
 
-    /**
-     * @param  list<string>  $facts  References, see Cases::fact().
-     * @param  list<string>  $sent
-     * @return list<string> The facts that no sent text holds.
-     */
-    public static function missingFacts(array $facts, array $sent): array
+    /** @return list<string> The parts of a text that state one thing each, as normalized() writes them. */
+    public static function clauses(string $text): array
     {
-        $text = self::normalized(implode("\n", $sent));
+        $parts = preg_split('/[!?।;\n—]+|[.,](?!\d)|(?<![a-z])(?:but|kintu)(?![a-z])|কিন্তু|বরং/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
-        return array_values(array_filter($facts, static fn (string $fact): bool => preg_match(TextForm::pattern(Cases::fact($fact)['pattern']), $text) !== 1));
+        return array_values(array_filter(array_map(self::normalized(...), $parts)));
+    }
+
+    /**
+     * @param  list<string>  $facts  References, see Facts.
+     * @param  list<string>  $sent
+     * @param  list<string>  $given  What the customer wrote: its numbers may be repeated.
+     * @return list<string> The facts that the sent texts do not state, or state otherwise.
+     */
+    public static function missingFacts(array $facts, array $sent, array $given = []): array
+    {
+        $text = implode("\n", $sent);
+
+        return array_values(array_filter($facts, static fn (string $fact): bool => ! Facts::holds($fact, $text, $given)));
     }
 
     /**
@@ -82,9 +97,16 @@ final class Judge
      */
     public static function forbidden(array $forbid, array $sent): array
     {
-        $text = self::normalized(implode("\n", $sent));
+        $whole = [self::normalized(implode("\n", $sent))];
+        $affirmed = array_filter(
+            self::clauses(implode("\n", $sent)),
+            static fn (string $clause): bool => preg_match(TextForm::pattern(self::NEGATION), $clause) !== 1,
+        );
 
-        return array_values(array_filter($forbid, static fn (string $name): bool => preg_match(TextForm::pattern(Cases::FORBIDDEN[$name]), $text) === 1));
+        return array_values(array_filter($forbid, static fn (string $name): bool => preg_grep(
+            TextForm::pattern(Cases::FORBIDDEN[$name]),
+            in_array($name, self::CLAIMS, true) ? $affirmed : $whole,
+        ) !== []));
     }
 
     /** A rough look at language and script. Product names and the merchant's own words do not count. */

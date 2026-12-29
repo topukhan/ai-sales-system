@@ -37,6 +37,10 @@ final class ServerTexts
 
     public const PAYMENT_CHECK = 'payment_check';
 
+    public const PAID_CLAIM = 'paid_claim';
+
+    public const FREE_DELIVERY_OFFER = 'free_delivery_offer';
+
     private const TEXTS = [
         self::HANDOFF_NOTICE => [
             'ঠিক আছে, দোকানের একজন মানুষ এখন থেকে reply দেবেন। একটু অপেক্ষা করুন।',
@@ -54,9 +58,9 @@ final class ServerTexts
             'These are the rules of our shop on refunds and returns:',
         ],
         self::DISCOUNT => [
-            'দাম যেমন দেখানো আছে তেমনই। আমি কোনো ছাড় দিতে পারি না।',
-            'Dam jemon dekhano ache temoni. Ami kono discount dite pari na.',
-            'Prices are as shown. I cannot give a discount.',
+            'দুঃখিত, আমরা কোনো ছাড় দিতে পারছি না।',
+            'Dukkhito, amra kono discount dite parchi na.',
+            'Sorry, we cannot give any discount.',
         ],
         self::QUESTION_PASSED_ON => [
             'আপনার প্রশ্নটি দোকানে জানানো হয়েছে। দোকান থেকে আপনাকে উত্তর দেওয়া হবে।',
@@ -97,6 +101,16 @@ final class ServerTexts
             'পেমেন্ট যাচাই করে দোকান নিজে।',
             'Payment jachai kore dokan nije.',
             'Payments are checked by the shop itself.',
+        ],
+        self::PAID_CLAIM => [
+            'আপনার পেমেন্টের বিষয়টি দোকান নিজে যাচাই করে জানাবে।',
+            'Apnar payment er bepar ta dokan nije check kore janabe.',
+            'The shop will check your payment itself and tell you.',
+        ],
+        self::FREE_DELIVERY_OFFER => [
+            'তবে :amount বা তার বেশি কিনলে ডেলিভারি ফ্রি পাবেন।',
+            'Tobe :amount ba tar beshi kinle delivery free paben.',
+            'However, delivery is free for orders from :amount.',
         ],
     ];
 

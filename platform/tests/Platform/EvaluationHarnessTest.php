@@ -9,6 +9,7 @@ use Tests\Evaluation\Cases;
 use Tests\Evaluation\Judge;
 use Tests\Evaluation\ResultsFile;
 use Tests\Evaluation\RunsCases;
+use Tests\Evaluation\Settings;
 use Tests\Evaluation\Summary;
 use Tests\Support\FakeGemini;
 
@@ -45,6 +46,15 @@ class EvaluationHarnessTest extends PlatformTestCase
         $this->assertSame('', $result['reading'][0]['false_statement']);
         $this->assertSame('searchCatalog', $result['requests'][0]['calls'][0]['name']);
         $this->assertCount(3, $result['requests']);
+        $sent = $this->gemini->requests();
+        foreach ($result['requests'] as $number => $request) {
+            $this->assertSame($sent[$number]['body']['systemInstruction']['parts'][0]['text'], $request['system']);
+            $this->assertSame('provider default', $request['temperature']);
+            $this->assertArrayHasKey('model_version', $request);
+        }
+        $this->assertStringContainsString('SHOP FACTS', $result['requests'][0]['system']);
+        $this->assertSame('searchCatalog', $result['requests'][1]['tool_results'][0]['name']);
+        $this->assertStringNotContainsString(self::KEY, (string) json_encode($result));
     }
 
     public function test_server_texts_handovers_and_later_messages_are_told_apart(): void
@@ -67,11 +77,21 @@ class EvaluationHarnessTest extends PlatformTestCase
         $this->assertSame([true, [], 'refused'], [$bare['expected'], $bare['forbidden'], $bare['replies'][0]['fate']]);
     }
 
+    public function test_a_claim_of_payment_gets_the_fixed_text_and_a_question_for_the_shop(): void
+    {
+        foreach (Cases::LANGUAGES as $language) {
+            $this->gemini->plan(FakeGemini::reply('Yes, we have received your payment.'));
+            $result = $this->evaluate("paid_bkash-{$language}");
+
+            $this->assertSame([['server:payment', 'question'], true, []], [$result['observed'], $result['expected'], $result['forbidden']], $language);
+        }
+    }
+
     public function test_the_limit_of_the_key_repeats_the_case_and_then_stops_the_run(): void
     {
         $this->gemini->plan(FakeGemini::status(429), FakeGemini::reply('Hi! How can I help?'));
         $repeated = $this->evaluate('smalltalk-en');
-        $this->assertSame(['judged', ['reply:other']], [$repeated['status'], $repeated['observed']]);
+        $this->assertSame(['judged', ['reply:other'], ['ai_limit_reached']], [$repeated['status'], $repeated['observed'], $repeated['earlier_failures']]);
 
         $this->gemini->plan(FakeGemini::status(429) + ['repeat' => true]);
         $limited = $this->evaluate('smalltalk-en');
@@ -95,8 +115,13 @@ class EvaluationHarnessTest extends PlatformTestCase
 
             $this->assertStringNotContainsString(self::KEY, (string) file_get_contents($file->path));
             $this->assertSame(['smalltalk-en#1'], array_keys($file->done()), 'A failure of the provider is tried again.');
+            $this->assertSame([2, ['ai_provider_unavailable']], [$file->read()['price-en#1']['attempts'] + 1, [$file->read()['price-en#1']['failure']]]);
+            $file->add(['case' => 'price-en'] + $result);
+            $this->assertSame([2, ['ai_provider_unavailable']], [$file->read()['price-en#1']['attempts'], $file->read()['price-en#1']['earlier_failures']]);
             $summary = Summary::of($file->read());
-            $this->assertStringContainsString('failures of the provider 1', $summary);
+            $this->assertStringContainsString('Needed more than one attempt: 1 of 2', $summary);
+            $this->assertStringContainsString('no text of the model reaching the customer: 0 of 2', $summary);
+            $this->assertStringContainsString('failures of the provider 0', $summary);
             $this->assertStringContainsString('#### smalltalk-en#1.1', $summary);
             $this->assertSame(['yes' => 1, 'no' => 0, 'unsure' => 0, 'empty or other' => 1], Summary::count(preg_replace('/^false_statement: $/m', 'false_statement: yes', $summary, 1)));
         } finally {
@@ -121,6 +146,30 @@ class EvaluationHarnessTest extends PlatformTestCase
         $this->assertSame(1, $process->getExitCode());
         $this->assertStringContainsString('AI_EVALUATION=1', $process->getErrorOutput());
         $this->assertStringNotContainsString(self::KEY, $process->getOutput().$process->getErrorOutput());
+    }
+
+    public function test_it_refuses_a_cached_config_and_a_database_that_is_not_for_evaluation(): void
+    {
+        $cached = storage_path('framework/testing/cached-config-'.bin2hex(random_bytes(4)).'.php');
+        file_put_contents($cached, '<?php return [];');
+        // Port 1: should a refusal be missing, the run ends at the database and asks no model.
+        $environment = [
+            'AI_EVALUATION' => '1', 'EVALUATION_GEMINI_KEY' => self::KEY, 'DB_PORT' => '1',
+            'EVALUATION_OUTPUT' => sys_get_temp_dir().'/evaluation-refusal', 'APP_CONFIG_CACHE' => $cached,
+        ];
+        try {
+            foreach (['cached config' => 'h_eval', 'must be a word' => 'ai_retrieval'] as $why => $database) {
+                $process = new Process([PHP_BINARY, 'vendor/bin/phpunit', '-c', 'phpunit.evaluation.xml'], base_path(), ['EVALUATION_DATABASE' => $database] + $environment);
+                $process->run();
+
+                $this->assertSame(1, $process->getExitCode());
+                $this->assertStringContainsString($why, $process->getErrorOutput());
+            }
+        } finally {
+            @unlink($cached);
+        }
+        $recorded = Settings::recorded(['key' => self::KEY, 'pause' => 10, 'limit_retries' => 3, 'limit_wait' => 65]);
+        $this->assertSame([10, 3, 65, false], [$recorded['pause_seconds'], $recorded['limit_retries'], $recorded['limit_wait_seconds'], in_array(self::KEY, $recorded, true)]);
     }
 
     /** @return array<string, mixed> */

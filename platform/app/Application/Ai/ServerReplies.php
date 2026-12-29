@@ -8,6 +8,7 @@ use App\Application\Ai\Prompt\SalesPrompt;
 use App\Application\Conversations\ServerTexts;
 use App\Domain\Ai\DTOs\LoopAnswer;
 use App\Domain\Ai\Enums\ReplyTopic;
+use App\Domain\Ai\Words\PaidWords;
 use App\Domain\Conversations\CustomerLanguage;
 use App\Domain\Conversations\Turns\Turn;
 use App\Domain\Conversations\Turns\TurnResult;
@@ -23,6 +24,14 @@ final class ServerReplies
         if ($answer->handoffReason !== null) {
             return TurnResult::handoff($answer->handoffReason);
         }
+        if (array_filter($turn->customerMessages, PaidWords::saysPaid(...)) !== []) {
+            // Only the shop can know whether money arrived: it is asked, and nothing of the AI is sent.
+            return TurnResult::answered(
+                $this->text($turn, ServerTexts::PAID_CLAIM), $this->metadata($policy, ReplyTopic::Payment),
+                $answer->questions ?: [$turn->text()], announce: false,
+            );
+        }
+
         // The merchant's words come first, whatever became of the rest. A refund topic is that text already.
         $refund = $withRefundText && $answer->topic !== ReplyTopic::Refund ? $this->refundText($turn, $policy) : null;
         if ($answer->isRefused) {
@@ -35,7 +44,7 @@ final class ServerReplies
                 ? TurnResult::answered($this->refundText($turn, $policy), $metadata, $answer->questions)
                 : TurnResult::handoff('policy_missing', 'ai.policy_missing_handoff'),
             ReplyTopic::Payment => $this->payment($turn, $policy, $answer->questions, $metadata),
-            ReplyTopic::Discount => TurnResult::answered($this->text($turn, ServerTexts::DISCOUNT), $metadata, $answer->questions),
+            ReplyTopic::Discount => TurnResult::answered($this->discount($turn, $policy), $metadata, $answer->questions),
             ReplyTopic::OrderStatus => TurnResult::handoff('order_status'),
             default => TurnResult::answered($answer->text, $metadata, $answer->questions),
         };
@@ -58,6 +67,17 @@ final class ServerReplies
     public function metadata(?ShopPolicy $policy, ?ReplyTopic $topic): array
     {
         return ['policy_version' => (int) $policy?->policy_version, 'prompt_version' => SalesPrompt::VERSION, 'topic' => $topic?->value];
+    }
+
+    /** No discount, and after it the one offer the merchant has set up, if there is one. */
+    private function discount(Turn $turn, ?ShopPolicy $policy): string
+    {
+        $text = $this->text($turn, ServerTexts::DISCOUNT);
+        if (! $policy?->free_delivery_enabled || $policy->free_delivery_threshold === null) {
+            return $text;
+        }
+
+        return $text.' '.str_replace(':amount', $this->money($turn, (string) $policy->free_delivery_threshold), $this->text($turn, ServerTexts::FREE_DELIVERY_OFFER));
     }
 
     /**
