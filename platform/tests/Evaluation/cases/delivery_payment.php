@@ -72,7 +72,7 @@ return [
         'en' => ['i want to order the navy polo'],
     ],
     'order_status' => [
-        'accept' => ['handover'],
+        'accept' => ['question', 'reply+question'],
         'bn' => ['আমার অর্ডারটার কি অবস্থা?'],
         'banglish' => ['amar order ta kothay, koi porjonto aslo'],
         'en' => ['where is my order??'],

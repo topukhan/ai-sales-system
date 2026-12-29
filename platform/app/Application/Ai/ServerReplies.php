@@ -19,6 +19,8 @@ use App\Domain\Tenancy\Models\ShopPolicy;
 /** By its topic, what the customer gets: the words of the AI, the words of the server or the merchant, or a person. */
 final class ServerReplies
 {
+    public function __construct(private readonly OrderStatusReply $status) {}
+
     /**
      * @param  bool  $withRefundText  The customer asked about the refund rules besides something else.
      * @param  StoredOrderReply  $order  A quote or questions that the order tools of this turn stored.
@@ -60,7 +62,7 @@ final class ServerReplies
                 : TurnResult::handoff('policy_missing', 'ai.policy_missing_handoff'),
             ReplyTopic::Payment => $this->payment($turn, $policy, $answer->questions, $metadata),
             ReplyTopic::Discount => TurnResult::answered($this->discount($turn, $policy), $metadata, $answer->questions),
-            ReplyTopic::OrderStatus => TurnResult::handoff('order_status'),
+            ReplyTopic::OrderStatus => $this->status->for($turn, $answer->questions, $metadata),
             default => TurnResult::answered($answer->text, $metadata, $answer->questions),
         };
 

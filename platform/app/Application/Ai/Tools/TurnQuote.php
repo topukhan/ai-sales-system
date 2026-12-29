@@ -7,6 +7,7 @@ namespace App\Application\Ai\Tools;
 use App\Application\Orders\OrderDrafts;
 use App\Application\Orders\OrderQuotes;
 use App\Application\Orders\QuotePricing;
+use App\Application\Orders\ReplaceableOrders;
 use App\Domain\Ai\DTOs\ToolResult;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Orders\Exceptions\OrderDomainException;
@@ -21,10 +22,16 @@ final class TurnQuote
         private readonly OrderDrafts $drafts,
         private readonly OrderQuotes $quotes,
         private readonly QuotePricing $pricing,
+        private readonly ReplaceableOrders $replaceable,
     ) {}
 
     public function make(Conversation $chat, int $turnMessageId): ToolResult
     {
+        // A change of an order that cannot be replaced any more is for a person.
+        $conflict = $this->replaceable->conflictOf($chat);
+        if ($conflict !== null) {
+            return ToolResult::ok('handoff_requested', ['reason' => $conflict]);
+        }
         $unpriced = $this->drafts->dropUnorderable($chat);
         $draft = $this->drafts->of($chat);
         if ($draft->missing() !== []) {

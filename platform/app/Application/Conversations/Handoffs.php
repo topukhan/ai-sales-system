@@ -6,6 +6,7 @@ namespace App\Application\Conversations;
 
 use App\Application\Conversations\Turns\TurnQueue;
 use App\Application\Deliveries\Outbox;
+use App\Application\Orders\ReplaceableOrders;
 use App\Domain\Conversations\Enums\HandlingMode;
 use App\Domain\Conversations\Enums\InboxStatus;
 use App\Domain\Conversations\Models\Conversation;
@@ -20,10 +21,14 @@ final class Handoffs
 
     public const BY_MEMBER = 'merchant';
 
+    /** A member approved or cancelled an order first. The customer was told that, so no notice follows it. */
+    public const ORDER_ALREADY_HANDLED = 'order_already_handled';
+
     public function __construct(
         private readonly Outbox $outbox,
         private readonly HandoffMessages $messages,
         private readonly MerchantQuestions $questions,
+        private readonly ReplaceableOrders $orders,
     ) {}
 
     public function open(Conversation $conversation, string $reason, string $triggeredBy): void
@@ -56,7 +61,7 @@ final class Handoffs
             'timeout_at' => $timeoutAt,
             'next_check_at' => $timeoutAt,
         ]);
-        if ($triggeredBy === self::BY_AI) {
+        if ($triggeredBy === self::BY_AI && $reason !== self::ORDER_ALREADY_HANDLED) {
             // A person who takes over is about to write, and needs no announcement.
             $this->messages->notice($conversation, $episode);
         }
@@ -74,5 +79,7 @@ final class Handoffs
     {
         HandoffEpisode::openOf($conversation)->update(['resolved_at' => now()]);
         $this->outbox->skipOutdated($conversation);
+        // A person has dealt with a change that could not happen.
+        $this->orders->forgetImpossible($conversation);
     }
 }

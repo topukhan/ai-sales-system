@@ -188,14 +188,15 @@ class AiTopicTest extends AiTestCase
         $this->assertSame([self::DISCOUNT['en'].' However, delivery is free for orders from 2000 BDT.'], $this->meta->texts());
     }
 
-    public function test_a_question_about_an_order_goes_to_a_person(): void
+    public function test_a_question_about_an_order_that_is_not_there_goes_to_the_team_and_the_chat_stays(): void
     {
         $this->gemini->plan(FakeGemini::reply('It arrives tomorrow.', 'order_status'));
 
         $this->customerSays('amar parcel kothay?');
 
-        $this->assertSame([self::NOTICE['banglish']], $this->meta->texts());
-        $this->assertSame('order_status', $this->chat()['conversation']['handoff_reason']);
+        $this->assertSame([self::PASSED_ON['banglish']], $this->meta->texts());
+        $this->assertSame('amar parcel kothay?', MerchantQuestion::query()->sole()->question);
+        $this->assertSame('ai', $this->summary()[0]);
     }
 
     /** @return array<string, array{string, string, string}> Language, what the model writes, why it is refused. */

@@ -33,6 +33,8 @@ final class ChatOrderController extends Controller
         'old_quote' => 'This quote is not current any more. Make a new one.',
         'facts_changed' => 'Prices, charges or settings changed. Check the new quote with the customer.',
         'unavailable' => 'Something in this quote cannot be ordered any more. Change the order and make a new quote.',
+        'order_not_pending' => 'The order this quote would replace is not pending any more. Save the order again to make a separate one.',
+        'order_has_payment' => 'The order this quote would replace has a payment. Save the order again to make a separate one.',
     ];
 
     public function __construct(

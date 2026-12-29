@@ -6,6 +6,7 @@ namespace App\Application\Ai\Tools;
 
 use App\Application\Orders\OrderAcceptance;
 use App\Application\Orders\OrderQuotes;
+use App\Application\Orders\ReplaceableOrders;
 use App\Domain\Ai\Contracts\Tool;
 use App\Domain\Ai\DTOs\InputRules;
 use App\Domain\Ai\DTOs\ToolContext;
@@ -70,6 +71,10 @@ final class AcceptQuote implements Tool
         $result = $this->acceptance->byMessage(
             $context->tenantId, $context->shopId, (int) $context->conversationId, $afterMessageId, (int) $context->turnMessageId, sends: false,
         );
+
+        if ($result->refused !== null && ReplaceableOrders::isConflict($result->refused)) {
+            return ToolResult::ok('handoff_requested', ['reason' => ReplaceableOrders::handoffReason($result->refused)]);
+        }
 
         return match (true) {
             $result->order !== null => ToolResult::ok('order_received'),

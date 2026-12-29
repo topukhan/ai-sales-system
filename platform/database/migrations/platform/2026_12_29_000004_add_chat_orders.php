@@ -49,6 +49,7 @@ return new class extends Migration
         $this->createDraftsAndQuotes();
         $this->addEvidenceToOrders();
         $this->addApprovalToOrders();
+        $this->addChangeAndCancelToOrders();
     }
 
     private function createDraftsAndQuotes(): void
@@ -159,6 +160,29 @@ return new class extends Migration
         });
     }
 
+    /** The order this one replaced, and the customer message with which they asked to cancel. */
+    private function addChangeAndCancelToOrders(): void
+    {
+        Schema::table('orders', function (Blueprint $table): void {
+            $table->unsignedBigInteger('replaces_order_id')->nullable()->after('quote_id');
+            $table->unsignedBigInteger('cancel_requested_message_id')->nullable()->after('cancelled_by_user_id');
+
+            $table->foreign(['replaces_order_id', 'tenant_id'], 'fk_ord_replaced_tenant')
+                ->references(['id', 'tenant_id'])->on('orders')->restrictOnDelete();
+            $table->foreign(['cancel_requested_message_id', 'tenant_id'], 'fk_ord_cancel_message_tenant')
+                ->references(['id', 'tenant_id'])->on('messages')->restrictOnDelete();
+        });
+    }
+
+    private function removeChangeAndCancelFromOrders(): void
+    {
+        Schema::table('orders', function (Blueprint $table): void {
+            $table->dropForeign('fk_ord_replaced_tenant');
+            $table->dropForeign('fk_ord_cancel_message_tenant');
+            $table->dropColumn(['replaces_order_id', 'cancel_requested_message_id']);
+        });
+    }
+
     private function removeApprovalFromOrders(): void
     {
         Schema::table('order_payment_submissions', function (Blueprint $table): void {
@@ -195,6 +219,7 @@ return new class extends Migration
     /** Fails while an order has an empty amount: there is no honest number to put there. */
     public function down(): void
     {
+        $this->removeChangeAndCancelFromOrders();
         $this->removeApprovalFromOrders();
         $this->removeDraftsAndQuotes();
         foreach (array_keys(self::CHECKS) as $name) {

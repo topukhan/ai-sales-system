@@ -29,9 +29,11 @@ final class OrderCreation
         private readonly OrderCustomers $customers,
         private readonly Outbox $outbox,
         private readonly Handoffs $handoffs,
+        private readonly ReplaceableOrders $orders,
     ) {}
 
-    public function create(Conversation $chat, OrderDraft $draft, OrderQuote $quote, CustomerYes $yes): Order
+    /** @param  ?Order  $replaced  Locked, and found replaceable. It is cancelled together with the new order. */
+    public function create(Conversation $chat, OrderDraft $draft, OrderQuote $quote, CustomerYes $yes, ?Order $replaced = null): Order
     {
         $facts = $quote->facts;
         $customerId = $this->customers->for($chat, $facts['phone'], $facts['customer_name']);
@@ -43,6 +45,7 @@ final class OrderCreation
         $order = Order::query()->create(array_intersect_key($facts, $copied) + [
             'tenant_id' => $chat->tenant_id, 'shop_id' => $chat->shop_id, 'conversation_id' => $chat->id,
             'customer_id' => $customerId, 'quote_id' => $quote->id, 'idempotency_key' => "quote:{$quote->id}",
+            'replaces_order_id' => $replaced?->id,
             'status' => OrderStatus::Pending->value, 'normalized_phone' => $facts['phone'], 'duplicate_phone_warning' => $duplicate,
             'customer_yes_source' => $yes->source, 'customer_yes_message_id' => $yes->messageId,
             'customer_yes_note' => $yes->note, 'customer_yes_member_id' => $yes->memberId, 'customer_confirmed_at' => now(),
@@ -53,6 +56,9 @@ final class OrderCreation
                 'product_name_snapshot' => $line['name'], 'unit_price' => $line['unit_price'],
                 'quantity' => $line['quantity'], 'line_total' => $line['line_total'],
             ]);
+        }
+        if ($replaced !== null) {
+            $this->orders->cancel($replaced, ReplaceableOrders::REPLACED, $yes->memberId);
         }
         $quote->close(OrderQuote::ACCEPTED);
         $this->drafts->clear($draft);

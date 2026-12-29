@@ -46,6 +46,15 @@ final class OrderRefusals
 
     public function cancelled(Order $order): string
     {
+        if ($order->cancellation_code === ReplaceableOrders::REPLACED) {
+            $new = Order::query()->where('tenant_id', $order->tenant_id)->where('replaces_order_id', $order->id)->value('id');
+
+            return "The customer changed this order at {$this->time($order, $order->cancelled_at)}: order #{$new} replaces it.";
+        }
+        if ($order->cancellation_code === ReplaceableOrders::BY_REQUEST) {
+            return "The customer cancelled this order at {$this->time($order, $order->cancelled_at)}.";
+        }
+
         return $order->cancelled_by_user_id === null ? 'Order is already cancelled.'
             : "{$this->nameOf($order->cancelled_by_user_id)} cancelled this order at {$this->time($order, $order->cancelled_at)}.";
     }

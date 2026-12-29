@@ -9,7 +9,10 @@ use App\Domain\Catalog\Models\Product;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Orders\Exceptions\OrderDomainException;
 use App\Domain\Orders\Models\DeliveryZone;
+use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderDraft;
+use App\Domain\Orders\Models\OrderItem;
+use App\Domain\Orders\Models\OrderQuote;
 use App\Domain\Orders\Services\PhoneNormalizer;
 
 /** Reads and changes the draft of a chat. A field that is not given stays as it is. */
@@ -18,7 +21,11 @@ final class OrderDrafts
     /** So that a quote fits into one message of Messenger. More go to a person. */
     public const MOST_PRODUCTS = 10;
 
-    public function __construct(private readonly OrderLock $lock, private readonly PhoneNormalizer $phones) {}
+    public function __construct(
+        private readonly OrderLock $lock,
+        private readonly PhoneNormalizer $phones,
+        private readonly ReplaceableOrders $replaceable,
+    ) {}
 
     public function of(Conversation $chat): OrderDraft
     {
@@ -30,7 +37,37 @@ final class OrderDrafts
     /** @param  array<string, mixed>  $fields  Validated. */
     public function save(ShopActor $actor, int $conversationId, array $fields): OrderDraft
     {
-        return $this->lock->forMember($actor, $conversationId, fn (Conversation $chat): OrderDraft => $this->change($chat, $fields));
+        return $this->lock->forMember($actor, $conversationId, function (Conversation $chat) use ($fields): OrderDraft {
+            // A person who saves the order after a change could not happen makes it an order of its own.
+            $this->replaceable->forgetImpossible($chat);
+
+            return $this->change($chat, $fields);
+        });
+    }
+
+    /**
+     * Loads a pending order, to replace it. Loaded once, what the customer changed since stays. The caller holds the
+     * locks and has checked that the order can be replaced.
+     */
+    public function replace(Conversation $chat, Order $order): OrderDraft
+    {
+        $draft = $this->of($chat);
+        if ($draft->replaces_order_id === (int) $order->id) {
+            return $draft;
+        }
+        $quoted = (array) OrderQuote::query()->where('tenant_id', $order->tenant_id)->whereKey($order->quote_id)->first()?->facts;
+        $zone = DeliveryZone::query()->where('tenant_id', $order->tenant_id)->where('shop_id', $order->shop_id)
+            ->where('is_active', true)->find($quoted['delivery_zone_id'] ?? null);
+        $items = $order->items()->whereNotNull('product_id')->orderBy('id')->get()
+            ->map(static fn (OrderItem $item): array => ['product_id' => (int) $item->product_id, 'quantity' => (int) $item->quantity])->all();
+        $draft->fill([
+            'items' => $items === [] ? null : $items, 'customer_name' => $order->customer_name,
+            'normalized_phone' => $order->normalized_phone, 'delivery_address' => $order->delivery_address,
+            'area' => $quoted['area'] ?? null, 'delivery_zone_id' => $zone?->id, 'payment_method' => $order->payment_method,
+            'replaces_order_id' => (int) $order->id, 'version' => $draft->version + 1,
+        ])->save();
+
+        return $draft;
     }
 
     /**

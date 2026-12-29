@@ -31,6 +31,7 @@ final class OrderAcceptance
         private readonly QuotePricing $pricing,
         private readonly OrderCreation $creation,
         private readonly QuotePresses $presses,
+        private readonly ReplaceableOrders $replaceable,
     ) {}
 
     /**
@@ -123,6 +124,12 @@ final class OrderAcceptance
             return Acceptance::refused($blocked);
         }
         $draft = $this->drafts->of($chat);
+        // The order it would replace is read first: a person gets the chat, whatever else changed.
+        $replaced = $draft->replaces_order_id === null ? null : $this->replaceable->lock($chat, $draft->replaces_order_id);
+        $conflict = $replaced === null ? null : $this->replaceable->blockedBy($replaced);
+        if ($conflict !== null) {
+            return Acceptance::refused($conflict);
+        }
         $isCurrent = $quote->result === OrderQuote::OPEN && $quote->draft_version === $draft->version
             && (int) $this->quotes->newest($chat)?->id === (int) $quote->id;
         try {
@@ -142,7 +149,7 @@ final class OrderAcceptance
         };
 
         return $refusal === null
-            ? Acceptance::ordered($this->order($this->creation->create($chat, $draft, $quote, $yes)->id))
+            ? Acceptance::ordered($this->order($this->creation->create($chat, $draft, $quote, $yes, $replaced)->id))
             : Acceptance::refused($refusal, $this->quotes->current($chat, $draft, $facts, $yes->isByMember()
                 ? ['member_user_id' => $yes->memberId] : ['turn_message_id' => $yes->messageId]));
     }

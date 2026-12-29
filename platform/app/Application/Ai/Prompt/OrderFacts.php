@@ -5,14 +5,43 @@ declare(strict_types=1);
 namespace App\Application\Ai\Prompt;
 
 use App\Domain\Catalog\Models\Product;
+use App\Domain\Conversations\Models\Conversation;
+use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderDraft;
 use App\Domain\Orders\Models\OrderQuote;
 
 /** The order the customer is putting together, so that the model knows what is there and what is missing. */
 final class OrderFacts
 {
+    /** How many orders of a chat the model is told about. */
+    private const ORDERS = 5;
+
+    private const STATES = ['pending' => 'not approved yet', 'confirmed' => 'approved', 'cancelled' => 'cancelled'];
+
     /** @return array<string, mixed> Empty while nothing was ordered in this chat. */
     public function for(int $tenantId, int $shopId, int $conversationId): array
+    {
+        return $this->placed($tenantId, $conversationId) + $this->draft($tenantId, $shopId, $conversationId);
+    }
+
+    /** @return array<string, mixed> So that the model can name the order to change or cancel. */
+    private function placed(int $tenantId, int $conversationId): array
+    {
+        $orders = Order::query()->where('tenant_id', $tenantId)->where('conversation_id', $conversationId)
+            ->orderByDesc('id')->limit(self::ORDERS)->get();
+        if ($orders->isEmpty()) {
+            return [];
+        }
+        $answered = (int) Conversation::query()->where('tenant_id', $tenantId)->whereKey($conversationId)->value('answered_through_message_id');
+        $asked = $orders->first(static fn (Order $order): bool => $order->status === 'pending' && $order->cancel_requested_message_id === $answered);
+
+        return ['orders_of_this_chat' => $orders->map(static fn (Order $order): array => [
+            'order_id' => (int) $order->id, 'state' => self::STATES[$order->status],
+        ])->all()] + ($asked === null ? [] : ['cancel_question_waiting_for_a_yes' => (int) $asked->id]);
+    }
+
+    /** @return array<string, mixed> */
+    private function draft(int $tenantId, int $shopId, int $conversationId): array
     {
         $chat = ['tenant_id' => $tenantId, 'conversation_id' => $conversationId];
         $draft = OrderDraft::query()->where($chat)->first();

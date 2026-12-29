@@ -56,6 +56,14 @@ final class OrderTexts
 
     public const CANCELLED = 'cancelled';
 
+    public const STATUS_PENDING = 'status_pending';
+
+    public const ASK_CANCEL = 'ask_cancel';
+
+    public const BUTTON_CANCEL = 'button_cancel';
+
+    public const BUTTON_KEEP = 'button_keep';
+
     private const TEXTS = [
         self::QUOTE_FIRST_LINE => ['আপনার অর্ডারের হিসাব:', 'Apnar order er hisab:', 'Your order:'],
         self::FACTS_CHANGED => [
@@ -132,6 +140,14 @@ final class OrderTexts
             'Apnar order #:order cancel hoyeche.',
             'Your order #:order has been cancelled.',
         ],
+        self::STATUS_PENDING => [
+            'অর্ডার #:order আমাদের টিম এখনো নিশ্চিত করেনি।',
+            'Order #:order amader team ekhono confirm koreni.',
+            'Our team has not confirmed order #:order yet.',
+        ],
+        self::ASK_CANCEL => ['অর্ডার #:order বাতিল করবেন?', 'Order #:order cancel korben?', 'Do you want to cancel order #:order?'],
+        self::BUTTON_CANCEL => ['হ্যাঁ, বাতিল', 'Ha, cancel', 'Yes, cancel'],
+        self::BUTTON_KEEP => ['না, থাক', 'Na, thak', 'No, keep it'],
     ];
 
     /**
