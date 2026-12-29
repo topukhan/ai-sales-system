@@ -1,9 +1,19 @@
 # ADR 0009 — Orders, Customer Identity, Payments & External Sync
 
 - **Date:** 2026-12-27 (Asia/Dhaka)
-- **Status:** Accepted (Reviewer approved 2026-12-27)
+- **Status:** Accepted (Reviewer approved 2026-12-27). Amended 2026-12-28 (Reviewer approved the same day).
 - **Depends On:** [ADR 0006](0006-tenancy-hierarchy-and-scoped-access.md), [ADR 0007](0007-conversation-handoff-and-ai-safeguards.md), [ADR 0008](0008-policy-grounding-and-ai-tool-boundaries.md)
 - **Authority Inputs:** [INTENT.md](../../INTENT.md), [M1_PHASE_A_DESIGN.md](../architecture/M1_PHASE_A_DESIGN.md), [BUSINESS_RULES.md](../product/BUSINESS_RULES.md) (`P04–P07`, `D1`, `D2`)
+
+## Amendment 2026-12-28 (Topu decisions Q3, Q4, [ADR 0010](0010-sales-turn-tools-and-order-authority.md))
+Where the text below differs, this section wins.
+1. An unpaid or unverified advance no longer blocks approval. The order records that it was approved with the advance not received.
+2. Approval still requires the customer's confirmation to exist first, and never creates it.
+3. Verification requires an amount above zero. `advance_paid` is the sum of verified amounts.
+4. A claim is accepted on `PENDING` and `CONFIRMED` orders. On `CANCELLED` it is saved and flagged. A later claim may move `VERIFIED` back to `PROOF_SUBMITTED`; `advance_paid` keeps the verified sum.
+5. An order without a known delivery charge is saved with the charge not set. It cannot be approved until the charge is set and the new total was sent to the customer.
+6. Line prices, charges and total stay fixed after approval. Paid, due and COD amounts change only through verified payments.
+7. External sync (section 3) is built in R7, after the first release. Until then `EXTERNAL_API` cannot be selected.
 
 ## Context
 Orders represent commercial agreements across Website, Messenger, and WhatsApp — distinct from catalog, inventory, customer identity, and ad attribution. M1 locks normalized phone + conversation ID identity with non-blocking duplicate warnings (`P05`), server-authoritative pricing & admin-only payment verification (`P04`), cancel-only order lifecycle (`P07`, `D1`), and authoritative external merchant sync via verified idempotent stale-protected webhooks (`D1`, `P06`).
@@ -17,11 +27,11 @@ Orders represent commercial agreements across Website, Messenger, and WhatsApp �
 
 ### 2. Server-Authoritative Orders, Payment Proof & Cancel-Only Lifecycle (`P04`, `P07`, `D1`)
 - **Authoritative snapshot & idempotency:** `OrderService` revalidates availability and calculates `subtotal`, `discount`, `delivery_charge`, `cod_fee`, `grand_total`, `advance_paid`, `due_amount`, `cod_collectible` via `bcmath` (forged client/AI amounts ignored; confirmed totals immutable). Unique `(tenant_id, shop_id, conversation_id, idempotency_key)` collapses duplicate submissions to one order.
-- **Payment claim ≠ verified (`P04`):** Customer payment claim/screenshot/trx ID creates `OrderPaymentSubmission(status=SUBMITTED)` and sets `payment_status = PROOF_SUBMITTED` only; `orders.status` remains **`PENDING`** and `advance_paid` stays unchanged. Only authorized `Owner`/`Admin` (`ADR 0006`) may mark `VERIFIED` (atomically updating `advance_paid`, `due_amount`, `cod_collectible` under `lockForUpdate`) or `REJECTED` (`-> AWAITING_PAYMENT`). Confirming an order while `payment_status ∈ {AWAITING_PAYMENT, PROOF_SUBMITTED}` is **rejected (`422`)**.
+- **Payment claim ≠ verified (`P04`):** Customer payment claim/screenshot/trx ID creates `OrderPaymentSubmission(status=SUBMITTED)` and sets `payment_status = PROOF_SUBMITTED` only; `orders.status` remains **`PENDING`** and `advance_paid` stays unchanged. Only authorized `Owner`/`Admin` (`ADR 0006`) may mark `VERIFIED` (atomically updating `advance_paid`, `due_amount`, `cod_collectible` under `lockForUpdate`) or `REJECTED` (`-> AWAITING_PAYMENT`). Confirming while payment is waiting is **allowed and recorded** (amended 2026-12-28; it was rejected with `422`).
 - **Cancel-only, never delete (`P07`, `D1`):** Zero `DELETE` route or delete path on `orders`; `order_items` uses `ON DELETE RESTRICT`; no anonymization engine in M1 (`D1`).
 - **Explicit transition allowlist (`DB::transaction` + `lockForUpdate`):**
   - `order.status`: `PENDING -> CONFIRMED | CANCELLED`; `CONFIRMED -> CANCELLED` (authorized member with required `cancellation_reason` + audit); `CANCELLED -> []` (terminal).
-  - `order.payment_status`: `NOT_REQUIRED -> []`; `AWAITING_PAYMENT -> PROOF_SUBMITTED | VERIFIED`; `PROOF_SUBMITTED -> VERIFIED | AWAITING_PAYMENT`; `VERIFIED -> []` (terminal).
+  - `order.payment_status`: `NOT_REQUIRED -> PROOF_SUBMITTED`; `AWAITING_PAYMENT -> PROOF_SUBMITTED | VERIFIED`; `PROOF_SUBMITTED -> VERIFIED | AWAITING_PAYMENT`; `VERIFIED -> PROOF_SUBMITTED` (amended 2026-12-28).
   - Disallowed transitions (e.g. `CANCELLED -> CONFIRMED`, `DELETE` order) throw `DomainTransitionException` (`422` / `405`) + audit `order.transition_rejected`. Cancelling clears active conversation order slots and sets a post-cancel slot boundary.
 
 ### 3. Authoritative External Sync, Verified Idempotent Webhooks & Stale-Event Guard (`D1`, `P06`)
@@ -39,8 +49,8 @@ Orders represent commercial agreements across Website, Messenger, and WhatsApp �
 |---|---|---|
 | `OS-01` | Order created with phone + `conversation_id` + forged price + retry | Phone normalized, server `bcmath` snapshot kept, forged price ignored, duplicate idempotency key yields 1 order |
 | `OS-02` | Order uses existing tenant `normalized_phone` (`P05`) | Order accepted (`PENDING`), `duplicate_phone_warning=true`, audited; zero unverified `ChannelIdentity` auto-merge |
-| `OS-03` | Customer submits payment screenshot/trx ID (`P04`) | `OrderPaymentSubmission(SUBMITTED)` only; `order.status == PENDING`; `advance_paid == 0`; confirm attempt rejected `422` |
-| `OS-04` | `Owner`/`Admin` verifies payment vs `Staff` attempt (`P04`, `D2`) | `Owner`/`Admin` sets `VERIFIED` + updates `advance_paid`/`due_amount`/`cod_collectible` + audit; `Staff` denied `403` |
+| `OS-03` | Customer submits payment screenshot/trx ID (`P04`) | `OrderPaymentSubmission(SUBMITTED)` only; `order.status == PENDING`; `advance_paid == 0`; approval by an authorized member **succeeds**, records advance not received, full amount stays due (amended 2026-12-28) |
+| `OS-04` | `Owner`/`Admin` verifies payment vs `Staff` attempt (`P04`, `D2`) | `Owner`/`Admin` enters the actual amount (missing or zero → `422`), sets `VERIFIED` + updates `advance_paid`/`due_amount`/`cod_collectible` + audit; `Staff` denied `403` |
 | `OS-05` | `DELETE /orders/{id}` and `CANCELLED -> CONFIRMED` (`P07`) | Rejected `405` / `422` + audited; `PENDING -> CANCELLED` sets reason, clears conversation slots & boundary |
 | `OS-06` | `INTERNAL` receives sync webhook; `EXTERNAL_API` receives manual stock edit (`D1`) | `INTERNAL` rejects `409`; `EXTERNAL_API` rejects manual overwrite `422` |
 | `OS-07` | Sync webhook with invalid HMAC or forged `tenant_id` (`P06`) | `403` before JSON parse; zero DB writes |

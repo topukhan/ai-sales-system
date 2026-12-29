@@ -12,7 +12,7 @@ jobs:
       - run: python3 scripts/engineering-os/test_validator.py
       - run: python3 run_fake.py
       - run: python3 eval/run_eval.py
-  platform:
+  legacy:
     runs-on: ubuntu-latest
     services:
       mysql:
@@ -38,9 +38,12 @@ jobs:
       - working-directory: platform
         run: cp .env.example .env && php artisan key:generate
       - working-directory: platform
+        env:
+          APP_LEGACY_V1: "true"
         run: php artisan test
       - working-directory: platform
         env:
+          APP_LEGACY_V1: "true"
           DB_CONNECTION: mysql
           DB_HOST: 127.0.0.1
           DB_PORT: "3306"
@@ -48,3 +51,54 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: root
         run: for i in $(seq 1 30); do php -r "try{new PDO('mysql:host=127.0.0.1;port=3306','root','root');exit(0);}catch(Exception $e){exit(1);}" && break || sleep 2; done && php artisan migrate:fresh --force
+  platform:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - database: mysql:8.4
+            health: mysqladmin ping -h 127.0.0.1 -uroot -proot
+          - database: mariadb:10.11
+            health: healthcheck.sh --connect --innodb_initialized
+    services:
+      database:
+        image: ${{ matrix.database }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: ai_sales_platform_test
+        ports: ["3306:3306"]
+        options: --health-cmd="${{ matrix.health }}" --health-interval=5s --health-timeout=3s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, xml, curl, zip, bcmath, pdo_mysql, redis, posix
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - working-directory: platform
+        run: composer install --no-interaction --prefer-dist
+      - working-directory: platform
+        run: npm ci && npm run build
+      - working-directory: platform
+        run: npm run type-check
+      - working-directory: platform
+        run: cp .env.example .env && php artisan key:generate
+      - working-directory: platform
+        run: ./vendor/bin/pint --test app/Domain app/Application app/Infrastructure app/Console/Messaging app/Http/Controllers/Merchant app/Http/Middleware/Tenancy app/Http/Middleware/Webhooks app/Http/Middleware/EnsureCurrentMerchant.php app/Providers bootstrap/app.php bootstrap/providers.php config/app.php config/catalog.php config/invitations.php config/messaging.php config/meta.php config/webhooks.php routes/merchant.php database/migrations/platform tests/Platform tests/Support
+      - working-directory: platform
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_DATABASE: ai_sales_platform_test
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: |
+          for i in $(seq 1 30); do php -r "try{new PDO('mysql:host=127.0.0.1;port=3306;dbname=ai_sales_platform_test','root','root');exit(0);}catch(Exception \$e){exit(1);}" && break || sleep 2; done
+          php artisan migrate:fresh --force
+          php artisan migrate:rollback --force
+          php artisan migrate --force
+          ./vendor/bin/phpunit -c phpunit.platform.xml

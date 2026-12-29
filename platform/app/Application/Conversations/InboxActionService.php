@@ -1,0 +1,245 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\Conversations;
+
+use App\Application\Audit\AuditedTransaction;
+use App\Application\Conversations\Turns\TurnQueue;
+use App\Application\Deliveries\Outbox;
+use App\Application\Tenancy\TenantContextResolver;
+use App\Application\Tenancy\TenantLock;
+use App\Domain\Audit\AuditEntry;
+use App\Domain\Audit\Models\AuditLog;
+use App\Domain\Conversations\Enums\HandlingMode;
+use App\Domain\Conversations\Enums\InboxStatus;
+use App\Domain\Conversations\Enums\MessageOrigin;
+use App\Domain\Conversations\Exceptions\DomainTransitionException;
+use App\Domain\Conversations\Models\Conversation;
+use App\Domain\Conversations\Models\Message;
+use App\Domain\Tenancy\Authorization\RoleScopeAuthorizer;
+use App\Domain\Tenancy\Enums\Permission;
+use Illuminate\Auth\Access\AuthorizationException;
+
+final class InboxActionService
+{
+    public function __construct(
+        private readonly Outbox $outbox,
+        private readonly AuditedTransaction $transaction,
+        private readonly TenantLock $tenantLock,
+        private readonly TenantContextResolver $contexts,
+        private readonly RoleScopeAuthorizer $authorizer,
+        private readonly Handoffs $handoffs,
+    ) {}
+
+    public function assign(int $tenantId, int $shopId, int $conversationId, ?int $targetUserId, int $actorUserId): Conversation
+    {
+        return $this->transaction->run(function () use ($tenantId, $shopId, $conversationId, $targetUserId, $actorUserId): Conversation {
+            $conversation = $this->lockConversation($tenantId, $shopId, $conversationId, $actorUserId);
+
+            if ($targetUserId !== null && ! $this->isAuthorizedShopMember($tenantId, $shopId, $targetUserId)) {
+                $this->reject($conversation, $actorUserId, 'unauthorized_assignee', 'Assignee is not authorized for this shop.', [
+                    'target_user_id' => $targetUserId,
+                ]);
+            }
+
+            $conversation->update(['assigned_user_id' => $targetUserId]);
+
+            $this->audit($tenantId, $shopId, $actorUserId, 'conversation.assigned', $conversation->id, [
+                'assigned_user_id' => $targetUserId,
+            ]);
+
+            return $conversation->fresh();
+        });
+    }
+
+    public function updateStatus(int $tenantId, int $shopId, int $conversationId, string $targetStatus, int $actorUserId): Conversation
+    {
+        $normalized = strtolower(trim($targetStatus));
+
+        return $this->transaction->run(function () use ($tenantId, $shopId, $conversationId, $normalized, $actorUserId): Conversation {
+            $conversation = $this->lockConversation($tenantId, $shopId, $conversationId, $actorUserId);
+
+            return match ($normalized) {
+                'human' => $this->transitionToHuman($conversation, $actorUserId),
+                'open', 'ai' => $this->transitionToOpenOrAi($conversation, $actorUserId),
+                'closed' => $this->transitionToClosed($conversation, $actorUserId),
+                default => $this->reject($conversation, $actorUserId, 'invalid_status', "Unsupported status transition [{$normalized}]."),
+            };
+        });
+    }
+
+    public function sendManualReply(
+        int $tenantId,
+        int $shopId,
+        int $conversationId,
+        string $body,
+        int $actorUserId,
+        ?string $clientMessageId = null,
+    ): Message {
+        $trimmed = trim($body);
+        if ($trimmed === '') {
+            throw new DomainTransitionException('Reply body cannot be empty.', 422);
+        }
+
+        return $this->transaction->run(function () use ($tenantId, $shopId, $conversationId, $trimmed, $actorUserId, $clientMessageId): Message {
+            // Pre-send recheck under lockForUpdate: enforces CLOSED & HUMAN restrictions atomically.
+            $conversation = $this->lockConversation($tenantId, $shopId, $conversationId, $actorUserId);
+
+            if ($conversation->inbox_status === InboxStatus::Closed->value) {
+                $this->reject($conversation, $actorUserId, 'reply_on_closed', 'Cannot reply to a closed conversation.');
+            }
+
+            if ($conversation->handling_mode !== HandlingMode::Human->value) {
+                $this->reject($conversation, $actorUserId, 'reply_requires_human_mode', 'Switch conversation to HUMAN mode before sending a manual reply.');
+            }
+
+            if ($clientMessageId !== null && $clientMessageId !== '') {
+                $existing = Message::query()
+                    ->where('tenant_id', $tenantId)
+                    ->where('shop_id', $shopId)
+                    ->where('conversation_id', $conversation->id)
+                    ->where('client_message_id', $clientMessageId)
+                    ->first();
+
+                if ($existing !== null) {
+                    return $existing;
+                }
+            }
+
+            // The chat first: when the reply is skipped at once, the chat says why it waits.
+            $conversation->update(['inbox_status' => InboxStatus::WaitingCustomer->value, 'waiting_reason' => null]);
+            $this->handoffs->answered($conversation);
+            $message = $this->outbox->add($conversation, MessageOrigin::Member, $trimmed, [
+                'client_message_id' => $clientMessageId !== '' ? $clientMessageId : null,
+                'metadata' => ['sent_by_user_id' => $actorUserId],
+            ]);
+
+            $this->audit($tenantId, $shopId, $actorUserId, 'conversation.manual_reply', $conversation->id, [
+                'message_id' => (int) $message->id,
+                'delivery_state' => $message->delivery->state->value,
+            ]);
+
+            return $message->fresh(['delivery', 'channel']);
+        });
+    }
+
+    private function transitionToHuman(Conversation $conversation, int $actorUserId): Conversation
+    {
+        if ($conversation->inbox_status === InboxStatus::Closed->value) {
+            $this->reject($conversation, $actorUserId, 'human_on_closed', 'Reopen closed conversation before switching to HUMAN mode.');
+        }
+
+        $this->handoffs->open($conversation, 'manual_takeover', Handoffs::BY_MEMBER);
+
+        $this->audit((int) $conversation->tenant_id, (int) $conversation->shop_id, $actorUserId, 'handoff.mode_toggled', (int) $conversation->id, [
+            'handling_mode' => HandlingMode::Human->value,
+        ]);
+
+        return $conversation->fresh();
+    }
+
+    private function transitionToOpenOrAi(Conversation $conversation, int $actorUserId): Conversation
+    {
+        $wasClosed = $conversation->inbox_status === InboxStatus::Closed->value;
+        $conversation->update([
+            ...TurnQueue::none(),
+            // What came before was the person's business. The AI answers from the next message on.
+            'answered_through_message_id' => (int) $conversation->messages()->max('id'),
+            'handling_mode' => HandlingMode::Ai->value,
+            'conversation_mode' => 'browsing',
+            'inbox_status' => InboxStatus::Open->value,
+            'waiting_reason' => null,
+        ]);
+        $this->handoffs->resolve($conversation);
+
+        $this->audit(
+            (int) $conversation->tenant_id,
+            (int) $conversation->shop_id,
+            $actorUserId,
+            $wasClosed ? 'conversation.reopened' : 'handoff.mode_toggled',
+            (int) $conversation->id,
+            ['handling_mode' => HandlingMode::Ai->value, 'inbox_status' => InboxStatus::Open->value],
+        );
+
+        return $conversation->fresh();
+    }
+
+    private function transitionToClosed(Conversation $conversation, int $actorUserId): Conversation
+    {
+        if ($conversation->inbox_status === InboxStatus::Closed->value) {
+            $this->reject($conversation, $actorUserId, 'already_closed', 'Conversation is already closed.');
+        }
+
+        $conversation->update([...TurnQueue::none(), 'inbox_status' => InboxStatus::Closed->value, 'waiting_reason' => null]);
+        $this->handoffs->resolve($conversation);
+
+        $this->audit((int) $conversation->tenant_id, (int) $conversation->shop_id, $actorUserId, 'conversation.closed', (int) $conversation->id, [
+            'inbox_status' => InboxStatus::Closed->value,
+        ]);
+
+        return $conversation->fresh();
+    }
+
+    /**
+     * The tenant lock comes first, so the team cannot change until this conversation is done. The person's rights are
+     * read again: they may have been taken away since the request began.
+     *
+     * @throws AuthorizationException
+     */
+    private function lockConversation(int $tenantId, int $shopId, int $conversationId, int $actorUserId): Conversation
+    {
+        $this->tenantLock->shared($tenantId);
+        $conversation = Conversation::query()
+            ->where('id', $conversationId)
+            ->where('tenant_id', $tenantId)
+            ->where('shop_id', $shopId)
+            ->lockForUpdate()
+            ->firstOrFail();
+        // Only now: MySQL answers every later question of a transaction as of its first plain read, and that must not be from before the wait.
+        $actor = $this->contexts->resolve($tenantId, $actorUserId);
+        if ($actor === null || ! $this->authorizer->allows($actor, Permission::ManageInbox, $shopId)) {
+            throw new AuthorizationException;
+        }
+
+        return $conversation;
+    }
+
+    private function isAuthorizedShopMember(int $tenantId, int $shopId, int $userId): bool
+    {
+        return $this->contexts->resolve($tenantId, $userId)?->canAccessShop($shopId) ?? false;
+    }
+
+    /** @param  array<string, mixed>  $facts */
+    private function reject(Conversation $conversation, int $actorUserId, string $reason, string $message, array $facts = []): never
+    {
+        throw new DomainTransitionException($message, 422, $this->entry(
+            (int) $conversation->tenant_id,
+            (int) $conversation->shop_id,
+            $actorUserId,
+            'conversation.transition_rejected',
+            (int) $conversation->id,
+            ['reason' => $reason, ...$facts],
+        ));
+    }
+
+    /** @param  array<string, mixed>  $metadata */
+    private function audit(int $tenantId, int $shopId, int $actorUserId, string $event, int $conversationId, array $metadata): void
+    {
+        AuditLog::record($this->entry($tenantId, $shopId, $actorUserId, $event, $conversationId, $metadata));
+    }
+
+    /** @param  array<string, mixed>  $metadata */
+    private function entry(int $tenantId, int $shopId, int $actorUserId, string $event, int $conversationId, array $metadata): AuditEntry
+    {
+        return new AuditEntry(
+            tenantId: $tenantId,
+            event: $event,
+            subjectType: 'conversation',
+            subjectId: $conversationId,
+            actorUserId: $actorUserId,
+            shopId: $shopId,
+            metadata: $metadata,
+        );
+    }
+}

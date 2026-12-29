@@ -33,7 +33,7 @@ class MerchantSecretsTest extends TestCase {
  public function test_page_token_encrypted_at_rest_never_returned_rotate_remove(): void {
   [$u, $m] = $this->owner();
   $token = 'EAAB-page-token-1234567890';
-  $res = $this->actingAs($u)->postJson('/messenger/pages',
+  $res = $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/messenger/pages',
    ['page_id' => '111', 'page_access_token' => $token])
    ->assertCreated()->assertJsonPath('has_token', true)
    ->assertJsonMissingPath('page_access_token');
@@ -47,17 +47,17 @@ class MerchantSecretsTest extends TestCase {
   $this->assertArrayNotHasKey('page_access_token', $page->toArray());
   // Rotate, then remove; status only in every response.
   $new = 'EAAB-rotated-token-0987654321';
-  $this->actingAs($u)->patchJson("/messenger/pages/{$page->id}",
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->patchJson("/messenger/pages/{$page->id}",
    ['page_access_token' => $new])->assertOk()
    ->assertJsonPath('has_token', true)
    ->assertJsonMissingPath('page_access_token');
   $this->assertSame($new, $page->fresh()->page_access_token);
-  $this->actingAs($u)->patchJson("/messenger/pages/{$page->id}",
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->patchJson("/messenger/pages/{$page->id}",
    ['page_access_token' => null])->assertOk()
    ->assertJsonPath('has_token', false);
   $this->assertNull($page->fresh()->page_access_token);
   // Short token rejected.
-  $this->actingAs($u)->patchJson("/messenger/pages/{$page->id}",
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->patchJson("/messenger/pages/{$page->id}",
    ['page_access_token' => 'short'])->assertUnprocessable();
  }
  public function test_cross_tenant_cannot_rotate_or_read_token_status(): void {
@@ -67,11 +67,11 @@ class MerchantSecretsTest extends TestCase {
   $page->tenant_id = $other->id;
   $page->page_access_token = 'EAAB-other-token-1234567890';
   $page->save();
-  $this->actingAs($u)->patchJson("/messenger/pages/{$page->id}",
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->patchJson("/messenger/pages/{$page->id}",
    ['page_access_token' => 'EAAB-attacker-token-12345'])->assertNotFound();
   $this->assertSame('EAAB-other-token-1234567890',
    $page->fresh()->page_access_token);
-  $this->actingAs($u)->getJson('/messenger/pages')->assertOk()
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->getJson('/messenger/pages')->assertOk()
    ->assertJsonCount(0);
  }
  public function test_graph_send_uses_page_token_then_env_fallback(): void {
@@ -94,11 +94,11 @@ class MerchantSecretsTest extends TestCase {
   [$u, $m] = $this->owner();
   config(['ai.gemini.key' => 'platform-key-1234567890',
    'ai.gemini.model' => 'gemini-test']);
-  $this->actingAs($u)->getJson('/ai/key')->assertOk()
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->getJson('/ai/key')->assertOk()
    ->assertJsonPath('has_key', false)
    ->assertJsonPath('platform_fallback', true);
   $key = 'AIza-merchant-key-1234567890';
-  $res = $this->actingAs($u)->putJson('/ai/key', ['gemini_api_key' => $key])
+  $res = $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->putJson('/ai/key', ['gemini_api_key' => $key])
    ->assertOk()->assertJsonPath('has_key', true)
    ->assertJsonMissingPath('gemini_api_key');
   $this->assertStringNotContainsString($key, $res->getContent());
@@ -112,7 +112,7 @@ class MerchantSecretsTest extends TestCase {
   Http::assertSent(fn ($req) =>
    ($req->header('x-goog-api-key')[0] ?? '') === $key);
   // Remove -> platform fallback again.
-  $this->actingAs($u)->deleteJson('/ai/key')->assertOk()
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->deleteJson('/ai/key')->assertOk()
    ->assertJsonPath('has_key', false);
   Http::fake(['*' => Http::response(
    ['candidates' => [['content' => ['parts' => [['text' => 'ok2']]]]]], 200)]);

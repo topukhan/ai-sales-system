@@ -16,5 +16,8 @@ return [
  'auth_login' => (int) env('RATE_AUTH_LOGIN_PER_MINUTE', 10),
  'auth_register' => (int) env('RATE_AUTH_REGISTER_PER_MINUTE', 5),
  'auth_forgot' => (int) env('RATE_AUTH_FORGOT_PER_MINUTE', 5),
+ 'tenant_create' => (int) env('RATE_TENANT_CREATE_PER_MINUTE', 5),
+ 'invitation_create' => (int) env('RATE_INVITATION_CREATE_PER_MINUTE', 10),
+ 'invitation_accept' => (int) env('RATE_INVITATION_ACCEPT_PER_MINUTE', 20),
  'auth_reset' => (int) env('RATE_AUTH_RESET_PER_MINUTE', 10),
 ];

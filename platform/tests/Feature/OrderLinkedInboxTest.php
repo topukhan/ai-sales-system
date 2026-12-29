@@ -94,7 +94,7 @@ class OrderLinkedInboxTest extends TestCase {
  public function test_merchant_confirm_cancel_and_inbox_shape(): void {
   [$m, $p, , $u, $c] = $this->shop();
   $o = $this->capture($m, $p, $c);
-  $this->actingAs($u)->patchJson("/inbox/orders/{$o->id}/status",
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->patchJson("/inbox/orders/{$o->id}/status",
    ['status' => 'confirmed'])->assertOk();
   $e = $this->event('order_merchant_confirmed');
   $this->assertSame($o->id, $e->order_id);
@@ -103,11 +103,11 @@ class OrderLinkedInboxTest extends TestCase {
   $o2 = Order::create(['tenant_id' => $m->id, 'conversation_id' => $c->id,
    'status' => 'pending', 'idempotency_key' => 'k2', 'total' => '10.00',
    'due_amount' => '10.00', 'grand_total' => '10.00']);
-  $this->actingAs($u)->patchJson("/inbox/orders/{$o2->id}/status",
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->patchJson("/inbox/orders/{$o2->id}/status",
    ['status' => 'cancelled'])->assertOk();
   $this->assertSame($o2->id, $this->event('order_merchant_cancelled')->order_id);
 
-  $data = $this->actingAs($u)->getJson("/inbox/conversations/{$c->id}")
+  $data = $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->getJson("/inbox/conversations/{$c->id}")
    ->assertOk()->json();
   $this->assertCount(2, $data['linked_orders']);
   [$first, $second] = $data['linked_orders'];
@@ -141,13 +141,13 @@ class OrderLinkedInboxTest extends TestCase {
    'body' => "Order #{$o->id} confirmed.", 'order_id' => $o->id,
    'metadata' => ['event' => 'order_confirmed', 'order_id' => $o->id,
     'status' => 'pending', 'total' => '1560.00']]);
-  $theirs = $this->actingAs($otherUser)
+  $theirs = $this->actingAsMerchant($otherUser, $otherUser->merchants()->firstOrFail())
    ->getJson("/inbox/conversations/{$otherC->id}")->assertOk()->json();
   $this->assertSame([], $theirs['linked_orders']);
   $this->assertNull($theirs['messages'][0]['order']);
-  $this->actingAs($otherUser)->getJson("/inbox/conversations/{$c->id}")
+  $this->actingAsMerchant($otherUser, $otherUser->merchants()->firstOrFail())->getJson("/inbox/conversations/{$c->id}")
    ->assertNotFound();
-  $mine = $this->actingAs($u)->getJson("/inbox/conversations/{$c->id}")
+  $mine = $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->getJson("/inbox/conversations/{$c->id}")
    ->assertOk()->json();
   $this->assertCount(1, $mine['linked_orders']);
   $this->assertCount(1, $mine['linked_orders'][0]['timeline']);
@@ -172,7 +172,7 @@ class OrderLinkedInboxTest extends TestCase {
    'body' => "Order #{$pending->id} cancelled after customer confirmation."]);
 
   $migration = require database_path(
-   'migrations/2026_12_25_000014_backfill_order_system_events.php');
+   'migrations/legacy/2026_12_25_000014_backfill_order_system_events.php');
   $migration->up();
   $migration->up(); // idempotent
 

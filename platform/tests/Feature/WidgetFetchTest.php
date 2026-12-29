@@ -29,7 +29,7 @@ class WidgetFetchTest extends TestCase {
   $this->withHeader('Origin','https://shop.example')
    ->postJson("/api/widget/{$w->public_id}/conversations/{$s['conversation_id']}/messages",
     ['visitor_token'=>$s['visitor_token'],'client_message_id'=>'m1','body'=>'Winter Jacket?'])->assertOk();
-  $this->actingAs($u)->postJson("/inbox/conversations/{$s['conversation_id']}/reply",
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson("/inbox/conversations/{$s['conversation_id']}/reply",
    ['body'=>'Yes, in stock.'])->assertCreated();
   $r = $this->fetch($w,$s,$s['visitor_token'])->assertOk()
    ->assertHeader('Cache-Control','no-store, private');

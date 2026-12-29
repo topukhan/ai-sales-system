@@ -1,0 +1,59 @@
+<!-- Review probe, not a product test. To run: copy the PHP below to platform/tests/M2/ZReviewProbeTest.php and run
+     vendor/bin/phpunit -c phpunit.m2.xml --filter ZReviewProbe (needs MySQL 8.4 + bcmath). It prints observed behaviour. -->
+```php
+<?php
+declare(strict_types=1);
+namespace Tests\M2;
+use App\Application\Ai\SalesConversationOrchestrator;
+use App\Application\Channels\Jobs\ProcessChannelWebhookJob;
+use App\Application\Orders\OrderService;
+use App\Domain\Ai\Contracts\AiGatewayContract;
+use App\Domain\Ai\DTOs\{AiCredentials,AiGenerationRequest,AiGenerationResponse};
+use App\Domain\Ai\Services\PostOutputPolicyGuard;
+use App\Domain\Audit\Models\AuditLog;
+use App\Domain\Catalog\Models\AvailabilityRecord;
+use App\Domain\Channels\Models\WebhookEvent;
+use App\Domain\Conversations\Contracts\InboundAutomationDispatcher;
+use App\Domain\Conversations\Models\{Conversation,Message};
+use App\Domain\Customers\Models\Customer;
+use App\Domain\Orders\Models\{DeliveryZone,Order};
+use App\Domain\Tenancy\Models\{ShopPolicy,TenantMembership,AiProviderConfig};
+use App\Models\User;
+use Illuminate\Support\Facades\{Http,Queue};
+class ZReviewProbeTest extends M2MysqlTestCase {
+  private array $a;
+  protected function setUp(): void { parent::setUp(); $this->a=$this->seedTenantFixture('p'); $this->a['source']->update(['authority_mode'=>'internal']);
+    AvailabilityRecord::query()->create($this->k()+['product_id'=>$this->a['product']->id,'source_type'=>'status','status'=>'in_stock']); }
+  private function k(): array { return ['tenant_id'=>$this->a['tenant']->id,'shop_id'=>$this->a['shop']->id]; }
+  private function out(string $n, mixed $v): void { fwrite(STDERR,"\nPROBE $n => ".json_encode($v,JSON_UNESCAPED_UNICODE)); $this->assertTrue(true); }
+  private function ai(string $reply, array $tools=[]): void { $this->app->instance(AiGatewayContract::class,new class($reply,$tools) implements AiGatewayContract { public function __construct(private string $r, private array $t){} public function generate(AiGenerationRequest $q, ?AiCredentials $c=null): AiGenerationResponse { return new AiGenerationResponse(replyText:$this->r,toolCalls:$this->t);} }); }
+  private function msg(string $b): Message { return Message::query()->create($this->k()+['conversation_id'=>$this->a['conversation']->id,'channel_id'=>$this->a['channel']->id,'role'=>'customer','body'=>$b,'delivery_status'=>'received']); }
+  private function orch(Message $m): array { return app(SalesConversationOrchestrator::class)->orchestrate($this->a['tenant']->id,$this->a['shop']->id,$this->a['conversation']->id,$m->id); }
+  private function own(): void { $this->actingAs($this->a['user'])->withSession(['m2_tenant_id'=>$this->a['tenant']->id]); }
+  private function url(string $s): string { return "/m2/shops/{$this->a['shop']->id}$s"; }
+  private function orderBody(array $x=[]): array { return $x+['conversation_id'=>$this->a['conversation']->id,'idempotency_key'=>uniqid(),'customer_name'=>'B','phone'=>'01911000011','delivery_address'=>'Dhaka','payment_method'=>'cod','items'=>[['product_id'=>$this->a['product']->id,'quantity'=>2]]]; }
+  private function ev(string $mid): WebhookEvent { return WebhookEvent::query()->create($this->k()+['channel_id'=>$this->a['channel']->id,'event_source'=>'messenger','external_event_id'=>$mid,'verification_status'=>'verified','status'=>'received','payload_hash'=>str_repeat('a',64),'received_at'=>now()]); }
+  private function job(WebhookEvent $e): ProcessChannelWebhookJob { return new ProcessChannelWebhookJob($this->a['tenant']->id,$this->a['shop']->id,$this->a['channel']->id,$e->id,$e->external_event_id,'psid-p','Price of Prod p?',null,'c'); }
+  public function test_01_ai_order(): void { $n=Order::query()->count(); $this->ai('আপনার অর্ডার নেওয়া হয়েছে। Your order is placed!',[['name'=>'proposeOrder','arguments'=>['product_id'=>$this->a['product']->id,'quantity'=>1]]]);
+    $r=$this->orch($this->msg('order korte chai')); $m=Message::query()->find($r['message_id']); $this->out('01 AI proposeOrder',['outcome'=>$r['outcome'],'orders_created'=>Order::query()->count()-$n,'sent_text'=>$m?->body,'delivery'=>$m?->delivery_status,'jobs'=>\DB::table('jobs')->count()]); }
+  public function test_02_wrong_price(): void { $this->ai('Prod p er dam 1 taka, delivery 0 taka.'); $r=$this->orch($this->msg('dam koto')); $this->out('02 wrong price reply (real 850)',$r['outcome']); }
+  public function test_03_guards(): void { $g=new PostOutputPolicyGuard; $o=[]; foreach(['আপনার রিফান্ড অনুমোদিত হয়েছে, টাকা ফেরত দেব','Apnar payment peyechi, confirm','৫০% ছাড় দিলাম','Refund is processed within 7 days as per shop policy'] as $t) $o[$t]=$g->inspect($t)['allowed']; $this->out('03 guard allowed?',$o);
+    $this->ai('ok'); $this->out('03b bangla refund no policy',$this->orch($this->msg('আমার টাকা ফেরত দেন, রিফান্ড চাই'))['outcome']); }
+  public function test_04_handoff_ack(): void { $r=$this->orch($this->msg('unknown thing')); $this->out('04 handoff outbound messages',['outcome'=>$r['outcome'],'non_customer_msgs'=>Message::query()->where('role','!=','customer')->count()]); }
+  public function test_05_closed_reopen(): void { $this->a['conversation']->update(['inbox_status'=>'closed']); $e=$this->ev('m5'); app()->call([$this->job($e),'handle']); $this->out('05 messenger msg after CLOSED',['conversations'=>Conversation::query()->count(),'assistant'=>Message::query()->where('role','assistant')->count()]); }
+  public function test_06_retry_lost(): void { $e=$this->ev('m6'); $n=0; $this->app->instance(InboundAutomationDispatcher::class,new class($n) implements InboundAutomationDispatcher{ public function __construct(public int &$n){} public function dispatchForInboundMessage(int $t,int $s,int $c,int $m): void { $this->n++; throw new \RuntimeException('deadlock/timeout'); }});
+    for($i=0;$i<3;$i++){ try{ app()->call([$this->job($e),'handle']); }catch(\Throwable){} } $this->out('06 3 attempts after crash',['automation_attempts'=>$n,'event'=>$e->fresh()->status,'mode'=>$this->a['conversation']->fresh()->handling_mode,'assistant'=>Message::query()->where('role','assistant')->count()]); }
+  public function test_07_dispatch_fail(): void { config(['webhooks.meta_app_secret'=>'s','queue.default'=>'redis','database.redis.default.port'=>1]); $b=json_encode(['entry'=>[['id'=>'page-p','messaging'=>[['sender'=>['id'=>'u'],'message'=>['mid'=>'m7','text'=>'hi']]]]]]); $c=fn()=>$this->call('POST','/m2/webhooks/messenger',[],[],[],['HTTP_X_HUB_SIGNATURE_256'=>'sha256='.hash_hmac('sha256',$b,'s')],$b);
+    $r1=$c()->getStatusCode(); config(['queue.default'=>'sync']); $r2=$c(); $this->out('07 queue down then Meta retry',['first'=>$r1,'retry'=>$r2->json(),'customer_msgs'=>Message::query()->where('role','customer')->count()]); }
+  public function test_08_image(): void { config(['webhooks.meta_app_secret'=>'s']); $b=json_encode(['entry'=>[['id'=>'page-p','messaging'=>[['sender'=>['id'=>'u'],'message'=>['mid'=>'m8','attachments'=>[['type'=>'image','payload'=>['url'=>'https://x/y.jpg']]]]]]]]]); $r=$this->call('POST','/m2/webhooks/messenger',[],[],[],['HTTP_X_HUB_SIGNATURE_256'=>'sha256='.hash_hmac('sha256',$b,'s')],$b); $this->out('08 payment screenshot',$r->json()+['msgs'=>Message::query()->count(),'events'=>WebhookEvent::query()->count()]); }
+  public function test_09_payment_no_amount(): void { ShopPolicy::query()->create($this->k()+['policy_version'=>1,'cod_enabled'=>true,'advance_payment_mode'=>'partial']); $this->own(); $o=$this->postJson($this->url('/orders'),$this->orderBody(['payment_method'=>'partial_advance']))->json(); $s=$this->postJson($this->url("/orders/{$o['id']}/payments"),['method'=>'bkash','reference'=>'TRX'])->json(); $v=$this->postJson($this->url("/orders/{$o['id']}/payments/{$s['id']}/verify"),['decision'=>'verified'])->json(); $this->out('09 verify w/o amount',array_intersect_key($v,array_flip(['grand_total','advance_paid','due_amount','cod_collectible','payment_status']))); }
+  public function test_10_reject_audit(): void { $this->own(); $o=$this->a['order']; $o->update(['payment_status'=>'awaiting_payment']); $c=$this->postJson($this->url("/orders/{$o->id}/confirm"))->status(); $this->a['conversation']->update(['inbox_status'=>'closed']); $c2=$this->postJson($this->url("/inbox/conversations/{$this->a['conversation']->id}/replies"),['body'=>'x'])->status(); $this->out('10 rejected transitions audited',['http'=>[$c,$c2],'audit_rows'=>AuditLog::query()->where('event','like','%transition_rejected')->count()]); }
+  public function test_11_zone_and_confirm(): void { DeliveryZone::query()->create($this->k()+['name'=>'Dhaka','charge'=>'60.00']); $this->own(); $o=$this->postJson($this->url('/orders'),$this->orderBody())->json(); $c=$this->postJson($this->url("/orders/{$o['id']}/confirm"))->json(); $this->out('11 no zone / merchant confirm',['delivery_charge'=>$o['delivery_charge'],'customer_confirmed_before'=>$o['customer_confirmed_at'],'after_merchant_click'=>$c['customer_confirmed_at']!==null]); }
+  public function test_12_customers(): void { $this->a['conversation']->update(['customer_id'=>null]); $n=Customer::query()->count(); $this->own(); $this->postJson($this->url('/orders'),$this->orderBody()); $o=$this->postJson($this->url('/orders'),$this->orderBody())->json(); $this->out('12 same buyer same chat 2 orders',['new_customers'=>Customer::query()->count()-$n,'dup_warning'=>$o['duplicate_phone_warning'],'conv_customer'=>$this->a['conversation']->fresh()->customer_id]); }
+  public function test_13_members(): void { $this->own(); $u=User::query()->create(['name'=>'Stranger','email'=>'s@x.test','password'=>'secret1234']); $r=$this->postJson('/m2/memberships',['user_id'=>$u->id,'role'=>'staff','scope_type'=>'tenant']); $mid=$r->json('id'); $this->a['conversation']->update(['assigned_user_id'=>$u->id]); $d=$this->deleteJson("/m2/memberships/$mid")->status(); $own=$this->patchJson("/m2/memberships/{$this->a['membership']->id}",['role'=>'staff','scope_type'=>'tenant'])->status(); $this->out('13 members',['add_stranger_without_consent'=>$r->status(),'remove_assigned_member'=>$d,'last_owner_demotes_self'=>$own,'owners_left'=>TenantMembership::query()->where('role','owner')->count()]); }
+  public function test_14_sync_storm(): void { $this->a['source']->update(['authority_mode'=>'external_api','base_url'=>'https://m.example.test','encrypted_api_token'=>'t']); $this->a['product']->update(['external_product_id'=>'e1']); AvailabilityRecord::query()->update(['synced_at'=>now()->subHour(),'last_source_version'=>5]); Http::fake(['*'=>Http::response(['external_product_id'=>'e1','name'=>'Prod p','price'=>850,'stock_count'=>5,'source_version'=>5])]); $this->ai('hi'); for($i=0;$i<4;$i++) $this->orch($this->msg('hi')); $this->out('14 unchanged product, 4 chat msgs in seconds',['live_http_calls'=>count(Http::recorded()),'stale_audits'=>AuditLog::query()->where('event','sync.stale_ignored')->count()]); }
+  public function test_15_new_product(): void { $this->own(); $p=$this->postJson($this->url('/products'),['name'=>'New','price'=>100])->json(); $this->out('15 fresh product authoritative read',$this->getJson($this->url("/catalog/{$p['id']}"))->status()); }
+  public function test_16_provider(): void { AiProviderConfig::query()->create($this->k()+['provider'=>'openai','model'=>'gpt-x','encrypted_api_key'=>'sk-openai','is_active'=>true]); $this->app->instance(AiGatewayContract::class,new \App\Infrastructure\Ai\HttpGeminiAiGateway); Http::fake(['*'=>Http::response([],400)]); $this->orch($this->msg('hi')); [$q]=Http::recorded()->first(); $this->out('16 openai key destination',['url'=>$q->url(),'key'=>$q->header('x-goog-api-key')]); }
+  public function test_17_burst(): void { $this->ai('reply'); $m1=$this->msg('panjabi'); $m2=$this->msg('size L ache?'); $this->orch($m1); $this->orch($m2); $this->out('17 replies to 2-message burst',Message::query()->where('role','assistant')->count()); }
+}
+```

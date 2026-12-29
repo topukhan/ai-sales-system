@@ -30,6 +30,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Legacy v1 Mode
+    |--------------------------------------------------------------------------
+    |
+    | One running app serves one version, with its own database. False (the
+    | default) loads only the v2 routes and migrations. True loads only the
+    | v1 ones. Schema commands refuse a database of the other version.
+    |
+    */
+
+    'legacy_v1' => filter_var(env('APP_LEGACY_V1', false), FILTER_VALIDATE_BOOL),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Debug Mode
     |--------------------------------------------------------------------------
     |

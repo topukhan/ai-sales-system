@@ -45,12 +45,14 @@ class TenancyIsolationTest extends TestCase {
   $this->postJson('/products',['name'=>'A product','price'=>99,'tenant_id'=>$b->id])->assertCreated()->assertJsonPath('tenant_id',$a->id);
   $this->getJson('/products')->assertOk()->assertJsonCount(1)->assertJsonPath('0.name','A product');
  }
- public function test_session_merchant_tampering_falls_back_to_own(): void {
+ public function test_session_merchant_tampering_and_missing_session_fail_closed(): void {
   [$a,$ua] = $this->merchantUser(); [$b,$ub] = $this->merchantUser();
   Product::factory()->create(['tenant_id'=>$a->id,'name'=>'A product']);
   Product::factory()->create(['tenant_id'=>$b->id,'name'=>'B product']);
   $this->actingAs($ua)->withSession(['current_merchant_id'=>$b->id]);
-  $this->getJson('/products')->assertOk()->assertJsonCount(1)->assertJsonPath('0.name','A product');
+  $this->getJson('/products')->assertForbidden();
+  $this->actingAs($ua)->withSession([]);
+  $this->getJson('/products')->assertForbidden();
  }
  public function test_own_product_crud_and_validation(): void {
   [$a,$ua] = $this->merchantUser();

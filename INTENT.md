@@ -15,6 +15,7 @@ An **open-source (MIT), multi-tenant AI Sales Assistant platform** built as a mo
 - Convert customer conversations into validated, merchant-authorized orders with explicit pricing/COD breakdowns.
 - Enable seamless human handoff when customers request a human or business rules require merchant intervention.
 - Keep onboarding and operations merchant-first (guided setup, OAuth wherever supported, safe defaults, progressive disclosure).
+- Show each merchant, from their own chats and orders, where sales are won or lost. (Topu, 2026-12-28. Reports come after the first release; until then the system only keeps the facts they need.)
 - Support long-term open-source and multi-agent engineering maintainability through clear module boundaries and repo-resident memory.
 
 ## 4. First-Release Scope (Mandatory)
@@ -23,7 +24,7 @@ An **open-source (MIT), multi-tenant AI Sales Assistant platform** built as a mo
   2. Facebook Messenger
   3. WhatsApp
 - **Merchant dashboard** (individual merchant scope — NOT a platform-wide superadmin dashboard):
-  - Shops, products, catalog, manual/synced availability & inventory workflows
+  - Shops, products, catalog, CSV product import, manual availability & inventory workflows (sync from a merchant's external system follows the first release — Topu, 2026-12-28)
   - Customers, conversations (inbox), orders, human handoff
   - Team members & permissions
   - Connected channels & merchant-owned AI provider configuration
@@ -55,8 +56,9 @@ An **open-source (MIT), multi-tenant AI Sales Assistant platform** built as a mo
 - **Queues & webhook reliability:** Inbound webhooks verify signatures/identities, persist idempotent events, dispatch queued jobs, and return promptly; duplicate events/retries produce no duplicate business effects.
 
 ## 8. Locked M1 Policy Baseline (`P01–P08`) & Decisions (`D1–D3`)
-- **Locked Policy Baseline (`P01–P08`, 2026-12-27):** See [docs/product/BUSINESS_RULES.md](docs/product/BUSINESS_RULES.md) and [docs/architecture/M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md) — refunds merchant-policy only else handoff / AI never approves (P01), unknown→`HUMAN` + admin AI/HUMAN control + `HUMAN` blocks AI with pre-send recheck (P02), configurable handoff timeout with single idempotent apology & no auto-return (P03), AI never verifies payment / claim≠verified / order `PENDING` / admin confirms (P04), normalized phone primary + conversation ID + duplicate=warning (P05), external authority with verified idempotent stale-protected webhooks (P06), order never delete / cancel only (P07), and scoped RBAC-ready with full RBAC deferred (P08).
+- **Locked Policy Baseline (`P01–P08`, 2026-12-27):** See [docs/product/BUSINESS_RULES.md](docs/product/BUSINESS_RULES.md) and [docs/architecture/M1_PHASE_A_DESIGN.md](docs/architecture/M1_PHASE_A_DESIGN.md) — refunds merchant-policy only else handoff / AI never approves (P01), one unknown question → merchant answers while AI continues; refund beyond policy, complaint, human request or takeover → `HUMAN`; admin AI/HUMAN control + `HUMAN` blocks AI with pre-send recheck (P02), configurable handoff timeout with single idempotent apology & no auto-return (P03), AI never verifies payment / claim≠verified / order `PENDING` until a person approves / unpaid advance never blocks the order (P04), normalized phone primary + conversation ID + duplicate=warning (P05), external authority with verified idempotent stale-protected webhooks (P06), order never delete / cancel only (P07), and scoped RBAC-ready with full RBAC deferred (P08).
 - **Locked Decisions (`D1–D3`, 2026-12-27):**
+  - **Amended by Topu on 2026-12-28:** P02 and P04 as worded above. Full text in BUSINESS_RULES.md.
   - **D1:** Merchant site/DB is merchant-owned; exact data fetched/synced via secure API with external system authoritative; no website ⇒ our DB authoritative; **no anonymization engine in M1**; order cancel-only.
   - **D2:** `Owner` (full tenant), `Admin` (delegated), `Staff` (assigned scope: tenant / multi-shop / shop); full RBAC deferred.
   - **D3:** Inbox handoff indicator + unanswered count + takeover status + timeout/apology status only; **no notification center**.

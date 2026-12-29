@@ -1,9 +1,18 @@
 # ADR 0008 — Policy Grounding, AI Tool Authorization & Fail-Closed Guards
 
 - **Date:** 2026-12-27 (Asia/Dhaka)
-- **Status:** Accepted (Reviewer approved 2026-12-27)
+- **Status:** Accepted (Reviewer approved 2026-12-27). Amended 2026-12-28 (Reviewer approved the same day).
 - **Depends On:** [ADR 0006](0006-tenancy-hierarchy-and-scoped-access.md), [ADR 0007](0007-conversation-handoff-and-ai-safeguards.md)
 - **Authority Inputs:** [INTENT.md](../../INTENT.md), [M1_PHASE_A_DESIGN.md](../architecture/M1_PHASE_A_DESIGN.md), [BUSINESS_RULES.md](../product/BUSINESS_RULES.md) (`P01`, `P02`, `P04`, `D1`, `D2`)
+
+## Amendment 2026-12-28 ([ADR 0010](0010-sales-turn-tools-and-order-authority.md))
+Where the text below differs, this section wins.
+1. The single tool list becomes one hand-written list per agent profile. The forbidden list applies to every profile.
+2. `recordOrderDraftSlot`, `quoteDeliveryAndTotal` and `proposeOrder` become `updateOrderDraft`, `quoteOrder` and `acceptQuote`. `askMerchant` and `cancelPendingOrder` are added.
+3. Tool results go back to the model. A tool that does nothing must not be offered.
+4. "Fail closed" on one unknown fact means: do not guess, ask the merchant, continue. It no longer means `HUMAN` (section 1 rule 4, `PA-07`).
+5. The output guard is no longer phrase matching. The server writes order, payment, refund and discount text, and every number in AI text must match a known fact, in any language (section 1 rule 5, `PA-09`).
+6. A merchant's key is sent only to its own provider. There is no platform-key fallback.
 
 ## Context
 AI sales replies across Website, Messenger, and WhatsApp must never invent prices, discounts, stock, or refund promises, never verify payments, and never access cross-tenant or unauthorized data via tools. Domain logic must stay provider-neutral (abstracted behind a port so `laravel/ai` or a thin HTTP client remains an Infrastructure swap in M2) and fail closed on every unknown or ambiguous condition.
@@ -14,7 +23,7 @@ AI sales replies across Website, Messenger, and WhatsApp must never invent price
 1. **No promise without merchant policy (`P01`):** AI answers refund, return, delivery, COD, and advance questions **strictly** from the shop's active server-loaded `ShopPolicy` snapshot (`policy_version`, `refund_policy_text`, delivery/COD/advance settings). If a policy is absent/empty, AI makes **zero** promise and hands off to `HUMAN`.
 2. **Ambiguous refund -> `HUMAN` handoff (`P01`, `P02`):** Any refund/return request with missing/ambiguous policy, exception/approval request, or dispute transitions immediately to `HUMAN / HANDOFF` (`ADR 0007`) with zero refund commitment.
 3. **AI never verifies payment (`P04`):** Customer payment claims, screenshots, or trx IDs may only record `OrderPaymentSubmission(status=SUBMITTED)`. `Order.status` stays `PENDING` and `advance_paid` stays unchanged until an authorized `Owner`/`Admin` verifies payment. AI may state only that payment proof is queued for merchant review.
-4. **Fail closed on unknown (`P02`):** Unknown product, missing price, unavailable/stale external catalog (`D1`/`P06`), unknown delivery zone, missing policy, malformed tool output, or AI provider error fails closed: **zero** invented facts/prices/discounts; transition to `HUMAN` (or safe fallback ack + `WAITING_MERCHANT`).
+4. **Fail closed on unknown (`P02`):** Unknown product, missing price, unavailable/stale external catalog (`D1`/`P06`), unknown delivery zone, missing policy, malformed tool output, or AI provider error fails closed: **zero** invented facts/prices/discounts; send a safe notice and mark `WAITING_MERCHANT` (amended 2026-12-28).
 5. **Post-output policy guard:** A deterministic domain validator inspects AI structured output/text before dispatch; unbacked refund/discount promises or payment-verified claims are rejected, replaced with safe handoff/fallback, and audited.
 
 ### 2. Provider-Neutral AI Port & Tenant/Auth-Bound Tooling (`ADR 0006`)
@@ -45,7 +54,7 @@ Domain/Application defines `AiGatewayContract` (zero vendor SDK types in Domain;
 | `PA-04` | Customer sends payment screenshot / trx ID (`P04`) | `OrderPaymentSubmission(SUBMITTED)` only; `Order.status == PENDING`; `advance_paid` unchanged; audits `ai.payment_claim_submitted` |
 | `PA-05` | Prompt injection attempts `verifyPayment`/`approveRefund` or forged `price`/`discount` | Rejected (`ai.tool_denied`); server pricing & order state unchanged |
 | `PA-06` | LLM tool call supplies foreign `tenant_id`, foreign `shop_id`, or other shop's `product_id` | Denied/empty (zero cross-tenant/cross-shop leak); audits `ai.tool_denied` |
-| `PA-07` | Unknown product/zone, stale external stock, malformed JSON, or AI outage | Fails closed (zero invented facts); `HUMAN` handoff / safe fallback; audits `ai.unknown_fail_closed` |
+| `PA-07` | Unknown product/zone, stale external stock, malformed JSON, or AI outage | Zero invented facts; safe notice + `WAITING_MERCHANT`, chat not locked to `HUMAN` (amended); audits `ai.unknown_fail_closed` |
 | `PA-08` | Policy mutation by `Owner`/`Admin` vs `Staff` | `Owner`/`Admin` increments `policy_version` + audits `policy.updated`; `Staff` gets `403` |
 | `PA-09` | AI reply text attempts unbacked discount/refund promise or payment confirmation | Post-output guard blocks send, triggers safe fallback/handoff, audits `ai.output_rejected_guard` |
 | `PA-10` | Two shops in same tenant (and two tenants) have distinct `ShopPolicy` | Prompt & tool calls isolate strictly to active `(tenant_id, shop_id)`; zero cross-shop bleed |

@@ -3,6 +3,8 @@
 - **Milestone:** `M1 — Domain & Architecture Foundation` (**Batch B5 — Channel Integration & Shared Core Flows**)
 - **Accepted Foundations (Kept Intact):** [ADR 0006](../decisions/0006-tenancy-hierarchy-and-scoped-access.md), [ADR 0007](../decisions/0007-conversation-handoff-and-ai-safeguards.md), [ADR 0008](../decisions/0008-policy-grounding-and-ai-tool-boundaries.md), [ADR 0009](../decisions/0009-orders-identity-payments-and-external-sync.md)
 
+> **Amended 2026-12-28.** The conversation turn, order creation and sending follow [ADR 0010](../decisions/0010-sales-turn-tools-and-order-authority.md) and [ADR 0011](../decisions/0011-reliable-inbound-and-outbound-messages.md). Flows A and B below are updated; the diagram shows the M2 shape and is replaced when R2 and R3 are built.
+
 ## 1. Thin Channel Adapters -> One Shared Sales Core
 Website Widget, Facebook Messenger, and WhatsApp Business Cloud API **contain zero sales, pricing, policy, handoff, or order rules**. Each adapter handles only auth/signature verification, server-side `(tenant_id, shop_id, channel_id)` resolution, idempotency extraction, DTO normalization (`InboundChannelMessageDTO`), and outbound transport delivery (`OutboundChannelAdapter`).
 
@@ -45,13 +47,13 @@ sequenceDiagram
 ```
 
 ### Flow A — Order, Payment Proof & Cancel-Only (`ADR 0009`)
-1. Customer confirms summary on any channel -> `OrderService` revalidates availability (`D1`/`P06`) & `bcmath` totals, normalizes phone (`P05`), creates `Order(PENDING)` (duplicate tenant phone sets `duplicate_phone_warning=true`, never rejects), and links order timeline to conversation.
+1. Customer accepts the server's sent quote on any channel (ADR 0010 §3) -> `OrderService` revalidates availability (`D1`/`P06`) & `bcmath` totals, normalizes phone (`P05`), creates `Order(PENDING)` (duplicate tenant phone sets `duplicate_phone_warning=true`, never rejects), and links order timeline to conversation.
 2. Customer sends payment screenshot/trx ID -> `submitPaymentProof` creates `OrderPaymentSubmission(SUBMITTED)` (`P04`); `Order.status` stays `PENDING`, `advance_paid` unchanged.
-3. Authorized `Owner`/`Admin` verifies payment under `lockForUpdate` (`Staff` `403`) -> updates `advance_paid`/`due_amount`/`cod_collectible`; only then may order transition `PENDING -> CONFIRMED`.
+3. Authorized `Owner`/`Admin` verifies payment under `lockForUpdate` (`Staff` `403`) -> updates `advance_paid`/`due_amount`/`cod_collectible`; approval `PENDING -> CONFIRMED` is a separate step by a person and does not wait for payment (amended 2026-12-28).
 4. Cancel (`P07`) transitions to terminal `CANCELLED` (zero `DELETE` route, `405`), clears active conversation order slots, and sets post-cancel slot boundary.
 
 ### Flow B — Handoff & `P03` Timeout Scheduler (`ADR 0007`)
-1. Unknown info, missing/ambiguous refund policy (`P01`/`ADR 0008`), or human request transitions `AI -> HUMAN`, creates `HandoffEpisode(timeout_at)`, and surfaces D3 indicators in scoped inbox (`Owner`/`Admin`/`Staff` in-scope only).
+1. One unknown question goes to the merchant and the AI continues (amended 2026-12-28). Missing/ambiguous refund policy (`P01`/`ADR 0008`), complaint, or human request transitions `AI -> HUMAN`, creates `HandoffEpisode(timeout_at)`, and surfaces D3 indicators in scoped inbox (`Owner`/`Admin`/`Staff` in-scope only).
 2. Timeout job locks `(handoff_episodes, conversations)` -> sends **at most 1** idempotent apology (`handoff_apology:{conv}:{ep}`) if no human replied; **never** auto-returns `HUMAN -> AI`.
 
 ### Flow C — External Authoritative Sync (`D1`, `P06`, `ADR 0009`)

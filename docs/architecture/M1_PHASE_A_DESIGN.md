@@ -7,6 +7,9 @@
 
 ---
 
+
+> **Amended 2026-12-28.** P02, P04, the unknown-info row in §3.1 and the approval and payment rows in §3.2 are changed by [BUSINESS_RULES.md](../product/BUSINESS_RULES.md), [ADR 0010](../decisions/0010-sales-turn-tools-and-order-authority.md) and [ADR 0011](../decisions/0011-reliable-inbound-and-outbound-messages.md). Those documents win. This file is kept as the M1 record.
+
 ## 1. Locked Policy Baseline (`P01–P08`) & Locked Decisions (`D1–D3`)
 
 | ID | Locked Rule | Enforced Domain Invariant |

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+>
+    <testsuites>
+        <!-- Without an option both run. To run them side by side, give each its own DB_DATABASE and one of the names. -->
+        <testsuite name="Commands">
+            <file>tests/Platform/MigrationCycleTest.php</file>
+            <file>tests/Platform/WrongDatabaseGuardTest.php</file>
+        </testsuite>
+        <testsuite name="Application">
+            <directory>tests/Platform</directory>
+            <exclude>tests/Platform/MigrationCycleTest.php</exclude>
+            <exclude>tests/Platform/WrongDatabaseGuardTest.php</exclude>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>app/Domain</directory>
+        </include>
+    </source>
+    <php>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <env name="APP_LEGACY_V1" value="false" force="true"/>
+        <env name="DB_CONNECTION" value="mysql"/>
+        <env name="DB_HOST" value="127.0.0.1"/>
+        <env name="DB_PORT" value="3306"/>
+        <env name="DB_DATABASE" value="ai_sales_platform_test"/>
+        <env name="DB_USERNAME" value="root"/>
+        <env name="DB_PASSWORD" value="root"/>
+        <env name="DB_URL" value=""/>
+        <env name="CACHE_STORE" value="array"/>
+        <env name="MAIL_MAILER" value="array"/>
+        <env name="QUEUE_CONNECTION" value="sync"/>
+        <!-- Nothing listens there. Tests that need an answer start a server of their own. -->
+        <env name="META_GRAPH_TEST_URL" value="http://127.0.0.1:1" force="true"/>
+        <env name="META_APP_ID" value="" force="true"/>
+        <env name="SESSION_DRIVER" value="array"/>
+        <env name="BCRYPT_ROUNDS" value="4"/>
+    </php>
+</phpunit>

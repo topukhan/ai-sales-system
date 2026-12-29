@@ -40,5 +40,8 @@ Every engineering report and `REVIEW_PACKET.md` must distinguish:
 
 Never claim a test passed without executing it. Never weaken a golden assertion merely to make a change pass.
 
+### Gate rule (2026-12-28)
+A behaviour is `PASS` only if a test starts at a public entry point (webhook, widget, dashboard request or the real scheduler) and asserts what the customer or merchant receives. A passing service test is reported as `service level only`. "Concurrent" requires two real database connections. Full rules: [V2_ACCEPTANCE_CRITERIA.md](V2_ACCEPTANCE_CRITERIA.md).
+
 ## 5. Validator Scope (Honest Boundaries)
 `scripts/engineering-os/validate.py` verifies structural governance only (required files, skill metadata, `CURRENT_STATE.md` sections, `REVIEW_PACKET.md` sections, internal markdown links). It does **not** prove architectural soundness, code correctness, or security — those remain governed by tests and independent review.

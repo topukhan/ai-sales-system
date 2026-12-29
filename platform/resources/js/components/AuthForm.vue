@@ -1,6 +1,6 @@
 <script setup>
 import { computed, reactive, ref } from 'vue';
-const props = defineProps({ mode: String, token: String, email: String });
+const props = defineProps({ mode: String, token: String, email: String, accountOnly: Boolean });
 const form = reactive({ name:'', merchant_name:'', email: props.email ?? '', password:'', password_confirmation:'', token: props.token ?? '' });
 const errors = ref({}); const busy = ref(false); const notice = ref('');
 const titles = { register:'Create merchant account', login:'Login', 'forgot-password':'Forgot Password', 'reset-password':'Reset Password' };
@@ -98,7 +98,7 @@ async function submit() {
             <input id="name" name="name" autocomplete="name" v-model="form.name" placeholder="Your name…" class="input">
             <p v-if="errors.name" role="alert" class="mt-1.5 text-sm font-medium text-red-600">{{ errors.name[0] }}</p>
           </div>
-          <div>
+          <div v-if="!accountOnly">
             <label for="merchant_name" class="label">Shop / merchant name</label>
             <input id="merchant_name" name="merchant_name" autocomplete="organization" v-model="form.merchant_name" placeholder="Shop / merchant name…" class="input">
             <p v-if="errors.merchant_name" role="alert" class="mt-1.5 text-sm font-medium text-red-600">{{ errors.merchant_name[0] }}</p>

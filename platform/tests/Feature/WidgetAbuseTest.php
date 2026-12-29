@@ -100,10 +100,10 @@ class WidgetAbuseTest extends TestCase {
  public function test_widget_creation_normalizes_and_rejects_bad_origins(): void {
   $u = User::factory()->create(); $m = Merchant::factory()->create();
   $m->users()->attach($u->id,['role'=>'owner']);
-  $this->actingAs($u)->postJson('/widgets',
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/widgets',
    ['allowed_origins'=>['HTTPS://Shop.Example:443/','https://shop.example']])
    ->assertCreated()->assertJsonPath('allowed_origins',['https://shop.example']);
-  $this->actingAs($u)->postJson('/widgets',
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/widgets',
    ['allowed_origins'=>['https://shop.example/path']])->assertUnprocessable();
  }
  public function test_prompt_injection_cannot_change_grounded_reply(): void {

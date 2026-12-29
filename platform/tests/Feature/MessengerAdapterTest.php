@@ -130,22 +130,22 @@ class MessengerAdapterTest extends TestCase {
   $u = User::factory()->create(); $m = Merchant::factory()->create();
   $m->users()->attach($u->id, ['role' => 'owner']);
   [, $otherPage] = $this->shop('222');
-  $this->actingAs($u)->postJson('/messenger/pages',
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/messenger/pages',
    ['page_id' => '111', 'tenant_id' => 999, 'app_secret' => 'nope'])
    ->assertCreated()->assertJsonPath('page_id', '111')
    ->assertJsonMissingPath('app_secret');
   $this->assertDatabaseHas('messenger_pages',
    ['tenant_id' => $m->id, 'page_id' => '111']);
   // Duplicate page_id and non-numeric rejected; cross-tenant update/delete 404.
-  $this->actingAs($u)->postJson('/messenger/pages', ['page_id' => '111'])
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/messenger/pages', ['page_id' => '111'])
    ->assertUnprocessable();
-  $this->actingAs($u)->postJson('/messenger/pages', ['page_id' => 'abc'])
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/messenger/pages', ['page_id' => 'abc'])
    ->assertUnprocessable();
-  $this->actingAs($u)->patchJson("/messenger/pages/{$otherPage->id}",
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->patchJson("/messenger/pages/{$otherPage->id}",
    ['is_active' => false])->assertNotFound();
-  $this->actingAs($u)->deleteJson("/messenger/pages/{$otherPage->id}")
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->deleteJson("/messenger/pages/{$otherPage->id}")
    ->assertNotFound();
-  $this->actingAs($u)->getJson('/messenger/pages')->assertOk()
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->getJson('/messenger/pages')->assertOk()
    ->assertJsonCount(1);
  }
  public function test_merchant_manual_reply_sends_via_messenger(): void {
@@ -154,7 +154,7 @@ class MessengerAdapterTest extends TestCase {
   $m->users()->attach($u->id, ['role' => 'owner']);
   $this->postSigned($this->payload())->assertOk();
   $c = Conversation::first();
-  $this->actingAs($u)->postJson("/inbox/conversations/{$c->id}/reply",
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson("/inbox/conversations/{$c->id}/reply",
    ['body' => 'Assalamu alaikum, size available.'])->assertCreated();
   $this->assertCount(2, $this->client->sent);
   $this->assertSame('Assalamu alaikum, size available.', $this->client->sent[1][2]);

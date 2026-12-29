@@ -30,7 +30,7 @@ class WidgetSliceTest extends TestCase {
  public function test_merchant_creates_widget(): void {
   $u = User::factory()->create(); $m = Merchant::factory()->create();
   $m->users()->attach($u->id,['role'=>'owner']);
-  $this->actingAs($u)->postJson('/widgets',['allowed_origins'=>['https://shop.example']])
+  $this->actingAsMerchant($u, $u->merchants()->firstOrFail())->postJson('/widgets',['allowed_origins'=>['https://shop.example']])
    ->assertCreated()->assertJsonStructure(['public_id']);
  }
  public function test_grounded_reply_and_unknown_not_invented(): void {

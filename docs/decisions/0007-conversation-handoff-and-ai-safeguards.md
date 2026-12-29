@@ -1,9 +1,18 @@
 # ADR 0007 — Conversation, Handoff & AI Safeguards
 
 - **Date:** 2026-12-27 (Asia/Dhaka)
-- **Status:** Accepted (Reviewer approved 2026-12-27)
+- **Status:** Accepted (Reviewer approved 2026-12-27). Amended 2026-12-28 (Reviewer approved the same day).
 - **Depends On:** [ADR 0006 — Tenancy hierarchy, composite isolation & scoped access](0006-tenancy-hierarchy-and-scoped-access.md)
 - **Authority Inputs:** [INTENT.md](../../INTENT.md), [M1_PHASE_A_DESIGN.md](../architecture/M1_PHASE_A_DESIGN.md), [BUSINESS_RULES.md](../product/BUSINESS_RULES.md) (`P01–P03`, `D2`, `D3`)
+
+## Amendment 2026-12-28 (Topu decision Q7, [ADR 0010](0010-sales-turn-tools-and-order-authority.md), [ADR 0011](0011-reliable-inbound-and-outbound-messages.md))
+Where the text below differs, this section wins.
+1. An unknown question no longer moves the chat to `HUMAN`. It is saved for the merchant and the AI continues (ADR 0010 §5). The first transition row and `CH-01` are changed below.
+2. AI failure and sending failure mark the chat `WAITING_MERCHANT`; they do not switch it to `HUMAN`.
+3. `conversation_mode` and `conversation_slots` are replaced by `order_drafts`. `handling_mode` and `inbox_status` stay.
+4. Delivery states and the check before sending follow ADR 0011. A manual reply is `SENT` only with provider evidence.
+5. The timeout must be started by the system itself, not only be callable. `apology_sent_at` is set when the apology is `SENT`.
+6. The audit row of a rejected transition is written outside the transaction that rolls back.
 
 ## Context
 Website, Facebook Messenger, and WhatsApp share one sales core (`SalesConversationOrchestrator`). In v1 `platform/`, synchronous replies and mixed AI/state logic risked race replies after human takeover and duplicated channel orchestration. M1 locks strict server-enforced handoff controls: `HUMAN` blocks AI, pre-send recheck aborts in-flight AI replies, timeout sends at most one idempotent apology with zero auto-return to `AI`, and every action is tenant/shop-scoped and auditable.
@@ -26,7 +35,7 @@ Every state mutation runs inside `DB::transaction` + `SELECT ... FOR UPDATE` on 
 
 | Current (`handling` / `mode` / `inbox`) | Event / Actor | Guard (`lockForUpdate`) | Next State | Atomic Effects |
 |---|---|---|---|---|
-| `AI / * / !=CLOSED` | Unknown info, missing refund policy, refund-approval ask, or human request (`P01`, `P02`) | `handling_mode == AI` | `HUMAN / HANDOFF / WAITING_MERCHANT` | Create `HandoffEpisode(episode_id, started_at, timeout_at)`, send 1 ack, audit `handoff.triggered` |
+| `AI / * / !=CLOSED` | Missing refund policy, refund or return beyond the policy, complaint, or human request (`P01`, `P02` as amended) | `handling_mode == AI` | `HUMAN / HANDOFF / WAITING_MERCHANT` | Create `HandoffEpisode(episode_id, started_at, timeout_at)`, send 1 ack, audit `handoff.triggered` |
 | `AI / * / !=CLOSED` | Authorized member sets `HUMAN` (`D2`) | Scope verified | `HUMAN / HANDOFF / WAITING_MERCHANT` | Create `HandoffEpisode`, audit `handoff.mode_toggled` |
 | `HUMAN / HANDOFF / !=CLOSED` | Inbound customer message (`P02`) | `handling_mode == HUMAN` | Unchanged | Persist customer message only; **AI BLOCKED** (0 AI calls/jobs), audit `ai.reply_blocked_human` |
 | `HUMAN / HANDOFF / !=CLOSED` | Authorized member manual reply (`D2`) | Scope verified; channel window valid | `HUMAN / HANDOFF / WAITING_CUSTOMER` | Persist + queue outbound send; set `episode.first_human_reply_at = now` if null; audit `conversation.manual_reply` |
@@ -51,7 +60,7 @@ Every state mutation runs inside `DB::transaction` + `SELECT ... FOR UPDATE` on 
 ### 5. Required Verification Tests (`CH-01`–`CH-10`, Mandatory in M2 CI)
 | ID | Scenario | Expected Deterministic Assertion |
 |---|---|---|
-| `CH-01` | Unknown query / missing refund policy / refund approval ask (`P01`, `P02`) | Transitions `AI -> HUMAN/HANDOFF`, creates `HandoffEpisode`, audits `handoff.triggered` |
+| `CH-01` | Missing refund policy / refund approval ask / complaint / human request, in Bangla, Banglish and English (`P01`, `P02` as amended). An unknown question is **not** in this list; see `AC-R3-08` | Transitions `AI -> HUMAN/HANDOFF`, creates `HandoffEpisode`, audits `handoff.triggered` |
 | `CH-02` | Customer messages while `handling_mode == HUMAN` | Message persisted; **0** AI provider calls; **0** assistant messages; audits `ai.reply_blocked_human` |
 | `CH-03` | Admin takes over (`AI -> HUMAN`) or closes chat while AI job is in flight | Pre-send `lockForUpdate` aborts send (`SKIPPED_HUMAN_TAKEOVER`/`SKIPPED_CLOSED`); **0** outbound sends; audited |
 | `CH-04` | `now >= timeout_at` with no human reply (`P03`) | Exactly **1** apology (`handoff_apology:{conv}:{ep}`); `apology_sent_at` set; `handling_mode` **stays `HUMAN`**; audited |

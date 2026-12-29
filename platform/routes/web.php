@@ -1,24 +1,12 @@
 <?php
+// Shared by v1 and v2. bootstrap/app.php adds routes/legacy.php or routes/merchant.php.
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
-use App\Http\Controllers\Auth\RegisterController;
-use App\Http\Controllers\ProductController;
-use App\Http\Controllers\PublicWidgetController;
-use App\Http\Controllers\InboxController;
-use App\Http\Controllers\OrderController;
-use App\Http\Controllers\PricingController;
-use App\Http\Controllers\AiKeyController;
-use App\Http\Controllers\MessengerPageController;
-use App\Http\Controllers\MessengerWebhookController;
-use App\Http\Controllers\WidgetController;
-use App\Http\Middleware\WidgetCors;
 use Illuminate\Support\Facades\Route;
 Route::view('/privacy','legal.privacy')->name('legal.privacy');
 Route::view('/terms','legal.terms')->name('legal.terms');
 Route::view('/data-deletion','legal.data-deletion')->name('legal.data-deletion');
 Route::middleware('guest')->group(function () {
- Route::get('/register',[RegisterController::class,'create'])->name('register');
- Route::post('/register',[RegisterController::class,'store'])->middleware('throttle:auth-register');
  Route::get('/login',[LoginController::class,'create'])->name('login');
  Route::post('/login',[LoginController::class,'store'])->middleware('throttle:auth-login');
  Route::get('/forgot-password',[PasswordResetController::class,'create'])->name('password.request');
@@ -26,47 +14,4 @@ Route::middleware('guest')->group(function () {
  Route::get('/reset-password/{token}',[PasswordResetController::class,'edit'])->name('password.reset');
  Route::post('/reset-password',[PasswordResetController::class,'update'])->middleware('throttle:auth-reset')->name('password.update');
 });
-Route::middleware('auth')->group(function () {
- Route::get('/',function () { return view('dashboard',['merchant'=>auth()->user()->currentMerchant()]); });
- Route::post('/logout',[LoginController::class,'destroy']);
- Route::get('/products/import-template',[ProductController::class,'importTemplate']);
- Route::post('/products/import',[ProductController::class,'import']);
- Route::resource('products',ProductController::class)->except(['create','edit']);
- Route::get('/widgets',[WidgetController::class,'index']);
- Route::post('/widgets',[WidgetController::class,'store']);
- Route::patch('/widgets/{widget}',[WidgetController::class,'update']);
- Route::delete('/widgets/{widget}',[WidgetController::class,'destroy']);
- Route::get('/inbox/conversations',[InboxController::class,'index']);
- Route::get('/inbox/conversations/{conversation}',[InboxController::class,'show']);
- Route::post('/inbox/conversations/{conversation}/read',[InboxController::class,'read']);
- Route::post('/inbox/conversations/{conversation}/reply',[InboxController::class,'reply']);
- Route::patch('/inbox/conversations/{conversation}/status',[InboxController::class,'status']);
- Route::patch('/inbox/conversations/{conversation}/assign',[InboxController::class,'assign']);
- Route::patch('/inbox/conversations/{conversation}/handling',[InboxController::class,'handling']);
- Route::get('/messenger/pages',[MessengerPageController::class,'index']);
- Route::post('/messenger/pages',[MessengerPageController::class,'store']);
- Route::patch('/messenger/pages/{page}',[MessengerPageController::class,'update']);
- Route::delete('/messenger/pages/{page}',[MessengerPageController::class,'destroy']);
- Route::get('/ai/key',[AiKeyController::class,'show']);
- Route::put('/ai/key',[AiKeyController::class,'update']);
- Route::delete('/ai/key',[AiKeyController::class,'destroy']);
- Route::get('/pricing',[PricingController::class,'show']);
- Route::put('/pricing',[PricingController::class,'update']);
- Route::get('/pricing/zones',[PricingController::class,'zones']);
- Route::post('/pricing/zones',[PricingController::class,'storeZone']);
- Route::put('/pricing/zones/{zone}',[PricingController::class,'updateZone']);
- Route::delete('/pricing/zones/{zone}',[PricingController::class,'destroyZone']);
- Route::get('/inbox/orders',[OrderController::class,'index']);
- Route::patch('/inbox/orders/{order}/status',[OrderController::class,'status']);
-});
-Route::middleware(WidgetCors::class)->prefix('api/widget/{publicId}')->group(function () {
- Route::get('/bootstrap',[PublicWidgetController::class,'bootstrap'])->middleware('throttle:widget-bootstrap');
- Route::post('/conversations',[PublicWidgetController::class,'start'])->middleware('throttle:widget-conversations');
- Route::get('/conversations/{conversation}/messages',[PublicWidgetController::class,'fetch'])->middleware('throttle:widget-fetch');
- Route::post('/conversations/{conversation}/messages',[PublicWidgetController::class,'message'])->middleware('throttle:widget-messages');
- Route::post('/conversations/{conversation}/orders',[PublicWidgetController::class,'proposeOrder'])->middleware('throttle:widget-messages');
- Route::post('/conversations/{conversation}/orders/{order}/confirm',[PublicWidgetController::class,'confirmOrder'])->middleware('throttle:widget-messages');
- Route::options('/{any}',fn () => response('',204))->where('any','.*');
-});
-Route::get('/api/messenger/webhook',[MessengerWebhookController::class,'verify'])->middleware('throttle:messenger-webhook');
-Route::post('/api/messenger/webhook',[MessengerWebhookController::class,'handle'])->middleware('throttle:messenger-webhook');
+Route::middleware('auth')->post('/logout',[LoginController::class,'destroy']);
