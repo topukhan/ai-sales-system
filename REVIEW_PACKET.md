@@ -46,3 +46,7 @@ None. The four decisions of the Reviewer are in the [R2 report](docs/project/R2_
 ## 12. Required Approvals
 - **Reviewer:** R2 after the corrections, and merging `r2/messenger-delivery` to `v2` (not to `main`).
 - **Topu:** the choices in the report, none blocks the review. Merge to `main` and deploy stay unauthorized.
+
+## R4 built, waiting for review (2026-12-30)
+
+Branch `r4/chat-orders`, code `731d79b`. Evidence, open points and choices to confirm: [R4_REPORT.md](docs/project/R4_REPORT.md). Next: Reviewer verdict, then a real-page test on `test-sales`. No merge or production without authorization.

@@ -340,3 +340,7 @@ pending guarded. Tests 164/164. Parent: deploy, retest live 4th.
 - Next: Reviewer's answer, then the R3 report. Nothing deployed.
 
 - Run 3 of B4 is recorded in R3_B4_RESULTS.md; the Reviewer's verdict is awaited. Nothing merged.
+
+## R4 built, waiting for review (2026-12-30)
+
+Branch `r4/chat-orders`, code `731d79b`. Evidence, open points and choices to confirm: [R4_REPORT.md](R4_REPORT.md). Next: Reviewer verdict, then a real-page test on `test-sales`. No merge or production without authorization.

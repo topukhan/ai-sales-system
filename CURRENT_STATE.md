@@ -4,7 +4,7 @@
 
 - **Last updated:** 2026-12-29
 - **Current milestone:** v2 rebuild plan, nodes R0–R8 ([ROADMAP](docs/project/ROADMAP.md))
-- **Current phase:** **R4 — orders in chat**, authorized by the Reviewer on 2026-12-29, being designed on `r4/chat-orders`. R3 (B1–B4) is accepted, with the residual points in [R3_B4_RESULTS.md](docs/project/R3_B4_RESULTS.md); it is not merged. R2 is in `v2` (`e9f5e0d`); AC-R2-36 still open.
+- **Current phase:** **R4 — orders in chat** is built (B1–B9) on `r4/chat-orders` (`731d79b`) and waits for review: [R4_REPORT.md](docs/project/R4_REPORT.md). Not merged; not tried with a real page or model. R3 is accepted, not merged. R2 is in `v2` (`e9f5e0d`); AC-R2-36 still open.
 - **Active branch:** `r4/chat-orders` (from `r3/ai-catalog`). `v2` holds R0–R2. `main` is untouched at `c5cfc0a`.
 - **Last verified commit:** `53ce054`
 - **UI changes:** Yes, a minimal merchant setup page and inbox. **Production changes:** No
