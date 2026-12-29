@@ -215,7 +215,7 @@ One new migration. No earlier migration is edited.
 | `order_quotes` (new) | chat, draft version, `turn_message_id` or member, the fixed copy, result, reason, time |
 | `orders` | `quote_id` (unique), `replaces_order_id`; the evidence of the yes (rule 2); approval: who, when, note; the advance (rule 3); ID of the message with the total; `cancel_requested_message_id`, `cancellation_code`; `version` (rule 4). Method, delivery charge, COD fee, total, due and COD amount may be empty (rule 1) |
 | `order_payment_submissions` | order may be empty; chat, message (unique), verified amount, reference in comparable form, flag, state of the picture |
-| `shop_policies` | `payment_instructions` only if Topu says yes (§8.2); drops `advance_payment_mode` |
+| `shop_policies` | `payment_accounts` (list of method, type, number) and an optional `payment_note` (§8.2, decided); drops `advance_payment_mode` |
 | `conversation_slots`, `conversations.conversation_mode` | removed (ADR 0010), in B9 |
 
 - **Order:** `PENDING → CONFIRMED | CANCELLED`, `CONFIRMED → CANCELLED`. Unchanged. An order leaves `PENDING` only through a person, the customer's confirmed cancellation, or a replacement.
@@ -251,7 +251,7 @@ A process that dies after the order is saved: "order received" was saved with it
 
 ## 6. What the customer is told
 
-**All texts are drafts. None is approved (§8.1).** The texts of R3 are not part of this and do not change. None promises a time. Amounts are written as today (`1200 টাকা`, `1200 taka`, `1200 BDT`).
+**The Bangla texts are approved by Topu (2026-12-29, §8.1); Banglish and English are drafts.** The texts of R3 are not part of this and do not change. None promises a time. Amounts are written as today (`1200 টাকা`, `1200 taka`, `1200 BDT`).
 
 Example of a quote, in English:
 
@@ -275,7 +275,7 @@ Example of a quote, in English:
 | Advance: ask | চাইলে :amount অগ্রিম দিতে পারেন। | Chaile :amount advance dite paren. | You may pay :amount in advance if you like. |
 | Advance: required | দোকান :amount অগ্রিম চায়। | Dokan :amount advance chay. | The shop asks for :amount in advance. |
 | Prepaid | ডেলিভারির আগে পুরো টাকা দিতে হবে। | Delivery er age puro taka dite hobe. | The full amount is paid before delivery. |
-| How to pay | পেমেন্ট করার নিয়ম: *(merchant's words)* | Payment korar niyom: *(…)* | How to pay: *(…)* |
+| How to pay | পেমেন্ট করার নিয়ম: বিকাশ (Send Money): 01XXXXXXXXX | Payment korar niyom: bKash (Send Money): 01XXXXXXXXX | How to pay: bKash (Send Money): 01XXXXXXXXX |
 | How to pay, not set | কীভাবে পেমেন্ট করবেন, দোকান আপনাকে জানাবে। | Kivabe payment korben, dokan apnake janabe. | The shop will tell you how to pay. |
 | Ask for the yes | সব ঠিক থাকলে "নিশ্চিত করছি" চাপুন বা "হ্যাঁ" লিখুন। কিছু বদলাতে চাইলে লিখে জানান। | Shob thik thakle "Confirm korchi" chapun ba "ha" likhun. Kichu bodlate chaile likhe janan. | If everything is right, press "Confirm" or write "yes". To change something, write what. |
 | Buttons | নিশ্চিত করছি / বদলাতে চাই | Confirm korchi / Bodlate chai | Confirm / Change |
@@ -322,8 +322,8 @@ Technical points are in §9 and are not Topu's to decide. **No answer means not 
 
 | # | Question | Recommendation | Blocked until answered |
 |---|---|---|---|
-| 1 | Are the texts in §6 right? | Read them aloud once and change any word | Sending any R4 text to a real customer. Until then they are used only in tests |
-| 2 | A shop can ask for an advance, but cannot say **how** to pay. Add one free text "How to pay", sent word for word like the refund rules? | Yes. Without it an advance cannot be paid | The field, its two texts, and asking real customers for an advance or for prepayment |
+| 1 | Are the texts in §6 right? | **Decided 2026-12-29: the Bangla texts are approved.** Banglish and English were not shown to Topu yet | Sending the Banglish and English R4 texts to a real customer |
+| 2 | How does a shop say how to pay? | **Decided 2026-12-29:** accounts, each with method (bKash, Nagad, Rocket), type (Send Money, Payment, Cash Out) and number, more than one allowed, plus an optional note. The server writes the lines; the model never writes a number | Nothing |
 | 3 | "Ask" and "Required" both do not block (your decision of 2026-12-28). Is the difference only the wording, plus a warning to the member before approval? | Yes | The two advance lines in the quote and the warning. Not blocked: creating, approving and recording (rule 3) |
 | 4 | A customer wants a product without a price. Ask the shop and go on with the other products? | Yes. No order for that product until the merchant enters the price | What is said and done in that case. In any case it is never quoted as 0 |
 | 5 | A total became known, but Messenger allows no message after 24 hours. May a member approve after telling the customer by phone, and write that down? | Yes, else the order waits until the customer writes again | That way of approval; also needs §9.5. Until then only a sent total counts |
