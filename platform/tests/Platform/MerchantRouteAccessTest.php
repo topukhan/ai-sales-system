@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
+use App\Application\Orders\QuotePricing;
 use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Catalog\Models\CatalogImport;
 use App\Domain\Catalog\Models\ProductSource;
 use App\Domain\Conversations\Models\MerchantQuestion;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Orders\Models\DeliveryZone;
+use App\Domain\Orders\Models\OrderDraft;
 use App\Domain\Orders\Models\OrderPaymentSubmission;
+use App\Domain\Orders\Models\OrderQuote;
 use App\Domain\Tenancy\Models\Shop;
 use App\Domain\Tenancy\Models\TenantInvitation;
 use App\Models\User;
@@ -18,6 +21,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Route as RegisteredRoute;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Tests\Support\OrdersByAPerson;
 
 /**
  * Walks the real route list, so a new merchant route is checked from the day it is added: without a request body in
@@ -25,6 +29,8 @@ use Illuminate\Support\Facades\Route;
  */
 class MerchantRouteAccessTest extends PlatformTestCase
 {
+    use OrdersByAPerson;
+
     /** Routes where a person outside the shop is still allowed: choosing a business they do belong to. */
     private const OPEN_TO_EVERY_MEMBER = ['POST merchant/tenant/switch'];
 
@@ -86,11 +92,11 @@ class MerchantRouteAccessTest extends PlatformTestCase
             "POST {$shop}/inbox/conversations/{conversation}/questions/{question}/answer" => ['answer' => 'Yes.'],
             "POST {$shop}/inbox/conversations/{conversation}/retry" => [],
             "GET {$shop}/conversations/{conversation}" => [],
+            "GET {$shop}/inbox/conversations/{conversation}/order-draft" => [],
+            "PUT {$shop}/inbox/conversations/{conversation}/order-draft" => ['customer_name' => 'Rahim'],
+            "POST {$shop}/inbox/conversations/{conversation}/order-quotes" => ['send' => false],
+            "POST {$shop}/inbox/conversations/{conversation}/orders" => ['quote_id' => $a['quote']->id, 'customer_yes' => 'by phone'],
             "GET {$shop}/orders" => [],
-            "POST {$shop}/orders" => [
-                'conversation_id' => $a['conversation']->id, 'idempotency_key' => 'route', 'customer_name' => 'Buyer', 'phone' => '01711000009',
-                'delivery_address' => 'Dhaka', 'payment_method' => 'cod', 'items' => [['product_id' => $a['product']->id, 'quantity' => 1]],
-            ],
             "GET {$shop}/orders/{order}" => [],
             "POST {$shop}/orders/{order}/confirm" => [],
             "POST {$shop}/orders/{order}/cancel" => ['cancellation_reason' => 'Changed mind'],
@@ -263,6 +269,10 @@ class MerchantRouteAccessTest extends PlatformTestCase
             'token_hash' => hash('sha256', $suffix), 'invited_by_user_id' => $a['user']->id, 'expires_at' => now()->addDay(),
         ]);
 
+        // Confirming needs the customer's yes.
+        $this->withCustomerYes($a['order'], $a['user']->id);
+        $this->addOrderForm($a);
+
         $a['import'] = CatalogImport::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'user_id' => $a['user']->id,
             'headers' => ['code', 'name', 'price'], 'rows' => [['line' => 2, 'cells' => ['R-1', 'Cap', '1'], 'problem' => null]],
@@ -270,6 +280,18 @@ class MerchantRouteAccessTest extends PlatformTestCase
         ]);
 
         return $a;
+    }
+
+    /** @param  array<string, mixed>  $a  Gets a complete draft and its quote. */
+    private function addOrderForm(array &$a): void
+    {
+        $owner = ['tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id];
+        $draft = OrderDraft::query()->create($owner + [
+            'version' => 1, 'items' => [['product_id' => $a['product']->id, 'quantity' => 1]], 'customer_name' => 'Buyer',
+            'normalized_phone' => '+8801711000009', 'delivery_address' => 'Dhaka',
+        ]);
+        $facts = app(QuotePricing::class)->facts($draft);
+        $a['quote'] = OrderQuote::query()->create($owner + ['draft_version' => 1, 'facts' => $facts, 'result' => OrderQuote::OPEN]);
     }
 
     /** @return list<string> Such as "GET merchant/shops/{shop}". */

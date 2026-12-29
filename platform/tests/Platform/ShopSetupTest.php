@@ -42,6 +42,18 @@ class ShopSetupTest extends ShopSetupTestCase
         $this->assertAudited('policy.updated', 'shop_policy', (int) ShopPolicy::query()->sole()->id, array_keys($policy));
     }
 
+    public function test_a_rocket_number_may_have_eleven_or_twelve_digits(): void
+    {
+        $account = static fn (string $method, string $number): array => ['payment_accounts' => [['method' => $method, 'type' => 'payment', 'number' => $number]]];
+        $good = ['01711000001' => '01711000001', '017110000018' => '017110000018', '+880 1711-000001-8' => '017110000018', '০১৭১১০০০০০১৮' => '017110000018'];
+        foreach ($good as $typed => $stored) {
+            $this->putJson("{$this->shop}/policy", $account('rocket', (string) $typed))->assertOk()->assertJsonPath('payment_accounts.0.number', $stored);
+        }
+        foreach ([['rocket', '0171100000189'], ['rocket', '0171100001'], ['bkash', '017110000018'], ['nagad', '017110000018']] as [$method, $number]) {
+            $this->putJson("{$this->shop}/policy", $account($method, $number))->assertUnprocessable()->assertJsonValidationErrorFor('payment_accounts.0.number');
+        }
+    }
+
     public function test_the_audit_row_lists_only_the_fields_that_changed(): void
     {
         $this->putJson("{$this->shop}/policy", ['refund_policy_text' => '7 days', 'cod_fee' => '20'])->assertOk()->assertJsonPath('policy_version', 1);

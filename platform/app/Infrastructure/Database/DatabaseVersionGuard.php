@@ -25,6 +25,7 @@ final class DatabaseVersionGuard
         'channels', 'webhook_events', 'customers', 'channel_identities',
         'conversation_slots', 'handoff_episodes', 'ad_attributions', 'order_payment_submissions', 'system_audit_logs',
         'message_deliveries', 'server_heartbeats', 'tool_calls', 'merchant_questions',
+        'order_drafts', 'order_quotes',
     ];
 
     private const MYSQL_UNKNOWN_DATABASE = 1049;

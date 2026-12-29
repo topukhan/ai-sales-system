@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Merchant\CatalogImportController;
 use App\Http\Controllers\Merchant\ChannelController;
+use App\Http\Controllers\Merchant\ChatOrderController;
 use App\Http\Controllers\Merchant\DeliveryZoneController;
 use App\Http\Controllers\Merchant\HomeController;
 use App\Http\Controllers\Merchant\InboxController;
@@ -109,8 +110,12 @@ Route::middleware('auth')->prefix('merchant')->group(function (): void {
 
             Route::get('/conversations/{conversation}', [ShopOperationsController::class, 'showConversation']);
 
+            Route::get('/inbox/conversations/{conversation}/order-draft', [ChatOrderController::class, 'show'])->whereNumber('conversation');
+            Route::put('/inbox/conversations/{conversation}/order-draft', [ChatOrderController::class, 'saveDraft'])->whereNumber('conversation');
+            Route::post('/inbox/conversations/{conversation}/order-quotes', [ChatOrderController::class, 'quoteDraft'])->whereNumber('conversation');
+            Route::post('/inbox/conversations/{conversation}/orders', [ChatOrderController::class, 'order'])->whereNumber('conversation');
+
             Route::get('/orders', [OrderController::class, 'index']);
-            Route::post('/orders', [OrderController::class, 'store']);
             Route::get('/orders/{order}', [OrderController::class, 'show']);
             Route::post('/orders/{order}/confirm', [OrderController::class, 'confirm']);
             Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel']);

@@ -1,0 +1,123 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\Orders;
+
+use App\Application\Setup\ShopActor;
+use App\Domain\Catalog\Models\Product;
+use App\Domain\Conversations\Models\Conversation;
+use App\Domain\Orders\Exceptions\OrderDomainException;
+use App\Domain\Orders\Models\DeliveryZone;
+use App\Domain\Orders\Models\OrderDraft;
+use App\Domain\Orders\Services\PhoneNormalizer;
+
+/** Reads and changes the draft of a chat. A field that is not given stays as it is. */
+final class OrderDrafts
+{
+    /** So that a quote fits into one message of Messenger. More go to a person. */
+    public const MOST_PRODUCTS = 10;
+
+    public function __construct(private readonly OrderLock $lock, private readonly PhoneNormalizer $phones) {}
+
+    public function of(Conversation $chat): OrderDraft
+    {
+        $owner = ['tenant_id' => (int) $chat->tenant_id, 'shop_id' => (int) $chat->shop_id, 'conversation_id' => (int) $chat->id];
+
+        return OrderDraft::query()->firstOrNew($owner, ['version' => 0]);
+    }
+
+    /** @param  array<string, mixed>  $fields  Validated. */
+    public function save(ShopActor $actor, int $conversationId, array $fields): OrderDraft
+    {
+        return $this->lock->forMember($actor, $conversationId, fn (Conversation $chat): OrderDraft => $this->change($chat, $fields));
+    }
+
+    /**
+     * The same values again change nothing. The caller holds the lock on the conversation.
+     *
+     * @param  array<string, mixed>  $fields  items, customer_name, phone, delivery_address, area, delivery_zone_id, payment_method
+     */
+    public function change(Conversation $chat, array $fields): OrderDraft
+    {
+        $draft = $this->of($chat);
+        $values = $this->values($chat, $fields);
+        // The database may give the keys of an item back in another order, which must not count as a change.
+        if (array_key_exists('items', $values) && $values['items'] == $draft->items) {
+            unset($values['items']);
+        }
+        $draft->fill($values);
+        if ($draft->isDirty(array_keys($values))) {
+            $draft->version++;
+            $draft->save();
+        }
+
+        return $draft;
+    }
+
+    /** After an order: the items are done with, name, phone and address stay for the next one. */
+    public function clear(OrderDraft $draft): void
+    {
+        $draft->update(['items' => null, 'payment_method' => null, 'replaces_order_id' => null, 'version' => $draft->version + 1]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>
+     */
+    private function values(Conversation $chat, array $fields): array
+    {
+        $values = array_intersect_key($fields, array_flip(['customer_name', 'delivery_address', 'area', 'delivery_zone_id', 'payment_method']));
+        $values = array_map(static fn (mixed $value): mixed => is_string($value) && trim($value) === '' ? null : $value, $values);
+        if (array_key_exists('phone', $fields)) {
+            $phone = trim((string) $fields['phone']);
+            $values['normalized_phone'] = $phone === '' ? null : $this->phones->normalize($phone);
+        }
+        if (isset($values['delivery_zone_id'])) {
+            $this->refuseUnknownZone($chat, (int) $values['delivery_zone_id']);
+        }
+        if (array_key_exists('items', $fields)) {
+            $values['items'] = $this->items($chat, (array) $fields['items']);
+        }
+
+        return $values;
+    }
+
+    /**
+     * @param  array<int, array{product_id: int|string, quantity: int|string}>  $items
+     * @return ?list<array{product_id: int, quantity: int}>
+     */
+    private function items(Conversation $chat, array $items): ?array
+    {
+        $quantities = [];
+        foreach ($items as $item) {
+            $id = (int) $item['product_id'];
+            $quantities[$id] = ($quantities[$id] ?? 0) + (int) $item['quantity'];
+        }
+        if (count($quantities) > self::MOST_PRODUCTS) {
+            throw new OrderDomainException('An order holds at most '.self::MOST_PRODUCTS.' different products.');
+        }
+
+        $products = Product::query()->where('tenant_id', $chat->tenant_id)->where('shop_id', $chat->shop_id)
+            ->where('is_active', true)->whereKey(array_keys($quantities))->get()->keyBy('id');
+        $lines = [];
+        foreach ($quantities as $id => $quantity) {
+            $product = $products->get($id) ?? throw new OrderDomainException('Product is unavailable in this shop.');
+            if (bccomp((string) $product->price, '0', 2) === 0) {
+                throw new OrderDomainException("Product [{$product->name}] has no price yet, so it cannot be ordered. Enter its price first.");
+            }
+            $lines[] = ['product_id' => $id, 'quantity' => $quantity];
+        }
+
+        return $lines === [] ? null : $lines;
+    }
+
+    private function refuseUnknownZone(Conversation $chat, int $zoneId): void
+    {
+        $exists = DeliveryZone::query()->where('tenant_id', $chat->tenant_id)->where('shop_id', $chat->shop_id)
+            ->where('is_active', true)->whereKey($zoneId)->exists();
+        if (! $exists) {
+            throw new OrderDomainException('Delivery zone is unavailable for this shop.');
+        }
+    }
+}

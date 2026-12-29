@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Tests\Platform;
 
 use App\Application\Conversations\InboxActionService;
+use App\Application\Orders\OrderAcceptance;
 use App\Application\Orders\OrderCancellationService;
-use App\Application\Orders\OrderService;
+use App\Application\Orders\OrderDrafts;
+use App\Application\Orders\OrderQuotes;
 use App\Application\Orders\PaymentService;
+use App\Application\Setup\ShopActor;
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Channels\Models\Channel;
@@ -16,6 +19,7 @@ use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Customers\Models\ChannelIdentity;
 use App\Domain\Orders\Models\DeliveryZone;
+use App\Domain\Orders\Models\Order;
 use App\Domain\Tenancy\Context\ContextStore;
 use App\Domain\Tenancy\Models\ShopPolicy;
 use App\Http\Middleware\Tenancy\ResolveShopContext;
@@ -148,12 +152,10 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
             $this->assertSame('reply_saved', $browseRes['outcome']);
             $replyText = $browseRes['message']->body;
 
-            // 2. Order via shared OrderService
-            $order = app(OrderService::class)->createOrder($a['tenant']->id, $a['shop']->id, $conv->id, [
-                'idempotency_key' => "idem-{$type}", 'customer_name' => 'Buyer', 'phone' => '01755000001',
-                'delivery_address' => 'Dhaka', 'delivery_zone_id' => $zone->id, 'payment_method' => 'cod',
-                'items' => [['product_id' => $a['product']->id, 'quantity' => 1]],
-            ]);
+            // 2. Order via the shared services of the order form
+            $conv->update(['handling_mode' => 'human']);
+            $order = $this->orderByServices($a, $conv, ['phone' => '01755000001', 'delivery_zone_id' => $zone->id, 'payment_method' => 'cod']);
+            $conv->update(['handling_mode' => 'ai']);
 
             // 3. Unknown query -> shared HUMAN handoff + HandoffEpisode
             Message::query()->create([
@@ -209,11 +211,7 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
         $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.reply_blocked_human')->exists());
 
         // 3. Order -> Payment proof -> Owner verify -> Cancel-only lifecycle
-        $order = app(OrderService::class)->createOrder($a['tenant']->id, $a['shop']->id, $conv->id, [
-            'idempotency_key' => 'e2e-ord-1', 'customer_name' => 'E2E', 'phone' => '01766000001',
-            'delivery_address' => 'Dhaka', 'payment_method' => 'prepaid',
-            'items' => [['product_id' => $a['product']->id, 'quantity' => 1]],
-        ]);
+        $order = $this->orderByServices($a, $conv->fresh(), ['phone' => '01766000001', 'payment_method' => 'prepaid']);
         $sub = app(PaymentService::class)->submitPaymentProof($a['tenant']->id, $a['shop']->id, $order->id, [
             'method' => 'bkash', 'reference' => 'E2E-TRX', 'submitted_amount' => 200,
         ]);
@@ -221,6 +219,21 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
         $this->assertSame('200.00', (string) $verified->advance_paid);
         $cancelled = app(OrderCancellationService::class)->cancel($a['tenant']->id, $a['shop']->id, $order->id, 'E2E cancel', 'merchant', $a['user']->id);
         $this->assertSame('cancelled', $cancelled->status);
+    }
+
+    /**
+     * @param  array<string, mixed>  $a
+     * @param  array<string, mixed>  $fields
+     */
+    private function orderByServices(array $a, Conversation $chat, array $fields): Order
+    {
+        $actor = new ShopActor((int) $a['tenant']->id, (int) $a['user']->id, (int) $a['shop']->id);
+        app(OrderDrafts::class)->save($actor, (int) $chat->id, $fields + [
+            'items' => [['product_id' => $a['product']->id, 'quantity' => 1]], 'customer_name' => 'Buyer', 'delivery_address' => 'Dhaka',
+        ]);
+        $quote = app(OrderQuotes::class)->forMember($actor, (int) $chat->id, false)['quote'];
+
+        return app(OrderAcceptance::class)->byMember($actor, (int) $chat->id, (int) $quote->id, 'by phone')->order;
     }
 
     public function test_production_redis_queue_webhook_and_env_example_config_safety(): void

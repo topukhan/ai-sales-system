@@ -9,10 +9,10 @@ use App\Domain\Channels\Models\Channel;
 use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
-use App\Domain\Orders\Models\Order;
 use App\Domain\Tenancy\Models\AiProviderConfig;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\OrdersByAPerson;
 
 /**
  * Each test reads what the page says about a missing setting, then does the thing and checks that the application
@@ -20,6 +20,8 @@ use Illuminate\Testing\TestResponse;
  */
 class SetupStatusTest extends ShopSetupTestCase
 {
+    use OrdersByAPerson;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -133,7 +135,7 @@ class SetupStatusTest extends ShopSetupTestCase
         $this->putJson("{$this->shop}/policy", ['cod_enabled' => false])->assertOk();
 
         $this->assertSet('cod_fee');
-        $this->order()->assertUnprocessable();
+        $this->order(['payment_method' => 'cod'])->assertUnprocessable();
     }
 
     public function test_without_a_limit_every_order_pays_for_delivery(): void
@@ -267,11 +269,7 @@ class SetupStatusTest extends ShopSetupTestCase
     /** @param  array<string, mixed>  $extra */
     private function order(array $extra = [], int $quantity = 1): TestResponse
     {
-        return $this->postJson("{$this->shop}/orders", $extra + [
-            'conversation_id' => $this->a['conversation']->id, 'idempotency_key' => 'order-'.Order::query()->count(), 'customer_name' => 'Buyer',
-            'phone' => '01711000009', 'delivery_address' => 'Dhaka', 'payment_method' => 'cod',
-            'items' => [['product_id' => $this->a['product']->id, 'quantity' => $quantity]],
-        ]);
+        return $this->orderByForm($extra + ['items' => [['product_id' => $this->a['product']->id, 'quantity' => $quantity]]]);
     }
 
     private function customerAsks(string $text): string

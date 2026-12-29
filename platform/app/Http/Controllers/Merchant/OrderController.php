@@ -37,40 +37,6 @@ final class OrderController extends Controller
         return response()->json($this->queryService->listOrders($shopContext->tenantId, $shopContext->shopId, $status, $perPage));
     }
 
-    public function store(Request $request, int $shop): JsonResponse
-    {
-        $tenantContext = $this->contextStore->requireTenant();
-        $shopContext = $this->contextStore->requireShop();
-        Gate::authorize(Permission::ManageOrders->value, [$shopContext->shopId]);
-
-        $data = $request->validate([
-            'conversation_id' => ['required', 'integer', 'min:1'],
-            'idempotency_key' => ['required', 'string', 'max:128'],
-            'customer_name' => ['required', 'string', 'max:191'],
-            'phone' => ['required', 'string', 'max:40'],
-            'delivery_address' => ['required', 'string', 'max:1000'],
-            'delivery_zone_id' => ['nullable', 'integer', 'min:1'],
-            'payment_method' => ['required', 'string', 'max:32'],
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.product_id' => ['required', 'integer', 'min:1'],
-            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000'],
-        ]);
-
-        try {
-            $order = $this->orderService->createOrder(
-                $shopContext->tenantId,
-                $shopContext->shopId,
-                (int) $data['conversation_id'],
-                $data,
-                $tenantContext->userId,
-            );
-        } catch (OrderDomainException $e) {
-            return response()->json(['error' => $e->getMessage()], $e->httpStatus);
-        }
-
-        return response()->json($order, 201);
-    }
-
     public function show(int $shop, int $order): JsonResponse
     {
         $shopContext = $this->contextStore->requireShop();

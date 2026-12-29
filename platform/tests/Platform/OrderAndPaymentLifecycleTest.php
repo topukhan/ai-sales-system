@@ -7,6 +7,7 @@ namespace Tests\Platform;
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Conversations\Models\ConversationSlot;
+use App\Domain\Customers\Models\Customer;
 use App\Domain\Orders\Models\DeliveryZone;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Tenancy\Models\MembershipShopScope;
@@ -16,12 +17,18 @@ use App\Domain\Tenancy\Models\TenantMembership;
 use App\Models\User;
 use Illuminate\Http\Client\Factory as HttpClientFactory;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\OrdersByAPerson;
 
 class OrderAndPaymentLifecycleTest extends PlatformTestCase
 {
+    use OrdersByAPerson;
+
+    /** @var array<string, mixed> */
+    private array $a;
+
     public function test_os01_os02_authoritative_bcmath_snapshot_idempotency_stock_fail_closed_and_duplicate_phone_warning(): void
     {
-        $a = $this->seedTenantFixture('ord1');
+        $a = $this->a = $this->seedTenantFixture('ord1');
         $a['source']->update(['authority_mode' => 'internal']);
         AvailabilityRecord::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'product_id' => $a['product']->id,
@@ -36,14 +43,13 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
         ]);
 
         $this->actingAs($a['user'])->withSession(['active_tenant_id' => $a['tenant']->id]);
-        $url = "/merchant/shops/{$a['shop']->id}/orders";
+        $this->takeOver();
 
-        // OS-01 & OS-02: forged price/discount/totals ignored; phone matches existing tenant customer -> duplicate_phone_warning=true (non-blocking).
+        // OS-01 & OS-02: forged price/discount/totals ignored; a phone of another customer -> warning, not a refusal.
+        Customer::query()->create(['tenant_id' => $a['tenant']->id, 'normalized_phone' => '+8801711000002']);
         $payload = [
-            'conversation_id' => $a['conversation']->id,
-            'idempotency_key' => 'ord-key-001',
             'customer_name' => 'Topu Buyer',
-            'phone' => '01711-000001',
+            'phone' => '01711-000002',
             'delivery_address' => 'Dhanmondi, Dhaka',
             'delivery_zone_id' => $zone->id,
             'payment_method' => 'cod',
@@ -55,11 +61,11 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
             'items' => [['product_id' => $a['product']->id, 'quantity' => 2]],
         ];
 
-        $r1 = $this->postJson($url, $payload)
+        $r1 = $this->orderByForm($payload)
             ->assertCreated()
             ->assertJsonPath('status', 'pending')
             ->assertJsonPath('payment_status', 'not_required')
-            ->assertJsonPath('normalized_phone', '+8801711000001')
+            ->assertJsonPath('normalized_phone', '+8801711000002')
             ->assertJsonPath('subtotal', '1700.00')
             ->assertJsonPath('discount', '0.00')
             ->assertJsonPath('delivery_charge', '60.00')
@@ -72,27 +78,21 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
 
         $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'order.duplicate_phone_warning')->exists());
 
-        // Idempotent retry with same key collapses to exact same order ID (zero duplicates).
-        $r2 = $this->postJson($url, $payload)->assertCreated();
+        // Repeating the same quote gives the same order (zero duplicates).
+        $r2 = $this->orderQuote((int) $r1->json('quote_id'))->assertCreated();
         $this->assertSame($r1->json('id'), $r2->json('id'));
-        $this->assertSame(1, Order::query()->where('idempotency_key', 'ord-key-001')->count());
+        $this->assertSame(1, Order::query()->where('quote_id', $r1->json('quote_id'))->count());
 
         // Free-delivery threshold boundary (3 * 850 = 2550 >= 2000 -> delivery_charge 0.00).
-        $this->postJson($url, array_merge($payload, [
-            'idempotency_key' => 'ord-key-free',
-            'phone' => '01812000099',
-            'items' => [['product_id' => $a['product']->id, 'quantity' => 3]],
-        ]))->assertCreated()
+        $this->orderByForm(array_merge($payload, ['phone' => '01812000099', 'items' => [['product_id' => $a['product']->id, 'quantity' => 3]]]))
+            ->assertCreated()
             ->assertJsonPath('subtotal', '2550.00')
             ->assertJsonPath('delivery_charge', '0.00')
             ->assertJsonPath('grand_total', '2570.00')
             ->assertJsonPath('duplicate_phone_warning', false);
 
         // Quantity exceeding stock_count rejected 422.
-        $this->postJson($url, array_merge($payload, [
-            'idempotency_key' => 'ord-key-over',
-            'items' => [['product_id' => $a['product']->id, 'quantity' => 4]],
-        ]))->assertUnprocessable();
+        $this->orderByForm(array_merge($payload, ['items' => [['product_id' => $a['product']->id, 'quantity' => 4]]]))->assertUnprocessable();
 
         // External merchant API unavailable -> fails closed 503 (zero fabricated order).
         $a['source']->update(['authority_mode' => 'external_api', 'base_url' => 'https://ext-ord.example.test/api', 'encrypted_api_token' => 'tok']);
@@ -101,13 +101,14 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
         Http::swap(new HttpClientFactory);
         Http::fake(['https://ext-ord.example.test/*' => Http::response([], 503)]);
 
-        $this->postJson($url, array_merge($payload, ['idempotency_key' => 'ord-key-503']))->assertStatus(503);
-        $this->assertFalse(Order::query()->where('idempotency_key', 'ord-key-503')->exists());
+        $orders = Order::query()->count();
+        $this->orderByForm($payload)->assertStatus(503);
+        $this->assertSame($orders, Order::query()->count());
     }
 
     public function test_os03_os04_p04_payment_proof_vs_owner_admin_verify_reject_and_staff_403(): void
     {
-        $a = $this->seedTenantFixture('pay');
+        $a = $this->a = $this->seedTenantFixture('pay');
         $a['source']->update(['authority_mode' => 'internal']);
         AvailabilityRecord::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'product_id' => $a['product']->id,
@@ -125,10 +126,8 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
         $admin = $this->makeScopedMember($a['tenant']->id, $a['shop']->id, 'admin', 'admin-pay@example.test');
 
         $this->actingAs($a['user'])->withSession(['active_tenant_id' => $a['tenant']->id]);
-        $orderRes = $this->postJson("/merchant/shops/{$a['shop']->id}/orders", [
-            'conversation_id' => $a['conversation']->id, 'idempotency_key' => 'pay-ord-1',
-            'customer_name' => 'Buyer', 'phone' => '01911000011', 'delivery_address' => 'Dhaka',
-            'delivery_zone_id' => $zone->id, 'payment_method' => 'cod',
+        $orderRes = $this->orderByForm([
+            'customer_name' => 'Buyer', 'phone' => '01911000011', 'delivery_zone_id' => $zone->id, 'payment_method' => 'cod',
             'items' => [['product_id' => $a['product']->id, 'quantity' => 2]],
         ])->assertCreated()->assertJsonPath('payment_status', 'awaiting_payment')->assertJsonPath('grand_total', '1780.00');
         $oid = (int) $orderRes->json('id');
@@ -181,7 +180,7 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
 
     public function test_os05_os10_p07_cancel_only_slot_boundary_delete_405_and_cross_tenant_isolation(): void
     {
-        $a = $this->seedTenantFixture('can1');
+        $a = $this->a = $this->seedTenantFixture('can1');
         $b = $this->seedTenantFixture('can2');
         $shop2 = Shop::query()->create(['tenant_id' => $a['tenant']->id, 'name' => 'Shop 2', 'slug' => 'can-shop-2']);
         $staff1 = $this->makeScopedMember($a['tenant']->id, $a['shop']->id, 'staff', 'staff-can@example.test');
@@ -210,12 +209,9 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
         $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/cancel", ['cancellation_reason' => 'Again'])->assertUnprocessable();
         $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/payments", ['method' => 'bkash'])->assertUnprocessable();
 
-        // Tenant A cannot create order referencing Tenant B's product (422).
-        $this->postJson("/merchant/shops/{$a['shop']->id}/orders", [
-            'conversation_id' => $a['conversation']->id, 'idempotency_key' => 'cross-prod',
-            'customer_name' => 'X', 'phone' => '01711111111', 'delivery_address' => 'Dhaka',
-            'payment_method' => 'cod', 'items' => [['product_id' => $b['product']->id, 'quantity' => 1]],
-        ])->assertUnprocessable();
+        // Tenant A cannot put Tenant B's product into a draft (422).
+        $this->takeOver();
+        $this->draft(['items' => [['product_id' => $b['product']->id, 'quantity' => 1]]])->assertUnprocessable();
 
         // OS-10: Tenant B & out-of-scope Staff denied 404 on Shop 1 / Shop 2 orders.
         $this->actingAs($b['user'])->withSession(['active_tenant_id' => $b['tenant']->id]);

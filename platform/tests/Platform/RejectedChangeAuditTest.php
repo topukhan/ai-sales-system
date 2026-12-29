@@ -10,10 +10,13 @@ use App\Domain\Tenancy\Models\Shop;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\Support\OrdersByAPerson;
 
 /** A refused change to a chat or an order: 422, nothing changed, and one audit row that says who tried what. */
 class RejectedChangeAuditTest extends PlatformTestCase
 {
+    use OrdersByAPerson;
+
     /** @return array<string, array{array<string, mixed>, string, string, array<string, mixed>, string}> */
     public static function refusedChatChanges(): array
     {
@@ -77,6 +80,9 @@ class RejectedChangeAuditTest extends PlatformTestCase
     public function test_a_refused_order_change_is_recorded_once(array $state, string $action, array $data, string $reason): void
     {
         $a = $this->seedTenantFixture('ord');
+        if (($state['status'] ?? null) === 'confirmed') {
+            $this->withCustomerYes($a['order'], $a['user']->id);
+        }
         $a['order']->update($state);
 
         $this->assertRefusedAndRecorded($a, 'POST', "orders/{$a['order']->id}/{$action}", $data, 'order', $a['order']->id, ['reason' => $reason]);

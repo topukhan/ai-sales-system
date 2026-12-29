@@ -9,10 +9,13 @@ use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Catalog\Models\Product;
 use App\Domain\Tenancy\Models\Shop;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\OrdersByAPerson;
 
 /** A product made or changed by the form or the API. */
 class ProductTest extends ShopSetupTestCase
 {
+    use OrdersByAPerson;
+
     /** @param  array<string, mixed>  $data */
     private function createProduct(array $data = []): int
     {
@@ -26,10 +29,7 @@ class ProductTest extends ShopSetupTestCase
         $this->assertAudited('product.created', 'product', $id, ['name', 'code', 'description', 'price', 'active', 'availability']);
         $this->getJson("{$this->shop}/catalog/{$id}")->assertOk()
             ->assertJsonPath('name', 'Panjabi')->assertJsonPath('price', '850.00')->assertJsonPath('availability_status', 'low_stock');
-        $this->postJson("{$this->shop}/orders", [
-            'conversation_id' => $this->a['conversation']->id, 'idempotency_key' => 'k1', 'customer_name' => 'Buyer', 'phone' => '01711000009',
-            'delivery_address' => 'Dhaka', 'payment_method' => 'cod', 'items' => [['product_id' => $id, 'quantity' => 2]],
-        ])->assertCreated()->assertJsonPath('subtotal', '1700.00');
+        $this->orderByForm(['items' => [['product_id' => $id, 'quantity' => 2]]])->assertCreated()->assertJsonPath('subtotal', '1700.00');
 
         $product = Product::query()->findOrFail($id);
         $this->assertSame(['PJ-1', 'Cotton'], [$product->sku, $product->description]);

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
-use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Orders\Exceptions\OrderDomainException;
 use App\Domain\Orders\Models\DeliveryZone;
 use App\Domain\Orders\Models\Order;
@@ -13,10 +12,13 @@ use App\Domain\Tenancy\Models\ShopPolicy;
 use Illuminate\Database\QueryException;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\OrdersByAPerson;
 
 /** An amount nobody set is empty, never 0.00, and nothing that is summed from it has a value. */
 class OrderAmountsTest extends ShopSetupTestCase
 {
+    use OrdersByAPerson;
+
     /**
      * Each cell of the table: settings, area charge, method, then delivery charge, fee and total.
      *
@@ -162,16 +164,8 @@ class OrderAmountsTest extends ShopSetupTestCase
     /** @param  array<string, mixed>  $extra */
     private function order(array $extra = []): TestResponse
     {
-        $this->a['source']->update(['authority_mode' => 'internal']);
-        AvailabilityRecord::query()->firstOrCreate(
-            ['tenant_id' => $this->a['tenant']->id, 'shop_id' => $this->a['shop']->id, 'product_id' => $this->a['product']->id],
-            ['status' => 'in_stock'],
-        );
+        $this->stockProduct();
 
-        return $this->postJson("{$this->shop}/orders", $extra + [
-            'conversation_id' => $this->a['conversation']->id, 'idempotency_key' => 'amounts', 'customer_name' => 'Buyer',
-            'phone' => '০১৭১১-০০০০০৯', 'delivery_address' => 'Dhaka', 'payment_method' => 'cod',
-            'items' => [['product_id' => $this->a['product']->id, 'quantity' => 1]],
-        ]);
+        return $this->orderByForm($extra + ['phone' => '০১৭১১-০০০০০৯']);
     }
 }
