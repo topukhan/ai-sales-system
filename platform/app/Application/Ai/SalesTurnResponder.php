@@ -7,6 +7,7 @@ namespace App\Application\Ai;
 use App\Application\Ai\Prompt\ChatHistory;
 use App\Application\Ai\Prompt\ShopFacts;
 use App\Application\Conversations\ServerTexts;
+use App\Application\Orders\ReplaceableOrders;
 use App\Domain\Ai\DTOs\AiCredentials;
 use App\Domain\Ai\DTOs\ToolContext;
 use App\Domain\Ai\Enums\ReplyTopic;
@@ -14,6 +15,7 @@ use App\Domain\Ai\Enums\ToolCaller;
 use App\Domain\Ai\Exceptions\AiFailedException;
 use App\Domain\Ai\Words\CustomerIntent;
 use App\Domain\Ai\Words\CustomerWords;
+use App\Domain\Ai\Words\OrderChangeWish;
 use App\Domain\Conversations\Contracts\TurnResponder;
 use App\Domain\Conversations\Turns\Turn;
 use App\Domain\Conversations\Turns\TurnResult;
@@ -33,6 +35,7 @@ final class SalesTurnResponder implements TurnResponder
         private readonly ShopAiHealth $health,
         private readonly PressReplies $presses,
         private readonly OrderReplies $orders,
+        private readonly ReplaceableOrders $changeable,
     ) {}
 
     public function respond(Turn $turn): TurnResult
@@ -43,7 +46,8 @@ final class SalesTurnResponder implements TurnResponder
             return $pressed;
         }
         // What the customer wrote decides first, whatever a model would make of it.
-        $intent = CustomerWords::intentOfAll($turn->customerMessages);
+        $read = $this->withoutChangeWishes($turn);
+        $intent = CustomerWords::intentOfAll($read);
         if ($intent !== null && $intent !== CustomerIntent::RefundQuestion) {
             return TurnResult::handoff($intent->value, $intent === CustomerIntent::RefundDemand ? 'ai.refund_ambiguous_handoff' : 'handoff.triggered');
         }
@@ -56,7 +60,7 @@ final class SalesTurnResponder implements TurnResponder
         if ($credentials === null) {
             return TurnResult::nothing('ai_key_missing');
         }
-        if ($intent === CustomerIntent::RefundQuestion && $this->asksOnlyAboutRefunds($turn)) {
+        if ($intent === CustomerIntent::RefundQuestion && $this->asksOnlyAboutRefunds($read)) {
             // The AI is not asked: the merchant's words are the answer, also while the AI is down.
             return TurnResult::reply($this->replies->refundText($turn, $policy), $this->replies->metadata($policy, ReplyTopic::Refund));
         }
@@ -64,10 +68,28 @@ final class SalesTurnResponder implements TurnResponder
         return $this->ask($turn, $credentials, $policy, $intent === CustomerIntent::RefundQuestion);
     }
 
-    /** Else something else waits for an answer too, and it must not count as answered by the policy text. */
-    private function asksOnlyAboutRefunds(Turn $turn): bool
+    /**
+     * While a quote or an order can still be changed, the wish to change is about that, not about goods to exchange.
+     *
+     * @return list<string>
+     */
+    private function withoutChangeWishes(Turn $turn): array
     {
-        return array_filter($turn->customerMessages, static fn (string $text): bool => CustomerWords::intentOf($text) !== CustomerIntent::RefundQuestion) === [];
+        $messages = $turn->customerMessages;
+        $without = array_map(OrderChangeWish::removedFrom(...), $messages);
+        $isAsked = $without !== $messages && $this->changeable->hasChangeable($turn->tenantId, $turn->conversationId);
+
+        return $isAsked ? $without : $messages;
+    }
+
+    /**
+     * Else something else waits for an answer too, and it must not count as answered by the policy text.
+     *
+     * @param  list<string>  $messages
+     */
+    private function asksOnlyAboutRefunds(array $messages): bool
+    {
+        return array_filter($messages, static fn (string $text): bool => CustomerWords::intentOf($text) !== CustomerIntent::RefundQuestion) === [];
     }
 
     private function ask(Turn $turn, AiCredentials $credentials, ?ShopPolicy $policy, bool $withRefundText): TurnResult

@@ -13,6 +13,7 @@ use App\Domain\Channels\Models\Channel;
 use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\Message;
+use App\Domain\Orders\Models\OrderPaymentSubmission;
 use App\Domain\Tenancy\Enums\ScopeType;
 use App\Domain\Tenancy\Models\TenantMembership;
 use Illuminate\Database\Eloquent\Builder;
@@ -108,9 +109,13 @@ final class InboxQueryService
         $slice = $rows->take($messageLimit)->reverse()->values();
         $nextBeforeId = $hasMore && $slice->isNotEmpty() ? (int) $slice->first()->id : null;
 
+        $claims = OrderPaymentSubmission::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)
+            ->whereIn('message_id', $slice->pluck('id'))->get()->keyBy('message_id');
+
         return [
             'conversation' => [...ChatSummary::all(new Collection([$conversation]))[0], 'ad_reference' => $this->adReference($conversation)],
             'messages' => $slice->map(fn (Message $m): array => [
+                'claim' => $this->claim($claims->get($m->id)),
                 'id' => (int) $m->id,
                 'role' => (string) $m->role,
                 'body' => (string) $m->body,
@@ -126,6 +131,13 @@ final class InboxQueryService
             'authorized_assignees' => $this->listAuthorizedAssignees($tenantId, $shopId),
             'questions' => QuestionView::all($conversation),
         ];
+    }
+
+    /** @return ?array{id: int, order_id: ?int, status: string, picture: ?string} */
+    private function claim(?OrderPaymentSubmission $claim): ?array
+    {
+        return $claim === null ? null
+            : ['id' => (int) $claim->id, 'order_id' => $claim->order_id, 'status' => $claim->status, 'picture' => $claim->image_state];
     }
 
     /** @param Builder<Conversation> $query @param array<string, mixed> $filters */

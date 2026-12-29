@@ -7,6 +7,7 @@ namespace App\Application\Ai;
 use App\Application\Ai\Prompt\SalesPrompt;
 use App\Application\Conversations\ServerTexts;
 use App\Application\Orders\PaymentAccountLines;
+use App\Application\Orders\PaymentClaims;
 use App\Domain\Ai\DTOs\LoopAnswer;
 use App\Domain\Ai\Enums\ReplyTopic;
 use App\Domain\Ai\Words\PaidWords;
@@ -19,7 +20,7 @@ use App\Domain\Tenancy\Models\ShopPolicy;
 /** By its topic, what the customer gets: the words of the AI, the words of the server or the merchant, or a person. */
 final class ServerReplies
 {
-    public function __construct(private readonly OrderStatusReply $status) {}
+    public function __construct(private readonly OrderStatusReply $status, private readonly PaymentClaims $claims) {}
 
     /**
      * @param  bool  $withRefundText  The customer asked about the refund rules besides something else.
@@ -41,7 +42,8 @@ final class ServerReplies
 
     private function byTopic(Turn $turn, LoopAnswer $answer, ?ShopPolicy $policy, bool $withRefundText): TurnResult
     {
-        if (array_filter($turn->customerMessages, PaidWords::saysPaid(...)) !== []) {
+        // A claim can also be a picture without a word.
+        if (array_filter($turn->customerMessages, PaidWords::saysPaid(...)) !== [] || $this->claims->isInTurn($turn)) {
             // Only the shop can know whether money arrived: it is asked, and nothing of the AI is sent.
             return TurnResult::answered(
                 $this->text($turn, ServerTexts::PAID_CLAIM), $this->metadata($policy, ReplyTopic::Payment),

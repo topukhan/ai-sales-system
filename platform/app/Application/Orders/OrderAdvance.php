@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Orders;
 
+use App\Domain\Orders\Enums\OrderStatus;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderPaymentSubmission;
 
@@ -14,6 +15,19 @@ final class OrderAdvance
     public static function asked(Order $order): ?string
     {
         return $order->payment_method === 'prepaid' ? $order->grand_total : $order->advance_amount;
+    }
+
+    /** Is money expected for this order that no person has seen arrive yet? */
+    public static function isAwaited(Order $order): bool
+    {
+        if ($order->status === OrderStatus::Cancelled->value) {
+            return false;
+        }
+        if ($order->payment_method === 'prepaid') {
+            return $order->due_amount === null || bccomp($order->due_amount, '0', 2) > 0;
+        }
+
+        return $order->advance_amount !== null && bccomp((string) $order->advance_paid, $order->advance_amount, 2) < 0;
     }
 
     public static function received(Order $order): string

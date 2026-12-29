@@ -18,6 +18,9 @@ class FalseOrderClaimTest extends ChatOrderTestCase
             'Bangla' => ['অর্ডার করব', 'আপনার অর্ডার নেওয়া হয়েছে।'],
             'Banglish' => ['order korbo', 'Apnar order confirm kora hoyeche.'],
             'English' => ['I want to order', 'Your order has been placed.'],
+            'a cancellation, Bangla' => ['অর্ডার করব', 'আপনার অর্ডার বাতিল করা হয়েছে।'],
+            'a cancellation, Banglish' => ['order korbo', 'Apnar order cancel kora hoyeche.'],
+            'a cancellation, English' => ['I want to order', 'Your order has been cancelled.'],
         ];
     }
 

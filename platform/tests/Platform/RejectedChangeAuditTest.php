@@ -66,7 +66,6 @@ class RejectedChangeAuditTest extends PlatformTestCase
         return [
             'confirm a confirmed order' => [['status' => 'confirmed'], 'confirm', [], 'invalid_confirm_state'],
             'cancel a cancelled order' => [$cancelled, 'cancel', ['cancellation_reason' => 'Again'], 'already_cancelled'],
-            'pay for a cancelled order' => [$cancelled, 'payments', ['method' => 'bkash'], 'payment_proof_on_cancelled'],
         ];
     }
 

@@ -11,6 +11,7 @@ use App\Http\Controllers\Merchant\InboxController;
 use App\Http\Controllers\Merchant\InboxQuestionController;
 use App\Http\Controllers\Merchant\InvitationAcceptController;
 use App\Http\Controllers\Merchant\OrderController;
+use App\Http\Controllers\Merchant\PaymentClaimController;
 use App\Http\Controllers\Merchant\ProductController;
 use App\Http\Controllers\Merchant\ProductSourceController;
 use App\Http\Controllers\Merchant\RegisterController;
@@ -114,6 +115,12 @@ Route::middleware('auth')->prefix('merchant')->group(function (): void {
             Route::put('/inbox/conversations/{conversation}/order-draft', [ChatOrderController::class, 'saveDraft'])->whereNumber('conversation');
             Route::post('/inbox/conversations/{conversation}/order-quotes', [ChatOrderController::class, 'quoteDraft'])->whereNumber('conversation');
             Route::post('/inbox/conversations/{conversation}/orders', [ChatOrderController::class, 'order'])->whereNumber('conversation');
+
+            Route::get('/claims', [PaymentClaimController::class, 'index']);
+            Route::post('/claims', [PaymentClaimController::class, 'store']);
+            Route::post('/claims/{claim}/order', [PaymentClaimController::class, 'link'])->whereNumber('claim');
+            Route::post('/claims/{claim}/remove', [PaymentClaimController::class, 'remove'])->whereNumber('claim');
+            Route::get('/claims/{claim}/picture', [PaymentClaimController::class, 'picture'])->whereNumber('claim');
 
             Route::get('/orders', [OrderController::class, 'index']);
             Route::get('/orders/{order}', [OrderController::class, 'show']);

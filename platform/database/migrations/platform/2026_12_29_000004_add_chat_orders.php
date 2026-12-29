@@ -50,6 +50,49 @@ return new class extends Migration
         $this->addEvidenceToOrders();
         $this->addApprovalToOrders();
         $this->addChangeAndCancelToOrders();
+        $this->addClaimsOfChats();
+    }
+
+    /** A claim can arrive by chat before anyone knows its order, and may carry a picture. */
+    private function addClaimsOfChats(): void
+    {
+        Schema::table('order_payment_submissions', function (Blueprint $table): void {
+            $table->unsignedBigInteger('order_id')->nullable()->change();
+            $table->unsignedBigInteger('conversation_id')->nullable()->after('order_id');
+            $table->unsignedBigInteger('message_id')->nullable()->after('conversation_id');
+            // The reference without spaces and marks, so that two ways of writing it compare equal.
+            $table->string('reference_key', 191)->nullable()->after('reference');
+            $table->string('flag', 24)->nullable()->after('status');
+            $table->string('image_state', 16)->nullable()->after('attachment_path');
+            // Written by the server only; `attachment_path` can come from a request.
+            $table->string('image_path', 255)->nullable()->after('image_state');
+            $table->unsignedSmallInteger('image_attempts')->default(0)->after('image_path');
+            $table->timestamp('image_check_at')->nullable()->after('image_attempts');
+
+            $table->unique('message_id', 'uq_ops_message');
+            $table->index(['tenant_id', 'shop_id', 'reference_key'], 'idx_ops_reference');
+            $table->index(['image_state', 'image_check_at'], 'idx_ops_image');
+            $table->foreign(['conversation_id', 'tenant_id'], 'fk_ops_conv_tenant')
+                ->references(['id', 'tenant_id'])->on('conversations')->restrictOnDelete();
+            $table->foreign(['message_id', 'tenant_id'], 'fk_ops_message_tenant')
+                ->references(['id', 'tenant_id'])->on('messages')->restrictOnDelete();
+        });
+    }
+
+    /** Fails while a claim has no order. */
+    private function removeClaimsOfChats(): void
+    {
+        Schema::table('order_payment_submissions', function (Blueprint $table): void {
+            $table->dropForeign('fk_ops_conv_tenant');
+            $table->dropForeign('fk_ops_message_tenant');
+            $table->dropUnique('uq_ops_message');
+            $table->dropIndex('idx_ops_reference');
+            $table->dropIndex('idx_ops_image');
+            $table->dropColumn([
+                'conversation_id', 'message_id', 'reference_key', 'flag', 'image_state', 'image_path', 'image_attempts', 'image_check_at',
+            ]);
+            $table->unsignedBigInteger('order_id')->nullable(false)->change();
+        });
     }
 
     private function createDraftsAndQuotes(): void
@@ -219,6 +262,7 @@ return new class extends Migration
     /** Fails while an order has an empty amount: there is no honest number to put there. */
     public function down(): void
     {
+        $this->removeClaimsOfChats();
         $this->removeChangeAndCancelFromOrders();
         $this->removeApprovalFromOrders();
         $this->removeDraftsAndQuotes();

@@ -7,7 +7,7 @@ namespace App\Application\Orders;
 use App\Application\Audit\AuditedTransaction;
 use App\Domain\Audit\AuditEntry;
 use App\Domain\Audit\Models\AuditLog;
-use App\Domain\Orders\Enums\OrderStatus;
+use App\Domain\Orders\ClaimReference;
 use App\Domain\Orders\Enums\PaymentStatus;
 use App\Domain\Orders\Exceptions\OrderDomainException;
 use App\Domain\Orders\Models\Order;
@@ -36,18 +36,11 @@ final class PaymentService
     {
         return $this->transaction->run(function () use ($tenantId, $shopId, $orderId, $input, $actorType, $actorUserId): OrderPaymentSubmission {
             $order = $this->lockOrder($tenantId, $shopId, $orderId);
-            if ($order->status === OrderStatus::Cancelled->value) {
-                throw new OrderDomainException('Cannot submit payment proof for a cancelled order.', 422, new AuditEntry(
-                    tenantId: $tenantId, event: 'order.transition_rejected', subjectType: 'order', subjectId: (int) $order->id,
-                    actorUserId: $actorUserId, shopId: $shopId, metadata: ['reason' => 'payment_proof_on_cancelled'], actorType: $actorType,
-                ));
-            }
             $submission = OrderPaymentSubmission::query()->create($this->claim($input) + [
-                'tenant_id' => $tenantId, 'shop_id' => $shopId, 'order_id' => $order->id, 'status' => 'submitted',
+                'tenant_id' => $tenantId, 'shop_id' => $shopId, 'order_id' => $order->id, 'conversation_id' => $order->conversation_id,
+                'status' => OrderPaymentSubmission::SUBMITTED, 'flag' => OrderPaymentSubmission::flagFor($order),
             ]);
-            if ($order->payment_status !== PaymentStatus::NotRequired->value) {
-                $order->update(['payment_status' => PaymentStatus::ProofSubmitted->value]);
-            }
+            $this->refreshStatus($order);
             $this->record($order, 'payment.proof_submitted', $actorUserId, ['submission_id' => (int) $submission->id, 'method' => $submission->method], $actorType);
 
             return $submission->fresh();
@@ -117,7 +110,8 @@ final class PaymentService
     /** @param  array<string, mixed>  $check */
     private function decide(Order $order, OrderPaymentSubmission $submission, array $check): void
     {
-        if ($order->status === OrderStatus::Cancelled->value || $submission->status !== 'submitted') {
+        // Money for a cancelled order can have arrived too. Verifying it changes nothing but the amounts.
+        if ($submission->status !== OrderPaymentSubmission::SUBMITTED) {
             $this->refuse($order, $submission, $check['verified_by_user_id']);
         }
         $submission->update($check + ['verified_at' => now()]);
@@ -141,6 +135,12 @@ final class PaymentService
             actorUserId: $actorUserId, shopId: (int) $order->shop_id,
             metadata: ['reason' => 'invalid_payment_verification_state', 'submission_id' => (int) $submission->id],
         ));
+    }
+
+    /** After a claim came or went. The order is locked. */
+    public function refreshStatus(Order $order): void
+    {
+        $order->update(['payment_status' => $this->paymentStatus($order, OrderAdvance::received($order))->value]);
     }
 
     /** It follows from claims and payments, and stops nothing. */
@@ -169,6 +169,7 @@ final class PaymentService
         return [
             'method' => strtolower($text('method', 32) ?: 'bkash'),
             'reference' => $text('reference', 191),
+            'reference_key' => ClaimReference::key((string) $text('reference', 191)),
             'attachment_path' => $text('attachment_path', 255),
             'submitted_amount' => is_numeric($amount) && (float) $amount >= 0 ? number_format((float) $amount, 2, '.', '') : null,
         ];

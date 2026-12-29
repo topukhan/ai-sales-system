@@ -11,6 +11,8 @@ use App\Application\Conversations\Jobs\AnswerConversationJob;
 use App\Application\Conversations\Turns\ConversationTurns;
 use App\Application\Deliveries\DeliverySender;
 use App\Application\Deliveries\Jobs\SendMessagesJob;
+use App\Application\Orders\ClaimImages;
+use App\Application\Orders\Jobs\FetchClaimImageJob;
 use App\Domain\Channels\Enums\ChannelConnection;
 use App\Domain\Channels\Models\Channel;
 use App\Domain\Channels\Models\WebhookEvent;
@@ -18,6 +20,7 @@ use App\Domain\Conversations\Enums\DeliveryState;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\MessageDelivery;
+use App\Domain\Orders\Models\OrderPaymentSubmission;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -46,6 +49,7 @@ final class UnfinishedWork
         private readonly ConversationTurns $turns,
         private readonly DeliverySender $sender,
         private readonly HandoffTimeouts $timeouts,
+        private readonly ClaimImages $pictures,
     ) {}
 
     /** @return array{events: int, replies: int, apologies: int, messages: int, given_up: int} */
@@ -85,12 +89,20 @@ final class UnfinishedWork
             fn (MessageDelivery $delivery) => SendMessagesJob::dispatch((int) $delivery->conversation_id),
         );
 
+        $pictures = $this->takeDue(
+            OrderPaymentSubmission::query()->where('image_state', OrderPaymentSubmission::PICTURE_PENDING),
+            'image_check_at',
+            fn (OrderPaymentSubmission $claim): bool => $claim->image_attempts >= $this->settings->maxAttempts(),
+            fn (OrderPaymentSubmission $claim) => $this->pictures->giveUp((int) $claim->id),
+            fn (OrderPaymentSubmission $claim) => FetchClaimImageJob::dispatch((int) $claim->id),
+        );
+
         return [
             'events' => $events['handed_out'],
             'replies' => $replies['handed_out'],
             'apologies' => $apologies['handed_out'],
             'messages' => $deliveries['handed_out'],
-            'given_up' => $events['given_up'] + $replies['given_up'] + $deliveries['given_up'],
+            'given_up' => $events['given_up'] + $replies['given_up'] + $deliveries['given_up'] + $pictures['given_up'],
         ];
     }
 

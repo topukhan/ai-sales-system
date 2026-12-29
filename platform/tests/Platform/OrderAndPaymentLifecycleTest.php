@@ -198,10 +198,10 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
         $this->assertFalse(ConversationSlot::query()->where('conversation_id', $a['conversation']->id)->where('slot_key', 'selected_product')->exists());
         $this->assertTrue(ConversationSlot::query()->where('conversation_id', $a['conversation']->id)->where('slot_key', '_post_cancel_boundary')->exists());
 
-        // Terminal CANCELLED blocks confirm, double-cancel, and payment proof (422).
+        // Terminal CANCELLED blocks confirm and double-cancel (422). A claim of a payment is saved and flagged.
         $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/confirm", ['version' => 2])->assertUnprocessable();
         $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/cancel", ['version' => 2, 'cancellation_reason' => 'Again'])->assertUnprocessable();
-        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/payments", ['method' => 'bkash'])->assertUnprocessable();
+        $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/payments", ['method' => 'bkash'])->assertCreated()->assertJsonPath('flag', 'order_cancelled');
 
         // Tenant A cannot put Tenant B's product into a draft (422).
         $this->takeOver();

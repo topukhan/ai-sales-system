@@ -21,6 +21,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Route as RegisteredRoute;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\OrdersByAPerson;
 
 /**
@@ -96,6 +97,11 @@ class MerchantRouteAccessTest extends PlatformTestCase
             "PUT {$shop}/inbox/conversations/{conversation}/order-draft" => ['customer_name' => 'Rahim'],
             "POST {$shop}/inbox/conversations/{conversation}/order-quotes" => ['send' => false],
             "POST {$shop}/inbox/conversations/{conversation}/orders" => ['quote_id' => $a['quote']->id, 'customer_yes' => 'by phone'],
+            "GET {$shop}/claims" => [],
+            "POST {$shop}/claims" => ['message_id' => $a['message']->id],
+            "POST {$shop}/claims/{claim}/order" => ['order_id' => $a['order']->id],
+            "POST {$shop}/claims/{claim}/remove" => ['reason' => 'Not a payment'],
+            "GET {$shop}/claims/{claim}/picture" => [],
             "GET {$shop}/orders" => [],
             "GET {$shop}/orders/{order}" => [],
             "POST {$shop}/orders/{order}/confirm" => ['version' => 1],
@@ -240,6 +246,9 @@ class MerchantRouteAccessTest extends PlatformTestCase
     /** @return array<string, mixed> A business with one record of every kind that appears in an address. */
     private function business(): array
     {
+        if ($this->round === 0) {
+            Storage::fake('local');
+        }
         $suffix = 'route'.(++$this->round);
         $a = $this->seedTenantFixture($suffix);
         $a['membership'] = $this->member($a['tenant']->id, "member-{$suffix}", 'staff');
@@ -252,7 +261,7 @@ class MerchantRouteAccessTest extends PlatformTestCase
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'name' => 'External', 'authority_mode' => 'external_api',
         ]);
         $a['conversation']->update(['handling_mode' => 'human']);
-        $message = Message::query()->create([
+        $message = $a['message'] = Message::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id,
             'channel_id' => $a['channel']->id, 'role' => 'customer', 'body' => 'Is it warm?',
         ]);
@@ -263,6 +272,10 @@ class MerchantRouteAccessTest extends PlatformTestCase
         $a['submission'] = OrderPaymentSubmission::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'order_id' => $a['order']->id, 'method' => 'bkash',
         ]);
+        // With a stored picture, so that the owner gets it.
+        Storage::disk('local')->put("claims/{$suffix}.png", 'picture');
+        $a['submission']->update(['image_state' => 'stored', 'image_path' => "claims/{$suffix}.png"]);
+        $a['claim'] = $a['submission'];
         $a['zone'] = DeliveryZone::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'name' => 'Dhaka', 'charge' => '60.00',
         ]);

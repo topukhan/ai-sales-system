@@ -26,7 +26,7 @@ final class ClaimWords
             RefusalReason::RefundClaim->value => self::refund(),
             RefusalReason::DiscountClaim->value => self::discount(),
             RefusalReason::PaymentClaim->value => self::payment(),
-            RefusalReason::OrderClaim->value => self::order(),
+            RefusalReason::OrderClaim->value => [...self::order(), ...self::cancellation()],
             RefusalReason::TimePromise->value => self::timePromise(),
             RefusalReason::Praise->value => self::praise(),
         ];
@@ -96,6 +96,23 @@ final class ClaimWords
             self::ORDER.' (?:amra )?(?:(?:confirm|confirmed|book|place|receive|received|done) ?(?:hoyeche|hoise|hoyese|holo|korechi|korsi|korlam|kora hoyeche|hoye geche)|confirm(?= ?(?:[.!।]|$))|(?:niye )?(?:nilam|niyechi|nisi)|peyechi|peyesi|hoye geche|hoyeche|hoise|confirmed|placed|done(?![a-z]))'.self::NOT_AFTER,
             '(?<![\p{L}\p{M}])(?:আপনার )অর্ডার(?:টি|টা)? [^।.?!]{0,30}(?:পৌঁছে যাবে|পৌছে যাবে|পাঠিয়ে দেব|পাঠিয়ে দিব|ডেলিভারি হবে)',
             '(?<![a-z])apnar order(?: ?ta)? [^.?!]{0,30}(?:pouche jabe|pathiye dibo|pathiye debo|delivery hobe)',
+        ];
+    }
+
+    /**
+     * Only the server says that an order is cancelled, after it was.
+     *
+     * @return list<string>
+     */
+    private static function cancellation(): array
+    {
+        $number = '(?: ?(?:id|number|no\.?|নম্বর|নাম্বার))?(?: ?#? ?\d+)?(?: ?(?:টি|টা))?';
+
+        return [
+            '(?<![a-z])order'.$number.' (?:(?:is|has|have|was|been|got)(?: now| already)?(?: been)?(?: successfully)? )?cancell?ed(?![a-z])'.self::NOT_AFTER,
+            "(?<![a-z])(?:i|we)(?: have|'ve)?(?: just| now| already| successfully)? cancell?ed (?:your |the |this )?order",
+            self::ORDER.$number.' (?:amra )?(?:cancel|cancell?ed|batil) ?(?:hoyeche|hoise|hoyese|holo|korechi|korsi|korlam|kora (?:hoyeche|holo)|hoye geche|kore (?:diyechi|dilam|disi|dewa hoyeche))'.self::NOT_AFTER,
+            self::ORDER.$number.' (?:আমরা )?(?:বাতিল|ক্যান্সেল|ক্যানসেল|cancel) ?(?:করেছি|করলাম|করা হয়েছে|করা হলো|হয়েছে|হলো|হয়ে গেছে|করে (?:দিয়েছি|দিলাম|দেওয়া হয়েছে|দেয়া হয়েছে))'.self::NOT_AFTER,
         ];
     }
 

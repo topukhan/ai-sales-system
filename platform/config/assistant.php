@@ -12,6 +12,7 @@ use App\Application\Ai\Tools\SearchCatalog;
 use App\Application\Ai\Tools\SetOrderDetail;
 use App\Application\Ai\Tools\SetOrderItem;
 use App\Application\Ai\Tools\StartOrderChange;
+use App\Application\Ai\Tools\SubmitPaymentProof;
 use App\Infrastructure\Ai\HttpGeminiAiGateway;
 
 /* The AI of version 2. Both lists are written by hand: nothing is found and switched on by itself. */
@@ -26,7 +27,7 @@ return [
         'sales' => ['tools' => [
             SearchCatalog::class, GetProductDetails::class, AskMerchant::class, RequestHumanHandoff::class,
             SetOrderItem::class, SetOrderDetail::class, QuoteOrder::class, AcceptQuote::class,
-            StartOrderChange::class, CancelPendingOrder::class,
+            StartOrderChange::class, CancelPendingOrder::class, SubmitPaymentProof::class,
         ]],
     ],
 

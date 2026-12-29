@@ -9,6 +9,7 @@ use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Orders\Enums\OrderStatus;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderItem;
+use App\Domain\Orders\Models\OrderPaymentSubmission;
 use Illuminate\Support\Collection;
 
 /**
@@ -29,11 +30,37 @@ final class OrderWarnings
         $products = $pending->flatMap->items->pluck('product_id')->unique()->values()->all();
         $short = $this->shortProducts($pending->first(), $products);
         $wanted = $this->pendingOrders($pending->first(), $short->keys()->all());
+        $twice = $this->referencesUsedTwice($orders);
         foreach ($orders as $order) {
             $warnings = $order->status === OrderStatus::Pending->value
                 ? [...$this->advance($order), ...$this->stock($order, $short, $wanted)] : [];
-            $order->setAttribute('warnings', $warnings);
+            $order->setAttribute('warnings', [...$warnings, ...$this->references($order, $twice)]);
         }
+    }
+
+    /**
+     * @param  Collection<int, Order>  $orders
+     * @return list<string>
+     */
+    private function referencesUsedTwice(Collection $orders): array
+    {
+        $first = $orders->first();
+
+        return $first === null ? [] : OrderPaymentSubmission::usedTwice(
+            (int) $first->tenant_id, (int) $first->shop_id, $orders->flatMap->paymentSubmissions->pluck('reference_key'),
+        );
+    }
+
+    /**
+     * Also for an order that is not pending any more: money may be counted twice.
+     *
+     * @param  list<string>  $twice
+     * @return list<array<string, mixed>>
+     */
+    private function references(Order $order, array $twice): array
+    {
+        return $order->paymentSubmissions->where('status', '!=', OrderPaymentSubmission::REMOVED)->whereIn('reference_key', $twice)
+            ->unique('reference_key')->map(static fn (OrderPaymentSubmission $claim): array => $claim->referenceWarning())->values()->all();
     }
 
     /** @return list<array<string, mixed>> */

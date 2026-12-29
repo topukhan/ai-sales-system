@@ -12,6 +12,7 @@ use App\Domain\Orders\Enums\OrderStatus;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderDraft;
 use App\Domain\Orders\Models\OrderPaymentSubmission;
+use App\Domain\Orders\Models\OrderQuote;
 
 /**
  * Which order the customer may change or cancel without a person: a pending one without a claim or a payment.
@@ -30,6 +31,15 @@ final class ReplaceableOrders
 
     public const BY_CUSTOMER = 'customer';
 
+    /** Is there a quote or an order of this chat that the customer can still change? */
+    public function hasChangeable(int $tenantId, int $conversationId): bool
+    {
+        $chat = ['tenant_id' => $tenantId, 'conversation_id' => $conversationId];
+
+        return OrderQuote::query()->where($chat)->where('result', OrderQuote::OPEN)->exists()
+            || Order::query()->where($chat)->where('status', OrderStatus::Pending->value)->exists();
+    }
+
     /** The order of this chat, locked, or null. */
     public function lock(Conversation $chat, int $orderId): ?Order
     {
@@ -44,7 +54,7 @@ final class ReplaceableOrders
             return self::NOT_PENDING;
         }
         // A claim is saved under the lock on the order only, so it is read with a lock too.
-        $hasClaim = OrderPaymentSubmission::query()->where('order_id', $order->id)->where('status', '!=', 'rejected')
+        $hasClaim = OrderPaymentSubmission::query()->where('order_id', $order->id)->whereNotIn('status', [OrderPaymentSubmission::REJECTED, OrderPaymentSubmission::REMOVED])
             ->lockForUpdate()->get(['id'])->isNotEmpty();
 
         return $hasClaim || bccomp((string) $order->advance_paid, '0', 2) > 0 ? self::HAS_PAYMENT : null;

@@ -7,6 +7,7 @@ namespace App\Application\Channels\Inbound;
 use App\Application\Conversations\ConversationAudit;
 use App\Application\Conversations\NewChats;
 use App\Application\Conversations\Turns\TurnQueue;
+use App\Application\Orders\PaymentClaims;
 use App\Domain\Channels\Inbound\InboundEvent;
 use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Enums\HandlingMode;
@@ -25,7 +26,11 @@ use Carbon\CarbonImmutable;
  */
 final class CustomerConversations
 {
-    public function __construct(private readonly TurnQueue $turns, private readonly NewChats $newChats) {}
+    public function __construct(
+        private readonly TurnQueue $turns,
+        private readonly NewChats $newChats,
+        private readonly PaymentClaims $claims,
+    ) {}
 
     /**
      * On its own, before the transaction. Inside it, two processes that insert the same identity would each keep a
@@ -78,6 +83,9 @@ final class CustomerConversations
             'metadata' => ['webhook_event_id' => (int) $event->id, 'kind' => $content->kind->value]
                 + ($button === null ? [] : ['button' => $button->payload()]),
         ]);
+
+        // Found by the server, with the AI or with a person.
+        $this->claims->fromMessage($conversation, $message);
 
         $sentAt = CarbonImmutable::createFromTimestampMsUTC($content->sentAtMs);
         $conversation->last_customer_message_at = max($sentAt, $conversation->last_customer_message_at?->toImmutable() ?? $sentAt);
