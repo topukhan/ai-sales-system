@@ -57,9 +57,15 @@ final class DeliveryCheck
         };
     }
 
-    /** Facts are sent whatever happens in the chat. Only an apology for the wait makes no sense once the wait is over. */
+    /**
+     * With automatic replies off nothing leaves on its own, our own texts included. Otherwise facts are sent whatever
+     * happens in the chat. Only an apology for the wait makes no sense once the wait is over.
+     */
     private function needless(Conversation $chat, Message $fact): ?string
     {
+        if ($this->settings->autoReply() === AutoReply::Off) {
+            return 'auto_reply_off';
+        }
         if (($fact->metadata['kind'] ?? null) !== HandoffEpisode::APOLOGY) {
             return null;
         }

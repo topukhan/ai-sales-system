@@ -33,7 +33,7 @@ const APOLOGY: Record<ApologyStatus, string> = {
   pending: '',
   human_replied: '',
   apology_sent: 'Nobody answered in time. The customer got an apology.',
-  apology_not_sent: 'Nobody answered in time. The apology could not be sent.',
+  apology_not_sent: 'Nobody answered in time. The apology was not sent.',
   apology_unclear: 'Nobody answered in time. Nobody knows if the apology arrived.',
 };
 

@@ -101,6 +101,8 @@ class HandoffAndPreSendRecheckTest extends PlatformTestCase
 
     public function test_ch04_ch05_ch06_p03_timeout_single_idempotent_apology_never_reopens_ai_and_human_reply_suppresses(): void
     {
+        // With automatic replies off there is no apology at all.
+        config()->set('messaging.auto_reply', 'ai');
         $a = $this->seedTenantFixture('p03');
         $a['conversation']->update([
             'handling_mode' => 'human',

@@ -6,6 +6,7 @@ namespace Tests\Platform;
 
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\HandoffEpisode;
+use App\Domain\Conversations\Models\MessageDelivery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\FakeMeta;
 
@@ -82,15 +83,33 @@ class HandoffMessagesTest extends MessagingTestCase
         $this->assertCount(1, $this->audit('handoff.apology_sent'));
     }
 
-    /** The limit of the shop switches the apology on. The setting of the server is about answers to what a customer wrote. */
-    public function test_the_apology_of_a_shop_with_a_time_limit_does_not_need_automatic_replies(): void
+    /** The time limit of the shop does not count then. The reviewer decided it on 2026-12-29. */
+    public function test_with_automatic_replies_off_there_is_no_apology_and_the_merchant_sees_why(): void
     {
         config()->set('messaging.auto_reply', 'off');
         $this->nobodyAnswersFor(10);
         $this->travel(11)->minutes();
         $this->timePasses();
 
-        $this->assertSame([self::APOLOGY], $this->meta->texts());
+        $this->assertSame([], $this->meta->texts());
+        $this->assertSame([['skipped'], 'apology_not_sent'], [$this->states(), $this->apologyStatus()]);
+        $this->assertSame('auto_reply_off', MessageDelivery::query()->sole()->reason);
+
+        config()->set('messaging.auto_reply', 'fixed');
+        $this->timePasses();
+        $this->assertSame([], $this->meta->texts());
+    }
+
+    public function test_a_waiting_apology_is_not_sent_after_automatic_replies_were_switched_off(): void
+    {
+        $this->nobodyAnswersFor(10);
+        $this->travel(11)->minutes();
+        $this->meta->plan(FakeMeta::refuse(613));
+        $this->artisan('messages:sweep')->assertSuccessful();
+        config()->set('messaging.auto_reply', 'off');
+        $this->timePasses();
+
+        $this->assertSame([['sent', 'skipped'], 2], [$this->states(), count($this->meta->texts())]);
     }
 
     public function test_without_a_time_limit_there_is_no_apology(): void

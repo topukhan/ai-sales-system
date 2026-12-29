@@ -29,7 +29,7 @@ const save = () => submit(async () => {
     <FormField label="Refund and exchange policy" hint="The AI answers refund questions from this text." :error="errors.refund_policy_text" v-slot="{ field }">
       <textarea v-bind="field" v-model="input.refund_policy_text" rows="4" class="input text-base"></textarea>
     </FormField>
-    <FormField label="Reply time limit in minutes" hint="When a chat waits longer for a person, one apology is sent. Leave empty for none." :error="errors.handoff_timeout_minutes" v-slot="{ field }">
+    <FormField label="Reply time limit in minutes" hint="When a chat waits longer for a person, one apology is sent. Not while automatic replies are off on this server. Leave empty for none." :error="errors.handoff_timeout_minutes" v-slot="{ field }">
       <input v-bind="field" v-model="input.handoff_timeout_minutes" inputmode="numeric" autocomplete="off" class="input min-h-11 text-base">
     </FormField>
     <FormFooter :busy="busy" :problem="problem" :notice="notice" label="Save policy" />
