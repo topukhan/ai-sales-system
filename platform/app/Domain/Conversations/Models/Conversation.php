@@ -43,6 +43,10 @@ class Conversation extends Model
         'turn_claimed_until',
         'turn_attempts',
         'turn_next_check_at',
+        'ai_outage_id',
+        'ai_outage_reason',
+        'ai_outage_since',
+        'ai_outage_failures',
     ];
 
     protected $hidden = ['visitor_token_hash', 'turn_claim', 'turn_claimed_until', 'turn_attempts', 'turn_next_check_at'];
@@ -57,6 +61,8 @@ class Conversation extends Model
             'reply_due_at' => 'datetime',
             'turn_claimed_until' => 'datetime',
             'turn_next_check_at' => 'datetime',
+            'ai_outage_since' => 'datetime',
+            'ai_outage_failures' => 'integer',
         ];
     }
 
@@ -115,6 +121,12 @@ class Conversation extends Model
     public function handoffEpisodes(): HasMany
     {
         return $this->hasMany(HandoffEpisode::class, 'conversation_id');
+    }
+
+    /** @return HasMany<MerchantQuestion, $this> Questions of the AI that nobody answered yet. */
+    public function openQuestions(): HasMany
+    {
+        return $this->hasMany(MerchantQuestion::class, 'conversation_id')->where('state', MerchantQuestion::OPEN);
     }
 
     /** @return HasMany<Message, $this> */

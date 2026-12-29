@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\Application\Conversations\Turns;
 
+use App\Application\Conversations\AiOutage;
 use App\Application\Conversations\ConversationAudit;
+use App\Application\Conversations\MerchantQuestions;
+use App\Application\Conversations\ServerTexts;
 use App\Application\Deliveries\Outbox;
 use App\Domain\Conversations\Enums\HandlingMode;
 use App\Domain\Conversations\Enums\InboxStatus;
 use App\Domain\Conversations\Enums\MessageOrigin;
+use App\Domain\Conversations\MessageParts;
 use App\Domain\Conversations\Models\Conversation;
+use App\Domain\Conversations\Models\MerchantQuestion;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Conversations\Turns\Turn;
 use App\Domain\Conversations\Turns\TurnResult;
@@ -17,7 +22,7 @@ use App\Domain\Conversations\Turns\TurnResult;
 /** The last check and the saving of an automatic reply, both while the conversation is locked. */
 final class TurnCommit
 {
-    public function __construct(private readonly Outbox $outbox) {}
+    public function __construct(private readonly Outbox $outbox, private readonly MerchantQuestions $questions) {}
 
     /** @return ?string Why the prepared answer must not be used. The chat may have changed while it was prepared. */
     public function refusal(Conversation $conversation, string $claim, Turn $turn): ?string
@@ -53,27 +58,62 @@ final class TurnCommit
     /** Saved, not sent: nothing here may claim that the customer has it. */
     public function saveReply(Conversation $conversation, Turn $turn, TurnResult $result): string
     {
+        $asked = $this->questions->save($conversation, $turn->throughMessageId, $result->questions);
+        $toTell = $result->announce ? [...$this->questions->untold($conversation), ...$asked] : $asked;
+        $text = $this->textOf($conversation, (string) $result->replyText, $result->announce && $toTell !== []);
+
         // The chat first: when the reply is skipped at once, the chat says why it waits.
+        $waits = $this->questions->hasOpen($conversation);
         $conversation->update([
             ...TurnQueue::none(),
+            ...($result->byAi ? AiOutage::none() : []),
             'answered_through_message_id' => $turn->throughMessageId,
-            'inbox_status' => InboxStatus::Open->value,
-            'waiting_reason' => null,
+            'inbox_status' => ($waits ? InboxStatus::WaitingMerchant : InboxStatus::Open)->value,
+            'waiting_reason' => $waits ? 'question_open' : null,
         ]);
-        $message = $this->outbox->add($conversation, MessageOrigin::Ai, (string) $result->replyText, [
-            'read_after_message_id' => $turn->afterMessageId,
-            'read_through_message_id' => $turn->throughMessageId,
-            'metadata' => $result->metadata,
-        ]);
-
-        ConversationAudit::write($conversation, 'ai.reply_saved', [
-            ...$result->metadata,
-            'message_id' => (int) $message->id,
-            'read_through_message_id' => $turn->throughMessageId,
-            'delivery_state' => $message->delivery->state->value,
-        ]);
+        if ($result->byAi) {
+            // The notice of an outage that is over, if it still waits.
+            $this->outbox->skipOutdated($conversation);
+        }
+        if ($text === '') {
+            return 'nothing_new_to_say';
+        }
+        $this->add($conversation, $turn, $text, $result->metadata, $toTell);
 
         return 'reply_saved';
+    }
+
+    private function textOf(Conversation $conversation, string $reply, bool $announce): string
+    {
+        if (! $announce) {
+            return $reply;
+        }
+        $language = ServerTexts::languageOf((int) $conversation->tenant_id, (int) $conversation->id);
+
+        return trim($reply."\n\n".ServerTexts::get(ServerTexts::QUESTION_PASSED_ON, $language));
+    }
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     * @param  list<MerchantQuestion>  $toTell
+     */
+    private function add(Conversation $conversation, Turn $turn, string $text, array $metadata, array $toTell): void
+    {
+        foreach (MessageParts::of($text) as $part) {
+            $message = $this->outbox->add($conversation, MessageOrigin::Ai, $part, [
+                'read_after_message_id' => $turn->afterMessageId,
+                'read_through_message_id' => $turn->throughMessageId,
+                'metadata' => $metadata,
+            ]);
+            ConversationAudit::write($conversation, 'ai.reply_saved', [
+                ...$metadata,
+                'message_id' => (int) $message->id,
+                'read_through_message_id' => $turn->throughMessageId,
+                'delivery_state' => $message->delivery->state->value,
+            ]);
+        }
+        // The sentence about the shop stands at the end.
+        $this->questions->told($toTell, $message);
     }
 
     private function drop(Conversation $conversation, Turn $turn, string $outcome): string

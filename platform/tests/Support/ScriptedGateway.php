@@ -25,7 +25,7 @@ final class ScriptedGateway implements AiGatewayContract
     /** @param  ?Closure(AiRequest): AiAnswer  $script */
     public static function install(?Closure $script = null): self
     {
-        $gateway = new self($script ?? static fn (): AiAnswer => AiAnswer::reply(['text' => 'An answer of the second provider.']));
+        $gateway = new self($script ?? static fn (): AiAnswer => AiAnswer::reply(['topic' => 'other', 'text' => 'An answer of the second provider.']));
         app()->instance(self::class, $gateway);
         config()->set('assistant.providers.'.self::NAME, ['gateway' => self::class, 'label' => 'Scripted', 'model' => 'scripted-1']);
 

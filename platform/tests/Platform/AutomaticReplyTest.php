@@ -270,7 +270,7 @@ class AutomaticReplyTest extends MessagingTestCase
             $this->scripted = ScriptedGateway::install(static function () use ($whileAnswering): AiAnswer {
                 $whileAnswering();
 
-                return AiAnswer::reply(['text' => 'An answer.']);
+                return AiAnswer::reply(['topic' => 'other', 'text' => 'An answer.']);
             });
         }
     }

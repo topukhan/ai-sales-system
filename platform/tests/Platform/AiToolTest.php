@@ -6,6 +6,7 @@ namespace Tests\Platform;
 
 use App\Application\Ai\AgentProfile;
 use App\Application\Ai\ToolRunner;
+use App\Application\Ai\Tools\AskMerchant;
 use App\Application\Ai\Tools\RequestHumanHandoff;
 use App\Domain\Ai\DTOs\ToolCall;
 use App\Domain\Ai\DTOs\ToolContext;
@@ -16,13 +17,14 @@ use App\Domain\Ai\Services\ForbiddenTools;
 use App\Domain\Catalog\Models\Product;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\HandoffEpisode;
+use App\Domain\Conversations\Models\MerchantQuestion;
 
 /** Every tool is plain code: here a person calls it, with no AI and automatic replies off. */
 class AiToolTest extends MessagingTestCase
 {
     public function test_the_sales_profile_offers_these_tools_and_each_is_covered_here(): void
     {
-        $this->assertSame(['searchCatalog', 'getProductDetails', 'requestHumanHandoff'], array_keys(AgentProfile::sales()->tools));
+        $this->assertSame(['searchCatalog', 'getProductDetails', 'askMerchant', 'requestHumanHandoff'], array_keys(AgentProfile::sales()->tools));
     }
 
     public function test_search_gives_code_name_price_availability_and_the_number_of_matches(): void
@@ -54,6 +56,22 @@ class AiToolTest extends MessagingTestCase
         $this->assertSame(['details', 'price not set', 'Cotton.'], [$details->code, $details->data['price'], $details->data['description']]);
         $this->assertEquals($this->tool('getProductDetails', ['product_id' => 999999999]), $foreign = $this->tool('getProductDetails', ['product_id' => $other['product']->id]));
         $this->assertSame([false, 'not_found', []], [$foreign->ok, $foreign->code, $foreign->data]);
+    }
+
+    public function test_a_person_can_record_a_question_for_the_shop_with_the_tool(): void
+    {
+        $this->messenger(self::says('ann', 'mid.1'))->assertOk();
+        $chat = (int) Conversation::query()->sole()->id;
+        $other = $this->seedTenantFixture('other');
+        $foreign = new ToolContext($this->a['tenant']->id, $this->a['shop']->id, $other['conversation']->id, ToolCaller::Person);
+
+        $this->assertSame('not_found', app(AskMerchant::class)->run($foreign, ['question' => 'Is it warm?'])->code);
+        $this->assertSame('invalid_arguments', $this->tool('askMerchant', ['question' => '  '], $chat)->code);
+        $this->assertSame('question_saved', $this->tool('askMerchant', ['question' => 'Is it warm?'], $chat)->code);
+        $this->assertSame('already_open', $this->tool('askMerchant', ['question' => 'is it  WARM?'], $chat)->code);
+
+        $this->assertSame([[$chat, 'Is it warm?', 'open']], MerchantQuestion::query()->toBase()->get()
+            ->map(static fn (object $q): array => [(int) $q->conversation_id, $q->question, $q->state])->all());
     }
 
     public function test_a_person_can_hand_a_chat_over_with_the_tool(): void

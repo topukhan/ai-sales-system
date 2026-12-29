@@ -34,6 +34,9 @@ return new class extends Migration
             $table->string('locale', 16)->default('bn');
             $table->string('timezone', 64)->default('Asia/Dhaka');
             $table->string('status', 32)->default('active');
+            // The last failure of the shop's AI, as a fixed code, until an answer succeeds or the key is changed.
+            $table->string('ai_failure_code', 64)->nullable();
+            $table->timestamp('ai_failing_since')->nullable();
             $table->timestamps();
 
             $table->unique(['id', 'tenant_id'], 'uq_shops_id_tenant');

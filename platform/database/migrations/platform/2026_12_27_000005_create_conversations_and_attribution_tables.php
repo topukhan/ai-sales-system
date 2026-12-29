@@ -37,6 +37,11 @@ return new class extends Migration
             $table->unsignedSmallInteger('turn_attempts')->default(0);
             // When the scheduler looks after this turn. Null: there is none.
             $table->timestamp('turn_next_check_at')->nullable();
+            // The AI cannot answer this chat: since when, why, and how often it failed. The ID names the one notice.
+            $table->char('ai_outage_id', 36)->nullable();
+            $table->string('ai_outage_reason', 64)->nullable();
+            $table->timestamp('ai_outage_since')->nullable();
+            $table->unsignedSmallInteger('ai_outage_failures')->default(0);
             $table->timestamps();
 
             $table->unique(['id', 'tenant_id'], 'uq_conv_id_tenant');

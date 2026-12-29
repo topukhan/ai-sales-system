@@ -24,7 +24,7 @@ class AiProviderTest extends AiTestCase
         config()->push('assistant.profiles.sales.tools', ShopHoursTool::class);
         $gateway = ScriptedGateway::install(static fn (AiRequest $request): AiAnswer => $request->rounds === []
             ? AiAnswer::calls([new ToolCall('shopHours', [])])
-            : AiAnswer::reply(['text' => "We are open {$request->rounds[0][0]->result->data['hours']}."]));
+            : AiAnswer::reply(['topic' => 'other', 'text' => "We are open {$request->rounds[0][0]->result->data['hours']}."]));
         $this->save(['provider' => ScriptedGateway::NAME, 'api_key' => 'fake-second-key-01'])->assertOk();
 
         $this->customerSays('When are you open?');

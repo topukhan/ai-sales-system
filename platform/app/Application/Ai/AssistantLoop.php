@@ -9,17 +9,19 @@ use App\Domain\Ai\DTOs\AiAnswer;
 use App\Domain\Ai\DTOs\AiCredentials;
 use App\Domain\Ai\DTOs\AiMessage;
 use App\Domain\Ai\DTOs\AiRequest;
+use App\Domain\Ai\DTOs\LoopAnswer;
 use App\Domain\Ai\DTOs\ToolCall;
 use App\Domain\Ai\DTOs\ToolContext;
 use App\Domain\Ai\DTOs\ToolExchange;
 use App\Domain\Ai\DTOs\ToolResult;
 use App\Domain\Ai\Enums\AiFailure;
+use App\Domain\Ai\Enums\RefusalReason;
+use App\Domain\Ai\Enums\ReplyTopic;
 use App\Domain\Ai\Exceptions\AiFailedException;
-use App\Domain\Conversations\Turns\TurnResult;
 
 /**
- * Ask, run the tools, ask again, until the model answers. At most ROUNDS rounds of tools and one time limit for all
- * of it. No database transaction is open here.
+ * Ask, run the tools, ask again, until the model answers with something that may be sent. At most ROUNDS rounds of
+ * tools, one more try after a refused answer, and one time limit for all of it. No database transaction is open here.
  */
 final class AssistantLoop
 {
@@ -35,44 +37,70 @@ final class AssistantLoop
 
     /**
      * @param  list<AiMessage>  $messages
-     * @return TurnResult A reply that nothing has checked yet, or a handover the model asked for.
      *
      * @throws AiFailedException
      */
-    public function run(AgentProfile $profile, string $system, array $messages, AiCredentials $credentials, ToolContext $context): TurnResult
+    public function run(AgentProfile $profile, string $system, array $messages, AiCredentials $credentials, ToolContext $context, ReplyReview $review): LoopAnswer
     {
         $deadline = hrtime(true) + $this->settings->aiTurnSeconds() * 1_000_000_000;
         $gateway = $this->providers->gateway($credentials->provider);
-        $rounds = [];
-        for ($round = 0; $round <= self::ROUNDS; $round++) {
+        $rounds = $questions = [];
+        $toolRounds = 0;
+        $wasRefused = false;
+        while (true) {
             $left = ($deadline - hrtime(true)) / 1_000_000_000;
             if ($left <= 0.1) {
-                throw new AiFailedException(AiFailure::ProviderUnavailable);
+                // No time for another try: what was refused stays refused.
+                return $wasRefused ? LoopAnswer::refused($questions) : throw new AiFailedException(AiFailure::ProviderUnavailable);
             }
-            $answer = $gateway->answer(new AiRequest($system, $messages, $profile->definitions(), $profile->prompt->answer(), $rounds, $credentials, $left, $round === self::ROUNDS));
+            $answer = $gateway->answer(new AiRequest($system, $messages, $profile->definitions(), $profile->prompt->answer(), $rounds, $credentials, $left, $toolRounds === self::ROUNDS));
+
             if ($answer->reply !== null) {
-                return $this->reply($profile, $answer);
+                [$topic, $text] = $this->read($profile, $answer);
+                $reason = $topic->isWrittenByAi() ? $review->refusal($text, $rounds) : null;
+                if ($reason === null) {
+                    return LoopAnswer::reply($topic, $text, $questions);
+                }
+                $review->record($reason, $topic);
+                if ($wasRefused) {
+                    return LoopAnswer::refused($questions);
+                }
+                $wasRefused = true;
+                $rounds[] = $this->refusalOf($profile, $answer, $reason);
+
+                continue;
             }
-            if ($round === self::ROUNDS) {
-                break;
+            if ($toolRounds === self::ROUNDS) {
+                $review->record(RefusalReason::ToolRounds, null);
+
+                return LoopAnswer::refused($questions);
             }
+            $toolRounds++;
             $rounds[] = $exchanges = $this->runCalls($profile, $context, $answer->calls);
+            $questions = [...$questions, ...$this->questionsIn($exchanges)];
             $handoff = $this->handoff($exchanges);
             if ($handoff !== null) {
                 return $handoff;
             }
         }
-
-        throw new AiFailedException(AiFailure::TooManyToolRounds);
     }
 
-    private function reply(AgentProfile $profile, AiAnswer $answer): TurnResult
+    /** @return array{ReplyTopic, string} */
+    private function read(AgentProfile $profile, AiAnswer $answer): array
     {
         if (! $profile->prompt->answer()->rules->accepts($answer->reply)) {
             throw new AiFailedException(AiFailure::AnswerUnusable);
         }
 
-        return TurnResult::reply(trim($answer->reply['text']));
+        return [ReplyTopic::from($answer->reply['topic']), trim($answer->reply['text'])];
+    }
+
+    /** @return list<ToolExchange> The answer of the model, with why it was not sent. */
+    private function refusalOf(AgentProfile $profile, AiAnswer $answer, RefusalReason $reason): array
+    {
+        $calls = $answer->replyCalls ?: [new ToolCall($profile->prompt->answer()->name, $answer->reply)];
+
+        return array_map(static fn (ToolCall $call): ToolExchange => new ToolExchange($call, ToolResult::refused($reason->value)), $calls);
     }
 
     /**
@@ -94,8 +122,20 @@ final class AssistantLoop
         return $exchanges;
     }
 
+    /**
+     * @param  list<ToolExchange>  $exchanges
+     * @return list<string>
+     */
+    private function questionsIn(array $exchanges): array
+    {
+        return array_values(array_map(
+            static fn (ToolExchange $exchange): string => $exchange->call->arguments['question'],
+            array_filter($exchanges, static fn (ToolExchange $exchange): bool => $exchange->result->code === 'question_noted'),
+        ));
+    }
+
     /** @param  list<ToolExchange>  $exchanges */
-    private function handoff(array $exchanges): ?TurnResult
+    private function handoff(array $exchanges): ?LoopAnswer
     {
         foreach ($exchanges as $exchange) {
             if ($exchange->result->code === 'source_unavailable') {
@@ -104,7 +144,7 @@ final class AssistantLoop
         }
         foreach ($exchanges as $exchange) {
             if ($exchange->result->code === 'handoff_requested') {
-                return TurnResult::handoff($exchange->result->data['reason']);
+                return LoopAnswer::handoff($exchange->result->data['reason']);
             }
         }
 

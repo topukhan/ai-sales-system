@@ -51,6 +51,8 @@ export interface ShopSetup {
   channels: Channel[];
   ai_key: SecretPreview & { provider: string; model: string | null };
   ai_providers: AiProvider[];
+  /** The last failure of the shop's AI, until an answer succeeds or the key is changed. */
+  ai_failure: { message: string; since: string } | null;
   status: StatusRow[];
   /** Whole sentences from the server. Empty when it works. */
   server_problems: string[];

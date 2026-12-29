@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { send } from '../api';
 import { useForm } from '../useForm';
 import MessageItem from './MessageItem.vue';
+import QuestionList from './QuestionList.vue';
 import ReplyForm from './ReplyForm.vue';
 import { adLabel, reasonLabels, statusLabel } from './labels';
 import type { ConversationDetail } from './types';
@@ -27,6 +28,14 @@ function change(path: 'status' | 'assign', body: Record<string, unknown>, done: 
   });
 }
 
+function retry(): Promise<void> {
+  return submit(async () => {
+    const { retrying } = await send<{ retrying: boolean }>('POST', `${props.chatUrl}/retry`);
+    emit('changed');
+    return retrying ? 'The AI tries again.' : 'There is nothing to try again now.';
+  });
+}
+
 function assign(event: Event): Promise<void> {
   const { value } = event.target as HTMLSelectElement;
   return change('assign', { assigned_user_id: value === '' ? null : Number(value) }, 'Assignment changed.');
@@ -48,6 +57,7 @@ function assign(event: Event): Promise<void> {
           <option value="">Nobody</option>
           <option v-for="person in detail.authorized_assignees" :key="person.user_id" :value="person.user_id">{{ person.name }} ({{ person.role }})</option>
         </select>
+        <button v-if="chat.can_retry" type="button" class="min-h-11 rounded bg-slate-900 px-3 py-1 text-white disabled:opacity-50 md:min-h-0" :disabled="busy" @click="retry">Try again</button>
         <button v-if="!isHuman && !isClosed" type="button" class="rounded border px-2 py-1" :disabled="busy" @click="change('status', { status: 'human' }, 'You answer this chat now.')">Take over</button>
         <button v-if="isHuman || isClosed" type="button" class="rounded border px-2 py-1" :disabled="busy" @click="change('status', { status: 'open' }, 'The chat is open and with the AI.')">{{ isClosed ? 'Open again' : 'Give back to the AI' }}</button>
         <button v-if="!isClosed" type="button" class="rounded border px-2 py-1" :disabled="busy" @click="change('status', { status: 'closed' }, 'The chat is closed.')">Close</button>
@@ -56,6 +66,8 @@ function assign(event: Event): Promise<void> {
 
     <p v-if="problem" role="alert" class="text-sm text-red-700">{{ problem }}</p>
     <p v-if="notice" role="status" class="text-sm text-emerald-800">{{ notice }}</p>
+
+    <QuestionList :questions="detail.questions" :chat-url="chatUrl" @saved="$emit('changed')" />
 
     <div ref="list" class="max-h-96 space-y-2 overflow-y-auto rounded border bg-slate-50 p-2" tabindex="0" role="log" aria-label="Messages">
       <p v-if="!detail.messages.length" class="text-sm text-slate-600">No messages yet.</p>

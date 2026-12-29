@@ -16,6 +16,13 @@ const WAITING: Record<string, string> = {
   window_closed: 'A message was not sent, because the customer last wrote more than 24 hours ago.',
   channel_off: 'A message was not sent, because the channel is switched off.',
   channel_cannot_send: 'This channel cannot send messages yet.',
+  question_open: 'A question of the customer waits for your answer.',
+  ai_key_refused: 'The AI cannot answer: the provider refused the key. Check it on the setup page.',
+  ai_model_unknown: 'The AI cannot answer: the provider does not know the model. Check it on the setup page.',
+  ai_limit_reached: 'The AI cannot answer: the limit of your AI key is reached.',
+  ai_provider_unavailable: 'The AI cannot answer: the provider did not answer.',
+  ai_answer_unusable: 'The AI cannot answer: what it returned could not be used.',
+  catalog_source_unavailable: 'The AI cannot answer: the products could not be read from your source.',
 };
 
 const HANDOFF: Record<string, string> = {
@@ -26,15 +33,7 @@ const HANDOFF: Record<string, string> = {
   complaint: 'The customer complains.',
   refund: 'The customer asks about a refund.',
   wants_to_order: 'The customer wants to order or pay.',
-  unknown_question: 'The AI did not know the answer.',
-  output_guard_rejected: 'The answer of the AI was not safe to send.',
-  catalog_source_unavailable: 'The products could not be read.',
-  ai_key_refused: 'The AI provider refused the key. Check it on the setup page.',
-  ai_model_unknown: 'The AI provider does not know this model. Check it on the setup page.',
-  ai_limit_reached: 'The limit of your AI key is reached.',
-  ai_provider_unavailable: 'The AI provider did not answer.',
-  ai_answer_unusable: 'The answer of the AI could not be used.',
-  ai_tool_rounds: 'The AI did not come to an answer.',
+  order_status: 'The customer asks about an order.',
 };
 
 const APOLOGY: Record<ApologyStatus, string> = {
@@ -63,6 +62,8 @@ const waitingLabel = (chat: ConversationSummary): string => (chat.waiting_reason
 /** One line for each thing somebody should know before opening the chat. */
 export const reasonLabels = (chat: ConversationSummary): string[] => [
   waitingLabel(chat),
+  // After a first failure the chat does not wait for anybody yet.
+  chat.ai_outage_reason !== null && chat.waiting_reason !== chat.ai_outage_reason ? 'The AI could not answer yet. It tries again.' : '',
   chat.handoff_reason === null ? '' : HANDOFF[chat.handoff_reason] ?? 'The AI passed it to a person.',
   APOLOGY[chat.timeout_apology_status],
 ].filter((text) => text !== '');

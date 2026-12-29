@@ -6,6 +6,7 @@ namespace Tests\Support;
 
 use App\Models\User;
 use RuntimeException;
+use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 
 /** A person who logs in and sends requests from a separate PHP process, with a separate database connection. */
@@ -13,12 +14,15 @@ final class RequestProcess
 {
     private readonly Process $process;
 
-    /** @param  list<array{string, string, array<string, mixed>}>  $requests  [method, uri, data], sent after logging in. */
-    public function __construct(User $user, array $requests)
+    /**
+     * @param  list<array{string, string, array<string, mixed>}>  $requests  [method, uri, data], sent after logging in.
+     * @param  array<string, string>  $environment
+     */
+    public function __construct(User $user, array $requests, ?string $dieAt = null, array $environment = [])
     {
         $login = ['POST', '/login', ['email' => $user->email, 'password' => 'secret1234']];
 
-        $this->process = new Process([PHP_BINARY, __DIR__.'/send-requests.php', json_encode([$login, ...$requests], JSON_THROW_ON_ERROR)], base_path(), AppProcess::environment());
+        $this->process = new Process([PHP_BINARY, __DIR__.'/send-requests.php', json_encode([$login, ...$requests], JSON_THROW_ON_ERROR), (string) $dieAt], base_path(), [...AppProcess::environment(), ...$environment]);
         $this->process->setTimeout(60);
         $this->process->start();
     }
@@ -45,6 +49,18 @@ final class RequestProcess
         }
 
         return $last;
+    }
+
+    /** @return bool True when the process was killed, and did not end by itself. */
+    public function wasKilled(): bool
+    {
+        try {
+            $this->process->wait();
+        } catch (ProcessSignaledException $e) {
+            return $e->getSignal() === SIGKILL;
+        }
+
+        return false;
     }
 
     public function stop(): void

@@ -20,7 +20,7 @@ use App\Domain\Conversations\Models\Conversation;
 final class RequestHumanHandoff implements Tool
 {
     /** Fixed, so that no text of the model or the customer becomes the stored reason. */
-    private const REASONS = ['asked_for_person', 'complaint', 'refund', 'wants_to_order', 'unknown_question'];
+    private const REASONS = ['asked_for_person', 'complaint', 'refund', 'wants_to_order'];
 
     public function __construct(private readonly ChatLock $chats, private readonly Handoffs $handoffs) {}
 

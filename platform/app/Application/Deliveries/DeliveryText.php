@@ -36,11 +36,16 @@ final class DeliveryText
             DeliveryState::FailedRetryable => "Not sent yet. It is tried again.{$because}",
             DeliveryState::Unknown => "Nobody knows if this arrived. Look in the channel's own inbox before you send it again.",
             DeliveryState::FailedPermanent => "Not sent.{$because}",
-            DeliveryState::Skipped => 'Not sent: '.(self::SKIPPED[$delivery->reason] ?? $delivery->reason),
+            DeliveryState::Skipped => self::skipped((string) $delivery->reason),
             DeliveryState::Sent => 'Sent',
             DeliveryState::Delivered => 'Delivered',
             DeliveryState::Read => 'Read',
         }];
+    }
+
+    public static function skipped(string $reason): string
+    {
+        return 'Not sent: '.(self::SKIPPED[$reason] ?? $reason);
     }
 
     private static function waiting(?Channel $channel): string

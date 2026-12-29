@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Conversations\Turns;
 
+use App\Application\Conversations\AiOutage;
 use App\Application\Conversations\ChatLock;
 use App\Application\Conversations\ConversationAudit;
 use App\Application\Conversations\Handoffs;
@@ -34,6 +35,7 @@ final class ConversationTurns
         private readonly Outbox $outbox,
         private readonly ChatLock $chats,
         private readonly MessagingSettings $settings,
+        private readonly AiOutage $outages,
     ) {}
 
     /** @return string What happened, for tests and the command line. */
@@ -109,7 +111,10 @@ final class ConversationTurns
         if ($refusal !== null) {
             return $refusal;
         }
-        if ($result->replyText !== null) {
+        if ($result->failure !== null) {
+            return $this->outages->failed($conversation, $result->failure);
+        }
+        if ($result->isAnswer()) {
             return $this->commit->saveReply($conversation, $turn, $result);
         }
         if ($result->handoffReason === null) {

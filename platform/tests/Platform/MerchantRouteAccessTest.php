@@ -7,6 +7,8 @@ namespace Tests\Platform;
 use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Catalog\Models\CatalogImport;
 use App\Domain\Catalog\Models\ProductSource;
+use App\Domain\Conversations\Models\MerchantQuestion;
+use App\Domain\Conversations\Models\Message;
 use App\Domain\Orders\Models\DeliveryZone;
 use App\Domain\Orders\Models\OrderPaymentSubmission;
 use App\Domain\Tenancy\Models\Shop;
@@ -81,6 +83,8 @@ class MerchantRouteAccessTest extends PlatformTestCase
             "PATCH {$shop}/inbox/conversations/{conversation}/assign" => ['assigned_user_id' => null],
             "PATCH {$shop}/inbox/conversations/{conversation}/status" => ['status' => 'human'],
             "POST {$shop}/inbox/conversations/{conversation}/replies" => ['body' => 'Hello'],
+            "POST {$shop}/inbox/conversations/{conversation}/questions/{question}/answer" => ['answer' => 'Yes.'],
+            "POST {$shop}/inbox/conversations/{conversation}/retry" => [],
             "GET {$shop}/conversations/{conversation}" => [],
             "GET {$shop}/orders" => [],
             "POST {$shop}/orders" => [
@@ -240,6 +244,14 @@ class MerchantRouteAccessTest extends PlatformTestCase
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'name' => 'External', 'authority_mode' => 'external_api',
         ]);
         $a['conversation']->update(['handling_mode' => 'human']);
+        $message = Message::query()->create([
+            'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id,
+            'channel_id' => $a['channel']->id, 'role' => 'customer', 'body' => 'Is it warm?',
+        ]);
+        $a['question'] = MerchantQuestion::query()->create([
+            'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id,
+            'message_id' => $message->id, 'question' => 'Is it warm?', 'state' => 'open',
+        ]);
         $a['submission'] = OrderPaymentSubmission::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'order_id' => $a['order']->id, 'method' => 'bkash',
         ]);

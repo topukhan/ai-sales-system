@@ -26,7 +26,7 @@ final class SetupStatus
         'cod_fee' => ['Cash-on-delivery fee', 'Cash on delivery is available and costs the customer nothing extra.', null],
         'free_delivery' => ['Free-delivery limit', 'No order gets free delivery, whatever its total.', null],
         'advance_rule' => ['Advance payment', 'Off. Cash-on-delivery orders do not wait for a payment.', null],
-        'refund_policy' => ['Refund policy', 'Questions with the word "refund" go to a person. The AI may answer others, such as those in Bangla, without a policy.', null],
+        'refund_policy' => ['Refund policy', 'Questions about refunds and returns go to a person.', null],
         'handoff_timeout' => ['Reply time limit', 'No apology is sent when a person takes long to reply.', null],
         'ai_key' => ['AI key', 'The AI is off. People handle the chats.', 'AI replies'],
     ];

@@ -129,12 +129,15 @@ return new class extends Migration
             $table->unsignedBigInteger('read_through_message_id')->nullable();
             $table->string('channel_message_id', 191)->collation('utf8mb4_bin')->nullable();
             $table->string('client_message_id', 191)->nullable();
+            // Set on the answer of a person to a question of the AI.
+            $table->unsignedBigInteger('answers_question_id')->nullable();
             $table->json('metadata')->nullable();
             $table->timestamps();
 
             $table->unique(['id', 'tenant_id'], 'uq_msg_id_tenant');
             $table->unique(['tenant_id', 'channel_id', 'channel_message_id'], 'uq_msg_ch_dedup');
             $table->unique(['conversation_id', 'client_message_id'], 'uq_msg_client_dedup');
+            $table->unique('answers_question_id', 'uq_msg_answer');
             $table->index(['tenant_id', 'shop_id', 'conversation_id'], 'idx_msg_lookup');
             $table->index(['conversation_id', 'sent_at_ms', 'id'], 'idx_msg_order');
             $table->foreign(['conversation_id', 'tenant_id'], 'fk_msg_conv_tenant')

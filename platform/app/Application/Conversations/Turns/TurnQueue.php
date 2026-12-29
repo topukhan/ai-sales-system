@@ -8,6 +8,7 @@ use App\Application\Conversations\Jobs\AnswerConversationJob;
 use App\Application\Messaging\MessagingSettings;
 use App\Application\Messaging\WorkFailed;
 use App\Domain\Conversations\Models\Conversation;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -44,6 +45,11 @@ final class TurnQueue
         } catch (Throwable $e) {
             report(WorkFailed::during('Queueing a reply (the scheduler will do it)', $e));
         }
+    }
+
+    public function pushAfterCommit(Conversation $conversation): void
+    {
+        DB::afterCommit(fn () => $this->push($conversation));
     }
 
     /** @return array<string, null|int> The values of a chat without a turn. */

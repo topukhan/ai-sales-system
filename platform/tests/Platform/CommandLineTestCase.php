@@ -28,6 +28,7 @@ abstract class CommandLineTestCase extends TestCase
         'conversation_slots', 'conversations', 'customers', 'delivery_zones', 'handoff_episodes', 'membership_shop_scopes',
         'message_deliveries', 'messages', 'order_items', 'order_payment_submissions', 'orders', 'product_sources', 'product_variants', 'products',
         'server_heartbeats', 'shop_policies', 'shops', 'system_audit_logs', 'tenant_invitations', 'tenant_memberships', 'tenants', 'tool_calls',
+        'merchant_questions',
         'webhook_events',
     ];
 

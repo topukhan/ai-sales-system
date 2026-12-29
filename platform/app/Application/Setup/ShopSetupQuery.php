@@ -37,6 +37,7 @@ final class ShopSetupQuery
                 ->map(self::channel(...))->all(),
             'ai_key' => [...$this->aiKey->preview($tenantId, $shopId), 'model' => $this->aiKey->model($tenantId, $shopId)],
             'ai_providers' => $this->providers->all(),
+            'ai_failure' => AiFailureText::of($shop),
             'status' => $this->status->for($tenantId, $shopId),
             'server_problems' => $this->heartbeats->problems(),
         ];

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Deliveries;
 
+use App\Application\Conversations\AiOutage;
 use App\Application\Conversations\ConversationAudit;
 use App\Application\Conversations\Handoffs;
 use App\Application\Conversations\NewChats;
@@ -39,6 +40,7 @@ final class OutsideAnswers
         if ($isAllAnswered && $chat->inbox_status !== InboxStatus::Closed->value) {
             $chat->update([
                 ...TurnQueue::none(),
+                ...AiOutage::none(),
                 'answered_through_message_id' => max($read, (int) $chat->answered_through_message_id),
                 'inbox_status' => InboxStatus::WaitingCustomer->value,
                 'waiting_reason' => null,

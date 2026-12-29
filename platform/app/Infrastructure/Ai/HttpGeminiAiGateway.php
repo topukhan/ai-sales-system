@@ -82,6 +82,6 @@ final class HttpGeminiAiGateway implements AiGatewayContract
         }
         $isFinal = array_diff(array_column($calls, 'name'), [$answerForm]) === [];
 
-        return $isFinal ? AiAnswer::reply($calls[0]->arguments) : AiAnswer::calls($calls);
+        return $isFinal ? AiAnswer::reply($calls[0]->arguments, $calls) : AiAnswer::calls($calls);
     }
 }

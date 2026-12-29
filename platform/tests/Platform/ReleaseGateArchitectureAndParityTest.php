@@ -136,7 +136,7 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
                 'handling_mode' => 'ai', 'inbox_status' => 'open', 'conversation_mode' => 'browsing',
             ]);
 
-            $gemini->plan(FakeGemini::reply("{$a['product']->name} is available."), FakeGemini::calls(['requestHumanHandoff', ['reason' => 'unknown_question']]));
+            $gemini->plan(FakeGemini::reply("{$a['product']->name} is available."), FakeGemini::calls(['requestHumanHandoff', ['reason' => 'asked_for_person']]));
 
             // 1. Browse via the shared turn of the AI
             Message::query()->create([

@@ -17,13 +17,13 @@ class HandoffMessagesTest extends MessagingTestCase
 
     private const APOLOGY = 'Sorry for the wait. Our team has your message and will reply as soon as possible.';
 
-    /** @return array<string, array{string, string}> What the customer wrote, and how the notice begins. */
+    /** @return array<string, array{string, string, string}> What the customer wrote, how the notice begins, and why. */
     public static function languages(): array
     {
         return [
-            'English' => ['What is your refund policy?', self::NOTICE],
-            'Bangla' => ['প্রোডাক্ট খারাপ, refund চাই', 'ঠিক আছে, দোকানের একজন মানুষ'],
-            'Bangla in Latin letters' => ['refund lagbe bhai', 'Thik ache, dokaner ekjon manush'],
+            'English' => ['What is your refund policy?', self::NOTICE, 'policy_missing'],
+            'Bangla' => ['প্রোডাক্ট খারাপ, refund চাই', 'ঠিক আছে, দোকানের একজন মানুষ', 'complaint'],
+            'Bangla in Latin letters' => ['refund lagbe bhai', 'Thik ache, dokaner ekjon manush', 'refund_ambiguous'],
         ];
     }
 
@@ -36,7 +36,7 @@ class HandoffMessagesTest extends MessagingTestCase
     }
 
     #[DataProvider('languages')]
-    public function test_a_chat_that_the_ai_hands_over_gets_one_notice_in_the_language_of_the_customer(string $text, string $notice): void
+    public function test_a_chat_that_the_ai_hands_over_gets_one_notice_in_the_language_of_the_customer(string $text, string $notice, string $reason): void
     {
         config()->set('messaging.auto_reply', 'ai');
         $this->messenger(self::says('ann', 'mid.1', $text))->assertOk();
@@ -49,7 +49,7 @@ class HandoffMessagesTest extends MessagingTestCase
         $this->assertStringStartsWith($notice, $this->meta->texts()[0]);
         $this->assertSame([['sent'], ['human', 'waiting_merchant', null]], [$this->states(), $this->summary()]);
         $this->assertSame('system', $this->chat()['messages'][1]['role']);
-        $this->assertSame('policy_missing', $this->chat()['conversation']['handoff_reason']);
+        $this->assertSame($reason, $this->chat()['conversation']['handoff_reason']);
     }
 
     public function test_every_handover_has_a_notice_of_its_own(): void

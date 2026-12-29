@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 /*
  * Runs one visitor's requests through the HTTP kernel in a process and database connection of its own.
- * Argument 1: JSON list of [method, uri, data]. Output: JSON list of {status, body}. Used by RequestProcess.
+ * Argument 1: JSON list of [method, uri, data], argument 2: where to die, or empty. Output: JSON list of {status, body}. Used by RequestProcess.
  */
 
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
+use Tests\Support\DiesAt;
 
 require __DIR__.'/../../vendor/autoload.php';
 
 $app = require __DIR__.'/../../bootstrap/app.php';
 $kernel = $app->make(Kernel::class);
+// A point of DiesAt, or nothing.
+($argv[2] ?? '') === '' || $app->booted(static fn () => DiesAt::point($app, $argv[2]));
 $cookies = [];
 $answers = [];
 

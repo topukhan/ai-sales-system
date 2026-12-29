@@ -21,6 +21,7 @@ final class ChatSummary
             'customer:id,display_name,normalized_phone',
             'channelIdentity:id,external_user_id',
             'assignee:id,name',
+            'openQuestions:id,conversation_id',
             'handoffEpisodes' => static fn ($q) => $q->whereNull('resolved_at')->orderByDesc('id'),
         ];
     }
@@ -58,12 +59,22 @@ final class ChatSummary
             'assigned_user_id' => $conversation->assigned_user_id !== null ? (int) $conversation->assigned_user_id : null,
             'assigned_to' => $conversation->assignee?->name,
             'waiting_reason' => $conversation->waiting_reason,
+            'ai_outage_reason' => $conversation->ai_outage_reason,
+            'open_questions' => $conversation->openQuestions->count(),
+            'can_retry' => self::canRetry($conversation),
             'handoff_reason' => $episode?->reason,
             'takeover_status' => self::takeoverStatus($conversation, $episode),
             'timeout_apology_status' => self::apologyStatus($episode, $apology),
             'last_customer_message_at' => $conversation->last_customer_message_at?->toIso8601String(),
             'updated_at' => $conversation->updated_at?->toIso8601String(),
         ];
+    }
+
+    /** The AI may have something to answer that it could not. */
+    private static function canRetry(Conversation $conversation): bool
+    {
+        return $conversation->handling_mode === 'ai' && $conversation->inbox_status !== 'closed'
+            && ($conversation->ai_outage_id !== null || in_array($conversation->waiting_reason, ['reply_failed', 'ai_key_missing'], true));
     }
 
     private static function takeoverStatus(Conversation $conversation, ?HandoffEpisode $episode): string

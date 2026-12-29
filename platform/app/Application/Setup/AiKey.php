@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Setup;
 
 use App\Application\Ai\AiProviders;
+use App\Application\Ai\ShopAiHealth;
 use App\Domain\Tenancy\Enums\Permission;
 use App\Domain\Tenancy\Models\AiProviderConfig;
 use App\Domain\Tenancy\SecretPreview;
@@ -12,7 +13,11 @@ use App\Domain\Tenancy\SecretPreview;
 /** The merchant's own AI key. Any key is stored as it is: free or paid makes no difference here. */
 final class AiKey
 {
-    public function __construct(private readonly SetupChange $change, private readonly AiProviders $providers) {}
+    public function __construct(
+        private readonly SetupChange $change,
+        private readonly AiProviders $providers,
+        private readonly ShopAiHealth $health,
+    ) {}
 
     /** @param  array<string, mixed>  $data  The provider saved here is the one the shop uses from now on. */
     public function update(ShopActor $actor, array $data): void
@@ -23,6 +28,7 @@ final class AiKey
 
             if ($data['remove_api_key'] ?? false) {
                 if ($config->delete()) {
+                    $this->health->clear($actor->tenantId, $actor->shopId);
                     $this->change->audit($actor, 'ai_key.removed', 'ai_provider_config', $config, ['changed_fields' => ['api_key']]);
                 }
 
@@ -38,6 +44,10 @@ final class AiKey
             // The audit row names the provider only when the shop changed it.
             $fields = ['encrypted_api_key' => 'api_key', 'model' => 'model'] + ($hadAnother ? ['is_active' => 'provider'] : []);
             $rotated = $config->isDirty('encrypted_api_key') ? ['rotated_at' => now()] : [];
+            // What failed with the old settings says nothing about the new ones.
+            if ($config->isDirty(['encrypted_api_key', 'model']) || $hadAnother) {
+                $this->health->clear($actor->tenantId, $actor->shopId);
+            }
             $this->change->save($actor, 'ai_key.saved', 'ai_provider_config', $config, $fields, $rotated);
         });
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Deliveries;
 
+use App\Application\Conversations\AiOutage;
 use App\Application\Messaging\AutoReply;
 use App\Application\Messaging\MessagingSettings;
 use App\Domain\Channels\Enums\ChannelConnection;
@@ -43,6 +44,12 @@ final class DeliveryCheck
         return $outdated ?? $this->channelRefusal($chat, $delivery->channel);
     }
 
+    /** @return ?string Why the channel would not take a message of a person now. */
+    public function channelRefusalFor(Conversation $chat, Channel $channel): ?string
+    {
+        return $channel->belongsToMeta() ? $this->channelRefusal($chat, $channel) : null;
+    }
+
     private function outdated(Conversation $chat, Message $reply): ?string
     {
         return match (true) {
@@ -59,12 +66,15 @@ final class DeliveryCheck
 
     /**
      * With automatic replies off nothing leaves on its own, our own texts included. Otherwise facts are sent whatever
-     * happens in the chat. Only an apology for the wait makes no sense once the wait is over.
+     * happens in the chat. Only an apology or the notice of an outage makes no sense once the wait is over.
      */
     private function needless(Conversation $chat, Message $fact): ?string
     {
         if ($this->settings->autoReply() === AutoReply::Off) {
             return 'auto_reply_off';
+        }
+        if (($fact->metadata['kind'] ?? null) === AiOutage::NOTICE) {
+            return $chat->ai_outage_id === $fact->metadata['outage_id'] ? null : 'wait_is_over';
         }
         if (($fact->metadata['kind'] ?? null) !== HandoffEpisode::APOLOGY) {
             return null;

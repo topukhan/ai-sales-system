@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Application\Ai\Tools\AskMerchant;
 use App\Application\Ai\Tools\GetProductDetails;
 use App\Application\Ai\Tools\RequestHumanHandoff;
 use App\Application\Ai\Tools\SearchCatalog;
@@ -16,7 +17,7 @@ return [
 
     // What the AI may do, per profile.
     'profiles' => [
-        'sales' => ['tools' => [SearchCatalog::class, GetProductDetails::class, RequestHumanHandoff::class]],
+        'sales' => ['tools' => [SearchCatalog::class, GetProductDetails::class, AskMerchant::class, RequestHumanHandoff::class]],
     ],
 
     // A server on this computer that stands in for Gemini. See GeminiAddress.

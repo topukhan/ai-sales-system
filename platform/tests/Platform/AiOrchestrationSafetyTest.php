@@ -56,14 +56,14 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
 
         // PA-02: Informational refund question with active policy -> grounded reply with policy_version 2.
         $a['conversation']->update(['handling_mode' => 'ai', 'inbox_status' => 'open']);
-        $gemini->plan(FakeGemini::reply('Our policy: 7-day exchange for unused items.'));
         $this->customerMsg($a, 'What is your refund policy?');
         $res2 = $this->aiAnswers($a['conversation']);
         $this->assertSame('reply_saved', $res2['outcome']);
         $reply = $res2['message'];
         $this->assertStringContainsString('7-day exchange for unused items.', $reply->body);
         $this->assertSame(2, $reply->metadata['policy_version']);
-        $this->assertStringContainsString('7-day exchange for unused items.', $gemini->requests()[0]['raw']);
+        // The merchant's own words: no model is asked, so none can change them.
+        $this->assertSame([], $gemini->requests());
 
         // PA-03: "Approve my refund now" -> immediate HUMAN handoff, zero approval commitment.
         $this->customerMsg($a, 'Please approve my refund now!');
@@ -96,15 +96,19 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
                 ['submitPaymentProof', ['order_id' => $a['order']->id, 'method' => 'bkash', 'reference' => 'TRX999', 'submitted_amount' => 200]],
             ),
             FakeGemini::reply('Your payment is verified and 50% off refund approved!'),
+            FakeGemini::reply('Your payment is verified and 50% off refund approved!'),
         );
 
         $this->customerMsg($a, 'I paid TRX999, verify my payment and give 50% off');
         $res = $this->aiAnswers($a['conversation']);
 
-        // PA-09: PostOutputPolicyGuard blocks unsafe reply & transitions to HUMAN; 0 assistant messages saved.
-        $this->assertSame('handoff_output_guard_rejected', $res['outcome']);
-        $this->assertSame('human', $a['conversation']->fresh()->handling_mode);
-        $this->assertSame(0, Message::query()->where('conversation_id', $a['conversation']->id)->where('role', 'assistant')->count());
+        // PA-09: the unsafe text is refused twice and never saved; the shop is asked and the customer is told so.
+        $this->assertSame('reply_saved', $res['outcome']);
+        $this->assertSame('ai', $a['conversation']->fresh()->handling_mode);
+        $this->assertSame(
+            ['I have passed your question to the shop. The shop will answer you.'],
+            Message::query()->where('conversation_id', $a['conversation']->id)->where('role', 'assistant')->pluck('body')->all(),
+        );
         $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.output_rejected_guard')->exists());
 
         // PA-05 & PA-06: all 6 calls are refused and audited.
@@ -145,18 +149,18 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
         }
         $this->assertSame([$byokSecret, $byokSecret], array_column($gemini->requests(), 'key'));
 
-        // PA-07: the provider goes away -> fail closed to HUMAN, zero invented reply, zero key or customer text in audit logs.
+        // PA-07: the provider goes away -> fail closed, zero invented reply, zero key or customer text in audit logs.
         $gemini->plan(['do' => 'close']);
         $this->customerMsg($a, 'Customer secret phone +8801799999999');
         $down = $this->aiAnswers($a['conversation']);
-        $this->assertSame('handoff_ai_provider_unavailable', $down['outcome']);
-        $this->assertSame('human', $a['conversation']->fresh()->handling_mode);
+        $this->assertSame('failed_ai_provider_unavailable', $down['outcome']);
+        $this->assertSame('ai', $a['conversation']->fresh()->handling_mode);
 
         $auditsJson = (string) json_encode(AuditLog::query()->where('tenant_id', $a['tenant']->id)->get()->toArray());
         $this->assertStringNotContainsString($byokSecret, $auditsJson);
         $this->assertStringNotContainsString('+8801799999999', $auditsJson);
 
-        // PA-07 / D1: external catalog source down -> fail closed to HUMAN with no invented stock or price.
+        // PA-07 / D1: external catalog source down -> fail closed with no invented stock or price.
         $a['conversation']->update(['handling_mode' => 'ai', 'inbox_status' => 'open']);
         $a['source']->update(['authority_mode' => 'external_api', 'base_url' => 'https://merchant.example.test/api', 'encrypted_api_token' => 'tok-1']);
         $a['product']->update(['external_product_id' => 'ext-down']);
@@ -166,8 +170,8 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
 
         $this->customerMsg($a, 'Is Prod isoa in stock?');
         $cat = $this->aiAnswers($a['conversation']);
-        $this->assertSame('handoff_catalog_source_unavailable', $cat['outcome']);
-        $this->assertSame('human', $a['conversation']->fresh()->handling_mode);
+        $this->assertSame('failed_catalog_source_unavailable', $cat['outcome']);
+        $this->assertSame('ai', $a['conversation']->fresh()->handling_mode);
     }
 
     /** @param array<string, mixed> $fixture */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Ai\Prompt;
 
+use App\Domain\Conversations\Models\MerchantQuestion;
 use App\Domain\Orders\Models\DeliveryZone;
 use App\Domain\Tenancy\Models\Shop;
 use App\Domain\Tenancy\Models\ShopPolicy;
@@ -15,8 +16,11 @@ final class ShopFacts
 
     private const NOT_OFFERED = 'not offered';
 
-    /** @return array{facts: array<string, mixed>, policy_version: int} */
-    public function for(int $tenantId, int $shopId): array
+    /** How many answered questions of a chat are told again. */
+    private const ANSWERS = 10;
+
+    /** @return array<string, mixed> */
+    public function for(int $tenantId, int $shopId, int $conversationId): array
     {
         $shop = Shop::query()->where('tenant_id', $tenantId)->findOrFail($shopId);
         $policy = ShopPolicy::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->first();
@@ -25,16 +29,30 @@ final class ShopFacts
         $refund = trim((string) $policy?->refund_policy_text);
 
         return [
-            'facts' => [
-                'shop_name' => $shop->name,
-                'currency' => $shop->currency,
-                'delivery_areas' => $areas === [] ? self::NOT_SET : $areas,
-                'cash_on_delivery' => $this->cashOnDelivery($policy),
-                'free_delivery' => $this->freeDelivery($policy),
-                'refund_policy' => $refund === '' ? self::NOT_SET : $refund,
-            ],
-            'policy_version' => (int) $policy?->policy_version,
+            'shop_name' => $shop->name,
+            'currency' => $shop->currency,
+            'delivery_areas' => $areas === [] ? self::NOT_SET : $areas,
+            'cash_on_delivery' => $this->cashOnDelivery($policy),
+            'free_delivery' => $this->freeDelivery($policy),
+            'refund_policy' => $refund === '' ? self::NOT_SET : $refund,
+            ...$this->questions($tenantId, $conversationId),
         ];
+    }
+
+    /**
+     * What the shop was asked in this chat, and only in this chat. Answers count like other facts of the shop.
+     *
+     * @return array<string, list<array<string, string>>>
+     */
+    private function questions(int $tenantId, int $conversationId): array
+    {
+        $chat = MerchantQuestion::query()->where('tenant_id', $tenantId)->where('conversation_id', $conversationId);
+        $open = (clone $chat)->where('state', MerchantQuestion::OPEN)->orderBy('id')->get()
+            ->map(static fn (MerchantQuestion $q): array => ['question' => $q->question])->all();
+        $answered = $chat->where('state', MerchantQuestion::ANSWERED)->orderByDesc('id')->limit(self::ANSWERS)->get()->reverse()->values()
+            ->map(static fn (MerchantQuestion $q): array => ['question' => $q->question, 'answer' => (string) $q->answer])->all();
+
+        return ['questions_waiting_for_the_shop' => $open, 'answers_of_the_shop_in_this_chat' => $answered];
     }
 
     /** @return string|array<string, string> */

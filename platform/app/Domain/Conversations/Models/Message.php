@@ -29,6 +29,7 @@ class Message extends Model
         'read_through_message_id',
         'channel_message_id',
         'client_message_id',
+        'answers_question_id',
         'metadata',
     ];
 
@@ -53,11 +54,14 @@ class Message extends Model
             ->where('role', 'customer')->where('id', '>', $messageId)->exists();
     }
 
-    /** A person has answered this message, here or in the channel's own inbox. An answer to an earlier one does not count. */
+    /**
+     * A person has answered this message, here or in the channel's own inbox. An answer to an earlier one does not count,
+     * and neither does the answer to a question of the AI: a reply that is being prepared for something else still goes out.
+     */
     public static function personAnswered(Conversation $chat, int $messageId): bool
     {
         return self::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)
-            ->where('role', 'merchant')->where('id', '>', $messageId)
+            ->where('role', 'merchant')->where('id', '>', $messageId)->whereNull('answers_question_id')
             ->where(static fn (Builder $q): Builder => $q->whereNull('read_through_message_id')->orWhere('read_through_message_id', '>=', $messageId))
             ->exists();
     }

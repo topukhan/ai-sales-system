@@ -30,7 +30,7 @@ class HandoffAndPreSendRecheckTest extends PlatformTestCase
 
         // CH-02: HUMAN and CLOSED conversations NEVER call AI gateway.
         $this->giveAiKey($a['tenant']->id, $a['shop']->id, provider: ScriptedGateway::NAME);
-        $gateway = ScriptedGateway::install(static fn (): AiAnswer => AiAnswer::reply(['text' => 'Should not run']));
+        $gateway = ScriptedGateway::install(static fn (): AiAnswer => AiAnswer::reply(['topic' => 'other', 'text' => 'Should not run']));
 
         $a['conversation']->update(['handling_mode' => 'human']);
         $this->customerMsg($a, 'Hello?');
@@ -49,7 +49,7 @@ class HandoffAndPreSendRecheckTest extends PlatformTestCase
         ScriptedGateway::install(function () use ($a): AiAnswer {
             app(InboxActionService::class)->updateStatus($a['tenant']->id, $a['shop']->id, $a['conversation']->id, 'human', $a['user']->id);
 
-            return AiAnswer::reply(['text' => 'In-flight AI reply that must abort']);
+            return AiAnswer::reply(['topic' => 'other', 'text' => 'In-flight AI reply that must abort']);
         });
 
         $this->customerMsg($a, 'Price?');
@@ -63,7 +63,7 @@ class HandoffAndPreSendRecheckTest extends PlatformTestCase
         ScriptedGateway::install(function () use ($a): AiAnswer {
             app(InboxActionService::class)->updateStatus($a['tenant']->id, $a['shop']->id, $a['conversation']->id, 'closed', $a['user']->id);
 
-            return AiAnswer::reply(['text' => 'In-flight AI reply after close']);
+            return AiAnswer::reply(['topic' => 'other', 'text' => 'In-flight AI reply after close']);
         });
 
         $this->customerMsg($a, 'Price?');

@@ -124,6 +124,7 @@ final class InboxQueryService
                 'next_before_id' => $nextBeforeId,
             ],
             'authorized_assignees' => $this->listAuthorizedAssignees($tenantId, $shopId),
+            'questions' => QuestionView::all($conversation),
         ];
     }
 

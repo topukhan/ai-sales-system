@@ -43,7 +43,7 @@ abstract class AiGatewayContractTestCase extends PlatformTestCase
 
         $answer = $this->gateway()->answer($this->request());
 
-        $this->assertSame([['text' => 'হ্যাঁ, আছে।'], []], [$answer->reply, $answer->calls]);
+        $this->assertSame([['topic' => 'other', 'text' => 'হ্যাঁ, আছে।'], []], [$answer->reply, $answer->calls]);
     }
 
     public function test_parallel_calls_go_back_with_their_results_and_the_provider_accepts_them(): void
@@ -62,7 +62,7 @@ abstract class AiGatewayContractTestCase extends PlatformTestCase
         $rounds[] = [new ToolExchange($second->calls[0], ToolResult::refused('invalid_arguments'))];
         $this->willReply('Done.');
 
-        $this->assertSame(['text' => 'Done.'], $this->gateway()->answer($this->request($rounds))->reply);
+        $this->assertSame(['topic' => 'other', 'text' => 'Done.'], $this->gateway()->answer($this->request($rounds))->reply);
         $this->assertSame([true, true, true], $this->accepted());
     }
 

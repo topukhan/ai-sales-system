@@ -15,6 +15,10 @@ export interface ConversationSummary {
   assigned_user_id: number | null;
   assigned_to: string | null;
   waiting_reason: string | null;
+  /** Why the AI cannot answer this chat at the moment. */
+  ai_outage_reason: string | null;
+  open_questions: number;
+  can_retry: boolean;
   /** Why the chat went to a person. Null when no handover is open. */
   handoff_reason: string | null;
   takeover_status: string;
@@ -33,12 +37,26 @@ export interface Message {
   delivery: Delivery | null;
   created_at: string;
 }
+/** Something the AI did not know and asked the shop. */
+export interface Question {
+  id: number;
+  question: string;
+  state: 'open' | 'answered';
+  answer: string | null;
+  answered_by: string | null;
+  answered_at: string | null;
+  /** Why an answer given now would not reach the customer. */
+  blocked: string | null;
+  /** What became of the answer. */
+  delivery: string | null;
+}
 export interface Assignee { user_id: number; name: string; role: string }
 
 export interface ConversationDetail {
   conversation: ConversationSummary & { ad_reference: AdReference | null };
   messages: Message[];
   authorized_assignees: Assignee[];
+  questions: Question[];
 }
 
 export interface PageInfo { current_page: number; last_page: number; total: number }

@@ -20,18 +20,24 @@ final class Handoffs
 
     public const BY_MEMBER = 'merchant';
 
-    public function __construct(private readonly Outbox $outbox, private readonly HandoffMessages $messages) {}
+    public function __construct(
+        private readonly Outbox $outbox,
+        private readonly HandoffMessages $messages,
+        private readonly MerchantQuestions $questions,
+    ) {}
 
     public function open(Conversation $conversation, string $reason, string $triggeredBy): void
     {
         $conversation->update([
             ...TurnQueue::none(),
+            ...AiOutage::none(),
             'handling_mode' => HandlingMode::Human->value,
             'conversation_mode' => 'handoff',
             'inbox_status' => InboxStatus::WaitingMerchant->value,
             'waiting_reason' => null,
         ]);
 
+        $this->questions->interrupt($conversation, 'human_takeover');
         $this->outbox->skipOutdated($conversation);
         if (HandoffEpisode::openOf($conversation)->exists()) {
             return;

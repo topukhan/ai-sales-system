@@ -57,7 +57,7 @@ $answer = static function (stdClass $body) use ($folder, &$issued, $respond, $ca
         file_put_contents("{$folder}/plan", json_encode($plan));
     }
     $allowed = $body->toolConfig->functionCallingConfig->allowedFunctionNames ?? null;
-    $steps = $step->do === 'reply' ? (object) ['do' => 'call', 'calls' => [(object) ['name' => 'reply', 'args' => (object) ['text' => $step->text]]]] : $step;
+    $steps = $step->do === 'reply' ? (object) ['do' => 'call', 'calls' => [(object) ['name' => 'reply', 'args' => (object) ['topic' => $step->topic ?? 'other', 'text' => $step->text]]]] : $step;
     if ($steps->do === 'call') {
         $parts = [];
         foreach ($steps->calls as $number => $call) {

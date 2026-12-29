@@ -156,22 +156,22 @@ class SetupStatusTest extends ShopSetupTestCase
         $this->assertSet('advance_rule');
     }
 
-    public function test_without_a_refund_policy_questions_with_the_word_refund_go_to_a_person(): void
+    public function test_without_a_refund_policy_questions_about_refunds_go_to_a_person(): void
     {
         $gemini = $this->fakeGemini();
         $this->putJson("{$this->shop}/secrets", ['provider' => 'gemini', 'api_key' => 'fake-ai-key-0000000001'])->assertOk();
-        $this->assertMissing('refund_policy', 'Questions with the word "refund" go to a person. The AI may answer others, such as those in Bangla, without a policy.', null);
+        $this->assertMissing('refund_policy', 'Questions about refunds and returns go to a person.', null);
 
-        $this->assertSame('handoff_policy_missing', $this->customerAsks('What is your refund policy?'));
+        foreach (['What is your refund policy?', 'ফেরত দেওয়া যাবে?', 'ferot dewa jabe?'] as $question) {
+            $this->assertSame('handoff_policy_missing', $this->customerAsks($question), $question);
+        }
         $this->assertSame('human', $this->a['conversation']->fresh()->handling_mode);
-        $this->assertSame([], $gemini->requests());
-        // The check knows a few words in Latin letters only. This gap is in the AI part; the page must not hide it.
-        $this->assertSame('reply_saved', $this->customerAsks('ফেরত দেওয়া যাবে?'));
 
         $this->putJson("{$this->shop}/policy", ['refund_policy_text' => 'Exchange within 7 days.'])->assertOk();
         $this->assertSet('refund_policy');
         $this->assertSame('reply_saved', $this->customerAsks('What is your refund policy?'));
-        $this->assertStringContainsString('Exchange within 7 days.', $gemini->requests()[1]['raw']);
+        $this->assertStringContainsString('Exchange within 7 days.', Message::query()->where('role', 'assistant')->latest('id')->value('body'));
+        $this->assertSame([], $gemini->requests());
 
         $this->putJson("{$this->shop}/policy", ['refund_policy_text' => ''])->assertOk();
         $this->assertTrue($this->statusRow('refund_policy')['is_missing']);

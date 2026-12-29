@@ -8,7 +8,6 @@ use App\Application\Audit\AuditedTransaction;
 use App\Application\Conversations\Turns\TurnQueue;
 use App\Application\Deliveries\Outbox;
 use App\Application\Tenancy\TenantContextResolver;
-use App\Application\Tenancy\TenantLock;
 use App\Domain\Audit\AuditEntry;
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Conversations\Enums\HandlingMode;
@@ -17,25 +16,22 @@ use App\Domain\Conversations\Enums\MessageOrigin;
 use App\Domain\Conversations\Exceptions\DomainTransitionException;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\Message;
-use App\Domain\Tenancy\Authorization\RoleScopeAuthorizer;
-use App\Domain\Tenancy\Enums\Permission;
-use Illuminate\Auth\Access\AuthorizationException;
 
 final class InboxActionService
 {
     public function __construct(
         private readonly Outbox $outbox,
         private readonly AuditedTransaction $transaction,
-        private readonly TenantLock $tenantLock,
+        private readonly InboxAccess $access,
         private readonly TenantContextResolver $contexts,
-        private readonly RoleScopeAuthorizer $authorizer,
         private readonly Handoffs $handoffs,
+        private readonly MerchantQuestions $questions,
     ) {}
 
     public function assign(int $tenantId, int $shopId, int $conversationId, ?int $targetUserId, int $actorUserId): Conversation
     {
         return $this->transaction->run(function () use ($tenantId, $shopId, $conversationId, $targetUserId, $actorUserId): Conversation {
-            $conversation = $this->lockConversation($tenantId, $shopId, $conversationId, $actorUserId);
+            $conversation = $this->access->lock($tenantId, $shopId, $conversationId, $actorUserId);
 
             if ($targetUserId !== null && ! $this->isAuthorizedShopMember($tenantId, $shopId, $targetUserId)) {
                 $this->reject($conversation, $actorUserId, 'unauthorized_assignee', 'Assignee is not authorized for this shop.', [
@@ -58,7 +54,7 @@ final class InboxActionService
         $normalized = strtolower(trim($targetStatus));
 
         return $this->transaction->run(function () use ($tenantId, $shopId, $conversationId, $normalized, $actorUserId): Conversation {
-            $conversation = $this->lockConversation($tenantId, $shopId, $conversationId, $actorUserId);
+            $conversation = $this->access->lock($tenantId, $shopId, $conversationId, $actorUserId);
 
             return match ($normalized) {
                 'human' => $this->transitionToHuman($conversation, $actorUserId),
@@ -84,7 +80,7 @@ final class InboxActionService
 
         return $this->transaction->run(function () use ($tenantId, $shopId, $conversationId, $trimmed, $actorUserId, $clientMessageId): Message {
             // Pre-send recheck under lockForUpdate: enforces CLOSED & HUMAN restrictions atomically.
-            $conversation = $this->lockConversation($tenantId, $shopId, $conversationId, $actorUserId);
+            $conversation = $this->access->lock($tenantId, $shopId, $conversationId, $actorUserId);
 
             if ($conversation->inbox_status === InboxStatus::Closed->value) {
                 $this->reject($conversation, $actorUserId, 'reply_on_closed', 'Cannot reply to a closed conversation.');
@@ -144,6 +140,7 @@ final class InboxActionService
         $wasClosed = $conversation->inbox_status === InboxStatus::Closed->value;
         $conversation->update([
             ...TurnQueue::none(),
+            ...AiOutage::none(),
             // What came before was the person's business. The AI answers from the next message on.
             'answered_through_message_id' => (int) $conversation->messages()->max('id'),
             'handling_mode' => HandlingMode::Ai->value,
@@ -171,7 +168,8 @@ final class InboxActionService
             $this->reject($conversation, $actorUserId, 'already_closed', 'Conversation is already closed.');
         }
 
-        $conversation->update([...TurnQueue::none(), 'inbox_status' => InboxStatus::Closed->value, 'waiting_reason' => null]);
+        $conversation->update([...TurnQueue::none(), ...AiOutage::none(), 'inbox_status' => InboxStatus::Closed->value, 'waiting_reason' => null]);
+        $this->questions->interrupt($conversation, 'chat_closed');
         $this->handoffs->resolve($conversation);
 
         $this->audit((int) $conversation->tenant_id, (int) $conversation->shop_id, $actorUserId, 'conversation.closed', (int) $conversation->id, [
@@ -179,30 +177,6 @@ final class InboxActionService
         ]);
 
         return $conversation->fresh();
-    }
-
-    /**
-     * The tenant lock comes first, so the team cannot change until this conversation is done. The person's rights are
-     * read again: they may have been taken away since the request began.
-     *
-     * @throws AuthorizationException
-     */
-    private function lockConversation(int $tenantId, int $shopId, int $conversationId, int $actorUserId): Conversation
-    {
-        $this->tenantLock->shared($tenantId);
-        $conversation = Conversation::query()
-            ->where('id', $conversationId)
-            ->where('tenant_id', $tenantId)
-            ->where('shop_id', $shopId)
-            ->lockForUpdate()
-            ->firstOrFail();
-        // Only now: MySQL answers every later question of a transaction as of its first plain read, and that must not be from before the wait.
-        $actor = $this->contexts->resolve($tenantId, $actorUserId);
-        if ($actor === null || ! $this->authorizer->allows($actor, Permission::ManageInbox, $shopId)) {
-            throw new AuthorizationException;
-        }
-
-        return $conversation;
     }
 
     private function isAuthorizedShopMember(int $tenantId, int $shopId, int $userId): bool

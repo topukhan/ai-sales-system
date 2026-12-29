@@ -7,6 +7,7 @@ use App\Http\Controllers\Merchant\ChannelController;
 use App\Http\Controllers\Merchant\DeliveryZoneController;
 use App\Http\Controllers\Merchant\HomeController;
 use App\Http\Controllers\Merchant\InboxController;
+use App\Http\Controllers\Merchant\InboxQuestionController;
 use App\Http\Controllers\Merchant\InvitationAcceptController;
 use App\Http\Controllers\Merchant\OrderController;
 use App\Http\Controllers\Merchant\ProductController;
@@ -102,6 +103,9 @@ Route::middleware('auth')->prefix('merchant')->group(function (): void {
             Route::patch('/inbox/conversations/{conversation}/assign', [InboxController::class, 'assign']);
             Route::patch('/inbox/conversations/{conversation}/status', [InboxController::class, 'updateStatus']);
             Route::post('/inbox/conversations/{conversation}/replies', [InboxController::class, 'reply']);
+            Route::post('/inbox/conversations/{conversation}/questions/{question}/answer', [InboxQuestionController::class, 'answer'])
+                ->whereNumber(['conversation', 'question']);
+            Route::post('/inbox/conversations/{conversation}/retry', [InboxQuestionController::class, 'retry'])->whereNumber('conversation');
 
             Route::get('/conversations/{conversation}', [ShopOperationsController::class, 'showConversation']);
 

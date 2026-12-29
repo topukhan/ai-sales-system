@@ -10,13 +10,17 @@ final readonly class AiAnswer
     /**
      * @param  ?array<array-key, mixed>  $reply
      * @param  list<ToolCall>  $calls  In the order of the model. One that asks for the answer form came too early.
+     * @param  list<ToolCall>  $replyCalls  How the model wrote the final answer, to tell it why that was refused.
      */
-    private function __construct(public ?array $reply, public array $calls) {}
+    private function __construct(public ?array $reply, public array $calls, public array $replyCalls = []) {}
 
-    /** @param  array<array-key, mixed>  $reply */
-    public static function reply(array $reply): self
+    /**
+     * @param  array<array-key, mixed>  $reply
+     * @param  list<ToolCall>  $replyCalls
+     */
+    public static function reply(array $reply, array $replyCalls = []): self
     {
-        return new self($reply, []);
+        return new self($reply, [], $replyCalls);
     }
 
     /** @param  non-empty-list<ToolCall>  $calls */

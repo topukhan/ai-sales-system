@@ -31,9 +31,9 @@ final class FakeGemini
     }
 
     /** @return array<string, mixed> */
-    public static function reply(string $text): array
+    public static function reply(string $text, string $topic = 'other'): array
     {
-        return ['do' => 'reply', 'text' => $text];
+        return ['do' => 'reply', 'text' => $text, 'topic' => $topic];
     }
 
     /**

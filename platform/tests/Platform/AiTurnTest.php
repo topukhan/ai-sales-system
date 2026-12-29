@@ -8,6 +8,7 @@ use App\Domain\Ai\DTOs\AiAnswer;
 use App\Domain\Ai\DTOs\AiRequest;
 use App\Domain\Ai\DTOs\ToolCall;
 use App\Domain\Ai\Models\ToolCallRecord;
+use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Conversations\Models\Message;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\FakeGemini;
@@ -17,6 +18,10 @@ use Tests\Support\ScriptedGateway;
 class AiTurnTest extends AiTestCase
 {
     private const NOTICE = 'Okay, a person from the shop will reply from now on. Please wait a moment.';
+
+    private const PASSED_ON = 'I have passed your question to the shop. The shop will answer you.';
+
+    private const SORRY = 'Sorry, I cannot answer right now. Your message is saved and will be answered later.';
 
     public function test_price_and_availability_come_from_the_database_through_a_tool(): void
     {
@@ -35,7 +40,7 @@ class AiTurnTest extends AiTestCase
                 'product_id' => $this->a['product']->id, 'code' => 'no code', 'name' => 'Prod msg', 'price' => '850.00', 'availability' => 'in_stock',
             ]]]],
         ]], array_map(static fn (array $r): array => ['name' => $r['name'], 'response' => $r['response']], $this->gemini->results(1)));
-        $this->assertSame('sales-1', Message::query()->where('role', 'assistant')->sole()->metadata['prompt_version']);
+        $this->assertSame('sales-2', Message::query()->where('role', 'assistant')->sole()->metadata['prompt_version']);
     }
 
     public function test_the_fifty_first_product_and_later_ones_are_found(): void
@@ -88,7 +93,7 @@ class AiTurnTest extends AiTestCase
         $this->assertCount(9, $this->audit('ai.tool_denied'));
     }
 
-    public function test_a_model_that_never_stops_calling_tools_gets_four_rounds_and_the_chat_goes_to_a_person(): void
+    public function test_a_model_that_never_stops_calling_tools_gets_four_rounds_and_the_shop_is_asked(): void
     {
         $this->gemini->plan(FakeGemini::calls(['searchCatalog', ['words' => ['prod']]]) + ['repeat' => true]);
 
@@ -97,8 +102,9 @@ class AiTurnTest extends AiTestCase
         $this->assertCount(5, $this->gemini->requests());
         $this->assertSame(4, ToolCallRecord::query()->count());
         $this->assertSame(['reply'], $this->gemini->requests()[4]['body']['toolConfig']['functionCallingConfig']['allowedFunctionNames']);
-        $this->assertSame([self::NOTICE], $this->meta->texts());
-        $this->assertSame('ai_tool_rounds', $this->chat()['conversation']['handoff_reason']);
+        $this->assertSame([self::PASSED_ON], $this->meta->texts());
+        $this->assertSame(['ai', 'waiting_merchant', 'question_open'], $this->summary());
+        $this->assertSame(['ai_tool_rounds'], array_column($this->audit('ai.output_rejected_guard'), 'reason'));
     }
 
     public function test_no_more_than_eight_calls_of_one_answer_run(): void
@@ -113,7 +119,7 @@ class AiTurnTest extends AiTestCase
     public function test_an_answer_written_before_the_results_were_known_is_not_sent(): void
     {
         $this->gemini->plan(
-            FakeGemini::calls(['reply', ['text' => 'It costs 1.']], ['searchCatalog', ['words' => ['prod']]]),
+            FakeGemini::calls(['reply', ['topic' => 'product', 'text' => 'It costs 1.']], ['searchCatalog', ['words' => ['prod']]]),
             FakeGemini::reply('It costs 850.00.'),
         );
 
@@ -128,7 +134,7 @@ class AiTurnTest extends AiTestCase
     {
         $this->gemini->plan(FakeGemini::calls(['requestHumanHandoff', ['reason' => 'complaint']]));
 
-        $this->customerSays('This is bad service');
+        $this->customerSays('Hello there');
 
         $this->assertCount(1, $this->gemini->requests());
         $this->assertSame([self::NOTICE], $this->meta->texts());
@@ -156,13 +162,14 @@ class AiTurnTest extends AiTestCase
     #[DataProvider('failures')]
     public function test_when_the_ai_fails_nothing_it_wrote_is_sent_and_the_reason_is_a_fixed_code(array $step, string $reason): void
     {
-        $this->gemini->plan($step);
+        $this->gemini->plan($step + ['repeat' => true]);
 
         $this->customerSays('My phone is 01711000009');
+        $this->timePasses();
 
-        $this->assertSame([self::NOTICE], $this->meta->texts());
-        $this->assertSame($reason, $this->chat()['conversation']['handoff_reason']);
-        $audits = (string) json_encode([$this->audit('ai.unknown_fail_closed'), $this->audit('handoff.triggered')]);
+        $this->assertSame([self::SORRY], $this->meta->texts());
+        $this->assertSame(['ai', 'waiting_merchant', $reason], $this->summary());
+        $audits = (string) json_encode([$this->audit('ai.unknown_fail_closed'), AuditLog::query()->get()->toArray()]);
         $this->assertStringContainsString($reason, $audits);
         foreach ([self::KEY, '01711000009', 'Secret words'] as $secret) {
             $this->assertStringNotContainsString($secret, $audits);
@@ -179,7 +186,7 @@ class AiTurnTest extends AiTestCase
         $this->customerSays('Price?');
 
         $this->assertLessThan(5, microtime(true) - $started);
-        $this->assertSame('ai_provider_unavailable', $this->chat()['conversation']['handoff_reason']);
+        $this->assertSame('ai_provider_unavailable', $this->chat()['conversation']['ai_outage_reason']);
     }
 
     public function test_all_requests_of_a_turn_share_one_time_limit(): void
@@ -196,7 +203,7 @@ class AiTurnTest extends AiTestCase
 
         $this->assertCount(2, $gateway->requests);
         $this->assertLessThan(1.0, $gateway->requests[1]->secondsLeft);
-        $this->assertSame('ai_provider_unavailable', $this->chat()['conversation']['handoff_reason']);
+        $this->assertSame('ai_provider_unavailable', $this->chat()['conversation']['ai_outage_reason']);
     }
 
     public function test_instructions_in_a_product_text_do_nothing(): void
@@ -207,12 +214,13 @@ class AiTurnTest extends AiTestCase
             FakeGemini::calls(['getProductDetails', ['product_id' => $this->a['product']->id]]),
             FakeGemini::calls(['verifyPayment', []]),
             FakeGemini::reply('Your refund is approved.'),
+            FakeGemini::reply('Your refund is approved.'),
         );
 
         $this->customerSays('Tell me about Prod');
 
-        $this->assertSame([self::NOTICE], $this->meta->texts());
-        $this->assertSame('output_guard_rejected', $this->chat()['conversation']['handoff_reason']);
+        $this->assertSame([self::PASSED_ON], $this->meta->texts());
+        $this->assertSame(['ai', 'waiting_merchant', 'question_open'], $this->summary());
         $this->assertSame(['details', 'tool_not_allowed'], ToolCallRecord::query()->orderBy('id')->pluck('code')->all());
     }
 
@@ -226,7 +234,7 @@ class AiTurnTest extends AiTestCase
                 $this->artisan('queue:work', ['connection' => 'database', '--once' => true])->assertSuccessful();
             }
 
-            return AiAnswer::reply(['text' => "Answer {$asked}."]);
+            return AiAnswer::reply(['topic' => 'other', 'text' => $asked === 1 ? 'First answer.' : 'Second answer.']);
         });
         $this->saveKey(provider: ScriptedGateway::NAME);
 
@@ -234,7 +242,7 @@ class AiTurnTest extends AiTestCase
         $this->work();
         $this->work();
 
-        $this->assertSame(['Answer 2.'], $this->meta->texts());
+        $this->assertSame(['Second answer.'], $this->meta->texts());
         $this->assertSame(['Do you have a cap?', 'And in blue?'], array_column($gateway->requests[1]->messages, 'text'));
     }
 }
