@@ -35,6 +35,9 @@ final class ServerTexts
 
     public const COD_NOT_SET = 'cod_not_set';
 
+    /** The first sentence of COD_NOT_OFFERED, before the accounts of the shop. */
+    public const COD_NOT_OFFERED_ALONE = 'cod_not_offered_alone';
+
     public const PAYMENT_CHECK = 'payment_check';
 
     public const PAID_CLAIM = 'paid_claim';
@@ -92,6 +95,7 @@ final class ServerTexts
             'Cash on delivery nei. Kivabe payment korben, dokan apnake janabe.',
             'Cash on delivery is not offered. The shop will tell you how to pay.',
         ],
+        self::COD_NOT_OFFERED_ALONE => ['ক্যাশ অন ডেলিভারি নেই।', 'Cash on delivery nei.', 'Cash on delivery is not offered.'],
         self::COD_NOT_SET => [
             'ক্যাশ অন ডেলিভারি আছে কি না, দোকান আপনাকে জানাবে।',
             'Cash on delivery ache kina, dokan apnake janabe.',

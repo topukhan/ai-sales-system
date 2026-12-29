@@ -6,6 +6,7 @@ namespace App\Domain\Conversations\Models;
 
 use App\Domain\Channels\Models\Channel;
 use App\Domain\Orders\Models\Order;
+use App\Domain\Orders\Models\OrderQuote;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -44,6 +45,14 @@ class Message extends Model
         // Our own messages are written now. Messages of customers come with the time of their channel.
         static::creating(static function (self $message): void {
             $message->sent_at_ms ??= now()->getTimestampMs();
+        });
+        // A quote points to the message that carried it last, whoever saved it: its delivery says if it was sent.
+        static::created(static function (self $message): void {
+            $quoteId = $message->metadata['quote_id'] ?? null;
+            if ($quoteId !== null) {
+                OrderQuote::query()->where('tenant_id', $message->tenant_id)->where('conversation_id', $message->conversation_id)
+                    ->whereKey($quoteId)->update(['message_id' => $message->id]);
+            }
         });
     }
 

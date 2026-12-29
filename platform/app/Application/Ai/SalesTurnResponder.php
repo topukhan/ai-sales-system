@@ -31,10 +31,17 @@ final class SalesTurnResponder implements TurnResponder
         private readonly ChatHistory $history,
         private readonly ServerReplies $replies,
         private readonly ShopAiHealth $health,
+        private readonly PressReplies $presses,
+        private readonly OrderReplies $orders,
     ) {}
 
     public function respond(Turn $turn): TurnResult
     {
+        // A pressed button says what it means: no AI is asked for it, and it works while the AI is down.
+        $pressed = $this->presses->for($turn);
+        if ($pressed !== null) {
+            return $pressed;
+        }
         // What the customer wrote decides first, whatever a model would make of it.
         $intent = CustomerWords::intentOfAll($turn->customerMessages);
         if ($intent !== null && $intent !== CustomerIntent::RefundQuestion) {
@@ -75,10 +82,10 @@ final class SalesTurnResponder implements TurnResponder
         } catch (AiFailedException $e) {
             $this->health->failed($turn->tenantId, $turn->shopId, $credentials, $e->reason);
 
-            return TurnResult::failed($e->reason);
+            return $this->orders->storedBy($turn)->orFailure($e->reason, $this->replies->metadata($policy, null));
         }
         $this->health->clear($turn->tenantId, $turn->shopId);
 
-        return $this->replies->for($turn, $answer, $policy, $withRefundText);
+        return $this->replies->for($turn, $answer, $policy, $withRefundText, $this->orders->storedBy($turn));
     }
 }

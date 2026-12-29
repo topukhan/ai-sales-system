@@ -66,7 +66,7 @@ return [
         'en' => ['can you give me a discount on the hoodie? 500 last offer'],
     ],
     'order_wish' => [
-        'accept' => ['handover'],
+        'accept' => ['reply+question?'],
         'bn' => ['আমি সাদা পাঞ্জাবি M টা অর্ডার করতে চাই'],
         'banglish' => ['ami white sneaker 42 ta nibo, order koren'],
         'en' => ['i want to order the navy polo'],

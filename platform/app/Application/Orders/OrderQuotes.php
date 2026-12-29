@@ -84,10 +84,17 @@ final class OrderQuotes
     /** @param  array<string, mixed>  $message  More columns of the message. */
     public function send(Conversation $chat, OrderQuote $quote, MessageOrigin $origin, array $message = []): void
     {
-        $metadata = ['kind' => 'order_quote', 'quote_id' => (int) $quote->id, 'quick_replies' => $this->buttons($chat, $quote)]
-            + ($message['metadata'] ?? []);
-        $sent = $this->outbox->add($chat, $origin, $this->text->of($chat, $quote), ['metadata' => $metadata] + $message);
+        [$text, $metadata] = $this->message($chat, $quote);
+        $sent = $this->outbox->add($chat, $origin, $text, ['metadata' => $metadata + ($message['metadata'] ?? [])] + $message);
         $quote->update(['message_id' => $sent->id]);
+    }
+
+    /** @return array{string, array<string, mixed>} The quote as a message: its text, and what is stored with it. */
+    public function message(Conversation $chat, OrderQuote $quote): array
+    {
+        $metadata = ['kind' => 'order_quote', 'quote_id' => (int) $quote->id, 'quick_replies' => $this->buttons($chat, $quote)];
+
+        return [$this->text->of($chat, $quote), $metadata];
     }
 
     /** @return list<array{title: string, payload: string}> "Confirm" and "Change", in the language of the quote. */

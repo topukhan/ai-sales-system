@@ -24,7 +24,7 @@ class AiToolTest extends MessagingTestCase
 {
     public function test_the_sales_profile_offers_these_tools_and_each_is_covered_here(): void
     {
-        $this->assertSame(['searchCatalog', 'getProductDetails', 'askMerchant', 'requestHumanHandoff'], array_keys(AgentProfile::sales()->tools));
+        $this->assertSame(['searchCatalog', 'getProductDetails', 'askMerchant', 'requestHumanHandoff', 'setOrderItem', 'setOrderDetail', 'quoteOrder', 'acceptQuote'], array_keys(AgentProfile::sales()->tools));
     }
 
     public function test_search_gives_code_name_price_availability_and_the_number_of_matches(): void
@@ -90,6 +90,13 @@ class AiToolTest extends MessagingTestCase
         $this->assertSame(['human', 'complaint'], [$this->summary()[0], $this->chat()['conversation']['handoff_reason']]);
         $this->assertSame('merchant', HandoffEpisode::query()->sole()->triggered_by);
         $this->assertSame('already_with_person', $this->tool('requestHumanHandoff', ['reason' => 'complaint'], $chat)->code);
+    }
+
+    public function test_the_order_tools_work_in_a_turn_of_the_ai_only(): void
+    {
+        foreach (['setOrderItem' => ['product_id' => 1, 'quantity' => 1], 'setOrderDetail' => ['field' => 'name', 'value' => 'x'], 'quoteOrder' => [], 'acceptQuote' => []] as $tool => $arguments) {
+            $this->assertSame('use_the_order_form', $this->tool($tool, $arguments)->code, $tool);
+        }
     }
 
     public function test_no_profile_lists_a_forbidden_tool_and_listing_one_does_not_help(): void

@@ -33,6 +33,7 @@ const HANDOFF: Record<string, string> = {
   complaint: 'The customer complains.',
   refund: 'The customer asks about a refund.',
   wants_to_order: 'The customer wants to order or pay.',
+  large_order: 'The order has more products than one summary holds.',
   order_status: 'The customer asks about an order.',
 };
 

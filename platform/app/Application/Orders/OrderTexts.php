@@ -46,6 +46,8 @@ final class OrderTexts
 
     public const BUTTON_CHANGE = 'button_change';
 
+    public const ASK_CHANGE = 'ask_change';
+
     public const ORDER_RECEIVED = 'order_received';
 
     public const TOTAL_KNOWN = 'total_known';
@@ -109,6 +111,7 @@ final class OrderTexts
         // Messenger shows at most 20 characters of a button.
         self::BUTTON_CONFIRM => ['নিশ্চিত করছি', 'Confirm korchi', 'Confirm'],
         self::BUTTON_CHANGE => ['বদলাতে চাই', 'Bodlate chai', 'Change'],
+        self::ASK_CHANGE => ['কী বদলাতে চান, লিখুন।', 'Ki bodlate chan, likhun.', 'What would you like to change?'],
         self::ORDER_RECEIVED => [
             'আপনার অর্ডার নেওয়া হয়েছে, ধন্যবাদ। অর্ডার নম্বর #:order। আমাদের টিম দেখে নিশ্চিত করবে।',
             'Apnar order neoya hoyeche, dhonnobad. Order number #:order. Amader team dekhe confirm korbe.',

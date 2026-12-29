@@ -11,8 +11,6 @@ use App\Domain\Orders\Enums\OrderStatus;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderQuote;
 use App\Domain\Tenancy\Enums\AdvanceRule;
-use App\Domain\Tenancy\Enums\PaymentAccountMethod;
-use App\Domain\Tenancy\Enums\PaymentAccountType;
 use App\Domain\Tenancy\Models\Shop;
 use App\Domain\Tenancy\Models\ShopPolicy;
 
@@ -114,22 +112,9 @@ final class QuoteText
     private function accounts(Conversation $chat, CustomerLanguage $language): array
     {
         $policy = ShopPolicy::query()->where('tenant_id', $chat->tenant_id)->where('shop_id', $chat->shop_id)->first();
-        $lines = array_map(static function (array $account) use ($language): string {
-            $method = PaymentAccountMethod::from($account['method']);
-            $bangla = ['bkash' => 'বিকাশ', 'nagad' => 'নগদ', 'rocket' => 'রকেট'];
-            $latin = ['bkash' => 'bKash', 'nagad' => 'Nagad', 'rocket' => 'Rocket'];
-            $type = ['send_money' => 'Send Money', 'payment' => 'Payment', 'cash_out' => 'Cash Out'][PaymentAccountType::from($account['type'])->value];
-            $name = ($language === CustomerLanguage::Bangla ? $bangla : $latin)[$method->value];
+        $lines = PaymentAccountLines::of($policy, $language);
 
-            return "{$name} ({$type}): {$account['number']}";
-        }, $policy?->payment_accounts ?? []);
-        if ($lines === []) {
-            return [OrderTexts::get(OrderTexts::HOW_TO_PAY_NOT_SET, $language)];
-        }
-        $lines[0] = OrderTexts::get(OrderTexts::HOW_TO_PAY, $language).' '.$lines[0];
-        $note = trim((string) $policy?->payment_note);
-
-        return $note === '' ? $lines : [...$lines, $note];
+        return $lines === [] ? [OrderTexts::get(OrderTexts::HOW_TO_PAY_NOT_SET, $language)] : $lines;
     }
 
     private function short(string $text, int $length): string

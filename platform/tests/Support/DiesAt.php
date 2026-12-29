@@ -18,6 +18,7 @@ final class DiesAt
     /** The step is reached with the first statement that contains all of these. */
     private const STATEMENTS = [
         'event' => ['insert into `webhook_events`'],
+        'order' => ['insert into `orders`'],
         'attempt' => ['update `webhook_events` set', '`attempts`'],
         'message' => ['insert into `messages`', 'customer'],
         'claim' => ['update `conversations` set', '`turn_claim`', '`turn_claimed_until`'],

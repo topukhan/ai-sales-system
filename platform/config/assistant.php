@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Application\Ai\Tools\AcceptQuote;
 use App\Application\Ai\Tools\AskMerchant;
 use App\Application\Ai\Tools\GetProductDetails;
+use App\Application\Ai\Tools\QuoteOrder;
 use App\Application\Ai\Tools\RequestHumanHandoff;
 use App\Application\Ai\Tools\SearchCatalog;
+use App\Application\Ai\Tools\SetOrderDetail;
+use App\Application\Ai\Tools\SetOrderItem;
 use App\Infrastructure\Ai\HttpGeminiAiGateway;
 
 /* The AI of version 2. Both lists are written by hand: nothing is found and switched on by itself. */
@@ -17,7 +21,10 @@ return [
 
     // What the AI may do, per profile.
     'profiles' => [
-        'sales' => ['tools' => [SearchCatalog::class, GetProductDetails::class, AskMerchant::class, RequestHumanHandoff::class]],
+        'sales' => ['tools' => [
+            SearchCatalog::class, GetProductDetails::class, AskMerchant::class, RequestHumanHandoff::class,
+            SetOrderItem::class, SetOrderDetail::class, QuoteOrder::class, AcceptQuote::class,
+        ]],
     ],
 
     // A server on this computer that stands in for Gemini. See GeminiAddress.

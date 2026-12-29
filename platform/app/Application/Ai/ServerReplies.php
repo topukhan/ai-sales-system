@@ -6,6 +6,7 @@ namespace App\Application\Ai;
 
 use App\Application\Ai\Prompt\SalesPrompt;
 use App\Application\Conversations\ServerTexts;
+use App\Application\Orders\PaymentAccountLines;
 use App\Domain\Ai\DTOs\LoopAnswer;
 use App\Domain\Ai\Enums\ReplyTopic;
 use App\Domain\Ai\Words\PaidWords;
@@ -18,12 +19,26 @@ use App\Domain\Tenancy\Models\ShopPolicy;
 /** By its topic, what the customer gets: the words of the AI, the words of the server or the merchant, or a person. */
 final class ServerReplies
 {
-    /** @param  bool  $withRefundText  The customer asked about the refund rules besides something else. */
-    public function for(Turn $turn, LoopAnswer $answer, ?ShopPolicy $policy, bool $withRefundText): TurnResult
+    /**
+     * @param  bool  $withRefundText  The customer asked about the refund rules besides something else.
+     * @param  StoredOrderReply  $order  A quote or questions that the order tools of this turn stored.
+     */
+    public function for(Turn $turn, LoopAnswer $answer, ?ShopPolicy $policy, bool $withRefundText, StoredOrderReply $order): TurnResult
     {
         if ($answer->handoffReason !== null) {
             return TurnResult::handoff($answer->handoffReason);
         }
+        if ($order->replaces($answer)) {
+            $refund = $withRefundText ? $this->refundText($turn, $policy) : '';
+
+            return $order->into(TurnResult::answered($refund, $this->metadata($policy, $answer->topic), $answer->questions));
+        }
+
+        return $order->into($this->byTopic($turn, $answer, $policy, $withRefundText));
+    }
+
+    private function byTopic(Turn $turn, LoopAnswer $answer, ?ShopPolicy $policy, bool $withRefundText): TurnResult
+    {
         if (array_filter($turn->customerMessages, PaidWords::saysPaid(...)) !== []) {
             // Only the shop can know whether money arrived: it is asked, and nothing of the AI is sent.
             return TurnResult::answered(
@@ -96,8 +111,14 @@ final class ServerReplies
             bccomp((string) $policy->cod_fee, '0', 2) === 0 => [ServerTexts::COD_NO_FEE, false],
             default => [ServerTexts::COD_WITH_FEE, false],
         };
+        $accounts = PaymentAccountLines::of($policy, $this->language($turn));
+        // With accounts to pay to, nobody has to tell how to pay.
+        if ($accounts !== [] && $key === ServerTexts::COD_NOT_OFFERED) {
+            [$key, $isOpen] = [ServerTexts::COD_NOT_OFFERED_ALONE, false];
+        }
         $text = str_replace(':fee', $this->money($turn, (string) $policy?->cod_fee), $this->text($turn, $key))
             .' '.$this->text($turn, ServerTexts::PAYMENT_CHECK);
+        $text = implode("\n", [$text, ...$accounts]);
         if ($questions !== []) {
             return TurnResult::answered($text, $metadata, $questions);
         }

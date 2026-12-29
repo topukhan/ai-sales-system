@@ -32,7 +32,9 @@ final class GeminiPayload
     /** @return array<string, mixed> */
     private static function declaration(ToolDefinition $tool): array
     {
-        return ['name' => $tool->name, 'description' => $tool->description, 'parameters' => $tool->rules->schema()];
+        // A tool without input has no parameters at all: Gemini takes no empty list of them.
+        return ['name' => $tool->name, 'description' => $tool->description]
+            + ($tool->rules->fields === [] ? [] : ['parameters' => $tool->rules->schema()]);
     }
 
     /**

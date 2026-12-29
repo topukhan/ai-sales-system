@@ -55,6 +55,26 @@ final class OrderDrafts
         return $draft;
     }
 
+    /**
+     * Takes out what cannot be ordered any more: a product that is gone, switched off or without a price. The caller
+     * holds the lock on the conversation.
+     *
+     * @return list<int> Those without a price, so that the team can be asked.
+     */
+    public function dropUnorderable(Conversation $chat): array
+    {
+        $items = $this->of($chat)->items ?? [];
+        $prices = Product::query()->where('tenant_id', $chat->tenant_id)->where('shop_id', $chat->shop_id)->where('is_active', true)
+            ->whereKey(array_column($items, 'product_id'))->pluck('price', 'id');
+        $unpriced = $prices->filter(static fn (mixed $price): bool => bccomp((string) $price, '0', 2) === 0)->keys()->map(intval(...))->all();
+        $kept = array_values(array_filter($items, static fn (array $item): bool => $prices->has($item['product_id']) && ! in_array((int) $item['product_id'], $unpriced, true)));
+        if (count($kept) !== count($items)) {
+            $this->change($chat, ['items' => $kept]);
+        }
+
+        return $unpriced;
+    }
+
     /** After an order: the items are done with, name, phone and address stay for the next one. */
     public function clear(OrderDraft $draft): void
     {

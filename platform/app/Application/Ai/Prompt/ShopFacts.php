@@ -19,6 +19,8 @@ final class ShopFacts
     /** How many answered questions of a chat are told again. */
     private const ANSWERS = 10;
 
+    public function __construct(private readonly OrderFacts $order) {}
+
     /** @return array<string, mixed> */
     public function for(int $tenantId, int $shopId, int $conversationId): array
     {
@@ -36,6 +38,7 @@ final class ShopFacts
             'free_delivery' => $this->freeDelivery($policy),
             'refund_policy' => $refund === '' ? self::NOT_SET : $refund,
             ...$this->questions($tenantId, $conversationId),
+            ...$this->order->for($tenantId, $shopId, $conversationId),
         ];
     }
 
