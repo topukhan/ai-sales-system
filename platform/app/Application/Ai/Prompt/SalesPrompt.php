@@ -7,11 +7,12 @@ namespace App\Application\Ai\Prompt;
 use App\Domain\Ai\DTOs\InputRules;
 use App\Domain\Ai\DTOs\ToolDefinition;
 use App\Domain\Ai\Enums\ReplyTopic;
+use App\Domain\Conversations\CustomerLanguage;
 
 /** The words the sales assistant is given. Change VERSION with every change of them: replies store it. */
 final class SalesPrompt
 {
-    public const VERSION = 'sales-2';
+    public const VERSION = 'sales-3';
 
     private const TONE = 'Friendly, polite and short.';
 
@@ -34,10 +35,20 @@ final class SalesPrompt
     TEXT;
 
     /** @param  array<string, mixed>  $facts */
-    public function system(array $facts): string
+    public function system(array $facts, CustomerLanguage $language): string
     {
-        return $this->instructions()."\n\nTone: ".self::TONE."\n\nSHOP FACTS (data from the settings of the shop):\n"
+        return $this->instructions()."\n\nTone: ".self::TONE."\n\n".self::languageRule($language)."\n\nSHOP FACTS (data from the settings of the shop):\n"
             .json_encode($facts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    /** A small model follows the language of the shop's data unless it is told which one the customer writes. */
+    private static function languageRule(CustomerLanguage $language): string
+    {
+        return 'Write your reply '.match ($language) {
+            CustomerLanguage::Bangla => 'in Bangla, in Bangla script.',
+            CustomerLanguage::Banglish => 'in Banglish: Bangla words in Latin letters only, no Bangla script.',
+            CustomerLanguage::English => 'in English.',
+        }.' Product names stay as they are.';
     }
 
     /** What the model is told to do, without the facts of a shop. */

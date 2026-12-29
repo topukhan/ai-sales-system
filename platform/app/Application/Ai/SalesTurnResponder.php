@@ -6,6 +6,7 @@ namespace App\Application\Ai;
 
 use App\Application\Ai\Prompt\ChatHistory;
 use App\Application\Ai\Prompt\ShopFacts;
+use App\Application\Conversations\ServerTexts;
 use App\Domain\Ai\DTOs\AiCredentials;
 use App\Domain\Ai\DTOs\ToolContext;
 use App\Domain\Ai\Enums\ReplyTopic;
@@ -70,7 +71,7 @@ final class SalesTurnResponder implements TurnResponder
         $review = new ReplyReview($turn, $facts, (int) $policy?->policy_version, $profile);
 
         try {
-            $answer = $this->loop->run($profile, $profile->prompt->system($facts), $this->history->for($turn), $credentials, $context, $review);
+            $answer = $this->loop->run($profile, $profile->prompt->system($facts, ServerTexts::languageOf($turn->tenantId, $turn->conversationId)), $this->history->for($turn), $credentials, $context, $review);
         } catch (AiFailedException $e) {
             $this->health->failed($turn->tenantId, $turn->shopId, $credentials, $e->reason);
 

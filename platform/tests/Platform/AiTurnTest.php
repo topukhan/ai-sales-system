@@ -40,7 +40,7 @@ class AiTurnTest extends AiTestCase
                 'product_id' => $this->a['product']->id, 'code' => 'no code', 'name' => 'Prod msg', 'price' => '850.00', 'availability' => 'in_stock',
             ]]]],
         ]], array_map(static fn (array $r): array => ['name' => $r['name'], 'response' => $r['response']], $this->gemini->results(1)));
-        $this->assertSame('sales-2', Message::query()->where('role', 'assistant')->sole()->metadata['prompt_version']);
+        $this->assertSame('sales-3', Message::query()->where('role', 'assistant')->sole()->metadata['prompt_version']);
     }
 
     public function test_the_fifty_first_product_and_later_ones_are_found(): void
@@ -57,6 +57,7 @@ class AiTurnTest extends AiTestCase
         $this->assertContains('Gadget 57 end', array_column($found['products'], 'name'));
         // The products are not in the prompt: there is no first fifty any more.
         $this->assertStringNotContainsString('Gadget', $this->gemini->requests()[0]['body']['systemInstruction']['parts'][0]['text']);
+        $this->assertStringContainsString('Write your reply in ', $this->gemini->requests()[0]['body']['systemInstruction']['parts'][0]['text']);
     }
 
     public function test_calls_that_are_not_allowed_are_refused_recorded_and_leak_nothing(): void
