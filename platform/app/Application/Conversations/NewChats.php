@@ -27,7 +27,6 @@ final class NewChats
             // Not a handover: no notice is written and no apology timer runs.
             $chat->update([
                 'handling_mode' => HandlingMode::Human->value,
-                'conversation_mode' => 'handoff',
                 'inbox_status' => InboxStatus::WaitingMerchant->value,
                 'waiting_reason' => 'ai_key_missing',
             ]);

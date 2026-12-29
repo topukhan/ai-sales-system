@@ -80,7 +80,6 @@ class HandoffAndPreSendRecheckTest extends PlatformTestCase
         $a = $this->seedTenantFixture('p03');
         $a['conversation']->update([
             'handling_mode' => 'human',
-            'conversation_mode' => 'handoff',
             'inbox_status' => 'waiting_merchant',
             'last_customer_message_at' => now()->subMinutes(30),
         ]);

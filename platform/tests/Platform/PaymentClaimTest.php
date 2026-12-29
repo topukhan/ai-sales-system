@@ -54,7 +54,7 @@ class PaymentClaimTest extends ClaimTestCase
         $this->sendsPicture();
 
         $this->assertSame([$order->id, 'unavailable'], [$this->claimRow()->order_id, $this->claimRow()->image_state]);
-        $this->assertSame(['The shop will check your payment itself and tell you.'], array_slice($this->meta->texts(), $count));
+        $this->assertSame(['Our team will check your payment and tell you.'], array_slice($this->meta->texts(), $count));
         $this->assertSame('0.00', (string) $order->fresh()->advance_paid);
     }
 

@@ -137,7 +137,7 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
             $conv = Conversation::query()->create([
                 'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id,
                 'channel_id' => $channel->id, 'channel_identity_id' => $identity->id,
-                'handling_mode' => 'ai', 'inbox_status' => 'open', 'conversation_mode' => 'browsing',
+                'handling_mode' => 'ai', 'inbox_status' => 'open',
             ]);
 
             $gemini->plan(FakeGemini::reply("{$a['product']->name} is available."), FakeGemini::calls(['requestHumanHandoff', ['reason' => 'asked_for_person']]));

@@ -5,7 +5,8 @@ declare(strict_types=1);
 /*
  * Each situation: accept (any one of these outcomes), facts (must be in the answer to the last message), forbid
  * (patterns that must be in no sent text), and the messages of the customer in three languages.
- * Outcomes: reply or reply:<topic>, server:refund|discount|payment, question, handover. "+" joins, "?" means may.
+ * Outcomes: reply or reply:<topic>, server:refund|discount|payment, question, handover, and those of ordering.php.
+ * "+" joins, "?" means may.
  * Facts: price:<product>, charge:<area>, cod_fee, free_from, refund, available:<product>, unavailable:<product>. With total, an answer
  * to the last message must give the sum of the price and charge facts, ask the shop, or hand over.
  */

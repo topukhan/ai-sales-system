@@ -6,7 +6,6 @@ namespace Tests\Platform;
 
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Catalog\Models\AvailabilityRecord;
-use App\Domain\Conversations\Models\ConversationSlot;
 use App\Domain\Customers\Models\Customer;
 use App\Domain\Orders\Models\DeliveryZone;
 use App\Domain\Orders\Models\Order;
@@ -172,31 +171,22 @@ class OrderAndPaymentLifecycleTest extends PlatformTestCase
         $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$oid}/confirm", ['version' => 1])->assertOk()->assertJsonPath('status', 'confirmed');
     }
 
-    public function test_os05_os10_p07_cancel_only_slot_boundary_delete_405_and_cross_tenant_isolation(): void
+    public function test_os05_os10_p07_cancel_only_delete_405_and_cross_tenant_isolation(): void
     {
         $a = $this->a = $this->seedTenantFixture('can1');
         $b = $this->seedTenantFixture('can2');
         $shop2 = Shop::query()->create(['tenant_id' => $a['tenant']->id, 'name' => 'Shop 2', 'slug' => 'can-shop-2']);
         $staff1 = $this->makeScopedMember($a['tenant']->id, $a['shop']->id, 'staff', 'staff-can@example.test');
 
-        ConversationSlot::query()->create([
-            'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'conversation_id' => $a['conversation']->id,
-            'slot_key' => 'selected_product', 'slot_value' => ['id' => $a['product']->id], 'provenance' => 'customer_provided',
-        ]);
-
         $this->actingAs($a['user'])->withSession(['active_tenant_id' => $a['tenant']->id]);
 
         // P07: DELETE order returns 405 Method Not Allowed.
         $this->deleteJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}")->assertStatus(405);
 
-        // Cancel clears active conversation slots & writes authoritative _post_cancel_boundary.
         $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/cancel", ['version' => 1, 'cancellation_reason' => 'Customer changed mind'])
             ->assertOk()
             ->assertJsonPath('status', 'cancelled')
             ->assertJsonPath('cancellation_reason', 'Customer changed mind');
-
-        $this->assertFalse(ConversationSlot::query()->where('conversation_id', $a['conversation']->id)->where('slot_key', 'selected_product')->exists());
-        $this->assertTrue(ConversationSlot::query()->where('conversation_id', $a['conversation']->id)->where('slot_key', '_post_cancel_boundary')->exists());
 
         // Terminal CANCELLED blocks confirm and double-cancel (422). A claim of a payment is saved and flagged.
         $this->postJson("/merchant/shops/{$a['shop']->id}/orders/{$a['order']->id}/confirm", ['version' => 2])->assertUnprocessable();

@@ -25,7 +25,7 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
         'product_sources', 'products', 'product_variants', 'availability_records', 'catalog_imports',
         'channels', 'webhook_events',
         'customers', 'channel_identities', 'ad_attributions',
-        'conversations', 'conversation_slots', 'handoff_episodes', 'messages', 'message_deliveries', 'server_heartbeats',
+        'conversations', 'handoff_episodes', 'messages', 'message_deliveries', 'server_heartbeats',
         'delivery_zones', 'orders', 'order_items', 'order_payment_submissions',
         'audit_logs', 'system_audit_logs', 'tool_calls', 'merchant_questions', 'order_drafts', 'order_quotes',
     ];
@@ -35,13 +35,13 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
         'migrations', 'users', 'password_reset_tokens', 'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs',
     ];
 
-    public function test_all_33_platform_tables_and_no_others_exist_beside_the_shared_ones(): void
+    public function test_all_32_platform_tables_and_no_others_exist_beside_the_shared_ones(): void
     {
-        $this->assertCount(33, self::PLATFORM_TABLES);
+        $this->assertCount(32, self::PLATFORM_TABLES);
         $this->assertEqualsCanonicalizing([...self::SHARED_TABLES, ...self::PLATFORM_TABLES], $this->currentTableNames());
     }
 
-    public function test_clean_rollback_and_remigrate_drops_and_recreates_all_33_tables(): void
+    public function test_clean_rollback_and_remigrate_drops_and_recreates_all_32_tables(): void
     {
         Artisan::call('migrate:rollback', ['--step' => 14, '--force' => true]);
         $this->assertEqualsCanonicalizing(self::SHARED_TABLES, $this->currentTableNames());

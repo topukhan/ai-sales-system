@@ -27,7 +27,7 @@ class MinimalInboxTest extends PlatformTestCase
         $humanConv = Conversation::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'channel_id' => $a['channel']->id,
             'channel_identity_id' => $a['identity']->id, 'customer_id' => $a['customer']->id,
-            'handling_mode' => 'human', 'conversation_mode' => 'handoff', 'inbox_status' => 'waiting_merchant',
+            'handling_mode' => 'human', 'inbox_status' => 'waiting_merchant',
             'last_customer_message_at' => now(),
         ]);
         HandoffEpisode::query()->create([
@@ -38,7 +38,7 @@ class MinimalInboxTest extends PlatformTestCase
         $closedConv = Conversation::query()->create([
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'channel_id' => $a['channel']->id,
             'channel_identity_id' => $a['identity']->id, 'customer_id' => $a['customer']->id,
-            'handling_mode' => 'ai', 'conversation_mode' => 'browsing', 'inbox_status' => 'closed',
+            'handling_mode' => 'ai', 'inbox_status' => 'closed',
             'last_customer_message_at' => now()->subMinutes(20),
         ]);
 

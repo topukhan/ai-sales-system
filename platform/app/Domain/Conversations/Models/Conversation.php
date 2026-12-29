@@ -29,7 +29,6 @@ class Conversation extends Model
         'customer_id',
         'inbox_status',
         'handling_mode',
-        'conversation_mode',
         'assigned_user_id',
         'visitor_token_hash',
         'visitor_token_expires_at',
@@ -77,7 +76,6 @@ class Conversation extends Model
             'customer_id' => $customer->customer_id,
             'inbox_status' => InboxStatus::Open->value,
             'handling_mode' => HandlingMode::Ai->value,
-            'conversation_mode' => 'browsing',
         ]);
     }
 
@@ -109,12 +107,6 @@ class Conversation extends Model
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_user_id');
-    }
-
-    /** @return HasMany<ConversationSlot, $this> */
-    public function slots(): HasMany
-    {
-        return $this->hasMany(ConversationSlot::class, 'conversation_id');
     }
 
     /** @return HasMany<HandoffEpisode, $this> */

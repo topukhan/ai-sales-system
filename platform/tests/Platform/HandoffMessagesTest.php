@@ -13,7 +13,7 @@ use Tests\Support\FakeMeta;
 /** What the customer gets when a chat goes to a person: one notice, and one apology when nobody answers in time. */
 class HandoffMessagesTest extends MessagingTestCase
 {
-    private const NOTICE = 'Okay, a person from the shop will reply from now on. Please wait a moment.';
+    private const NOTICE = 'Okay, a person from our team will reply from now on. Please wait a moment.';
 
     private const APOLOGY = 'Sorry for the wait. Our team has your message and will reply as soon as possible.';
 
@@ -22,8 +22,8 @@ class HandoffMessagesTest extends MessagingTestCase
     {
         return [
             'English' => ['What is your refund policy?', self::NOTICE, 'policy_missing'],
-            'Bangla' => ['প্রোডাক্ট খারাপ, refund চাই', 'ঠিক আছে, দোকানের একজন মানুষ', 'complaint'],
-            'Bangla in Latin letters' => ['refund lagbe bhai', 'Thik ache, dokaner ekjon manush', 'refund_ambiguous'],
+            'Bangla' => ['প্রোডাক্ট খারাপ, refund চাই', 'ঠিক আছে, আমাদের টিমের একজন মানুষ', 'complaint'],
+            'Bangla in Latin letters' => ['refund lagbe bhai', 'Thik ache, amader team er ekjon manush', 'refund_ambiguous'],
         ];
     }
 

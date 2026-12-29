@@ -37,7 +37,6 @@ final class Handoffs
             ...TurnQueue::none(),
             ...AiOutage::none(),
             'handling_mode' => HandlingMode::Human->value,
-            'conversation_mode' => 'handoff',
             'inbox_status' => InboxStatus::WaitingMerchant->value,
             'waiting_reason' => null,
         ]);

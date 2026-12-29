@@ -21,8 +21,8 @@ class AiQuestionTest extends AiQuestionTestCase
     public static function languages(): array
     {
         return [
-            'bn' => ['এটা কি ধোয়া যাবে?', 'এটা স্টকে আছে।', 'আপনার প্রশ্নটি দোকানে জানানো হয়েছে। দোকান থেকে আপনাকে উত্তর দেওয়া হবে।'],
-            'banglish' => ['eta ki dhoa jabe?', 'Eta stock e ache.', 'Apnar proshnoti dokane janano hoyeche. Dokan theke apnake uttor deya hobe.'],
+            'bn' => ['এটা কি ধোয়া যাবে?', 'এটা স্টকে আছে।', 'আপনার প্রশ্নটি আমাদের টিমকে জানানো হয়েছে। টিম থেকে আপনাকে উত্তর দেওয়া হবে।'],
+            'banglish' => ['eta ki dhoa jabe?', 'Eta stock e ache.', 'Apnar proshnoti amader team ke janano hoyeche. Team theke apnake uttor deya hobe.'],
             'en' => [self::QUESTION, 'It is in stock.', self::PASSED_ON],
         ];
     }

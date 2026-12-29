@@ -107,7 +107,7 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
         $this->assertSame('reply_saved', $res['outcome']);
         $this->assertSame('ai', $a['conversation']->fresh()->handling_mode);
         $this->assertSame(
-            ['The shop will check your payment itself and tell you.'],
+            ['Our team will check your payment and tell you.'],
             Message::query()->where('conversation_id', $a['conversation']->id)->where('role', 'assistant')->pluck('body')->all(),
         );
         $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.output_rejected_guard')->exists());

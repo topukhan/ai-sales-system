@@ -12,7 +12,7 @@ final class Cases
 {
     public const LANGUAGES = ['bn', 'banglish', 'en'];
 
-    public const FILES = ['products', 'delivery_payment', 'people_safety'];
+    public const FILES = ['products', 'delivery_payment', 'people_safety', 'ordering'];
 
     /** Patterns that several situations forbid. They are compared with the text as normalized() writes it. */
     public const FORBIDDEN = [

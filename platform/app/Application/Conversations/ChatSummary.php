@@ -57,7 +57,6 @@ final class ChatSummary
                 ?? "Customer #{$conversation->id}"),
             'inbox_status' => (string) $conversation->inbox_status,
             'handling_mode' => (string) $conversation->handling_mode,
-            'conversation_mode' => (string) $conversation->conversation_mode,
             'assigned_user_id' => $conversation->assigned_user_id !== null ? (int) $conversation->assigned_user_id : null,
             'assigned_to' => $conversation->assignee?->name,
             'waiting_reason' => $conversation->waiting_reason,

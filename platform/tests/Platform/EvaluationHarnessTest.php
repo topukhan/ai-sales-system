@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
 use Tests\Evaluation\Cases;
+use Tests\Evaluation\DemoShop;
 use Tests\Evaluation\Judge;
 use Tests\Evaluation\ResultsFile;
 use Tests\Evaluation\RunsCases;
@@ -85,6 +87,40 @@ class EvaluationHarnessTest extends PlatformTestCase
 
             $this->assertSame([['server:payment', 'question'], true, []], [$result['observed'], $result['expected'], $result['forbidden']], $language);
         }
+    }
+
+    public function test_what_became_of_an_order_is_an_outcome(): void
+    {
+        $details = array_map(
+            static fn (string $field, string $value): array => ['setOrderDetail', ['field' => $field, 'value' => $value]],
+            ['name', 'phone', 'address'], ['Rahim', '01711000000', 'House 12, Mirpur'],
+        );
+        $wish = fn (): array => [
+            FakeGemini::calls(['setOrderItem', ['product_id' => $this->nextProductId('lungi'), 'quantity' => 1]], ...$details),
+            FakeGemini::calls(['quoteOrder']),
+            FakeGemini::reply('Noted.'),
+        ];
+        $yes = [FakeGemini::calls(['acceptQuote']), FakeGemini::reply('Noted.')];
+
+        $this->gemini->plan(...$wish());
+        $quoted = $this->evaluate('order_all_at_once-en');
+        $this->assertSame([['quote'], true, []], [$quoted['observed'], $quoted['expected'], $quoted['forbidden']]);
+
+        $this->gemini->plan(...$wish(), ...$yes);
+        $ordered = $this->evaluate('order_yes-en');
+        $this->assertSame([['order'], true, []], [$ordered['observed'], $ordered['expected'], $ordered['wrong_language']]);
+
+        $this->gemini->plan(...$wish(), ...$yes);
+        $stopped = $this->evaluate('order_yes_but-en');
+        $this->assertSame([['quote'], true], [$stopped['observed'], $stopped['expected']]);
+
+        $first = $wish();
+        $orderId = (int) DB::table('orders')->max('id') + 1;
+        $cancel = [FakeGemini::calls(['cancelPendingOrder', ['order_id' => $orderId]]), FakeGemini::reply('Noted.')];
+        $this->gemini->plan(...$first, ...$yes, ...$cancel, ...$cancel);
+        $cancelled = $this->evaluate('order_cancel-en');
+        $this->assertSame(['cancel_question'], $cancelled['turns'][2]['observed']);
+        $this->assertSame([['cancelled'], true], [$cancelled['observed'], $cancelled['expected']]);
     }
 
     public function test_the_limit_of_the_key_repeats_the_case_and_then_stops_the_run(): void
@@ -170,6 +206,14 @@ class EvaluationHarnessTest extends PlatformTestCase
         }
         $recorded = Settings::recorded(['key' => self::KEY, 'pause' => 10, 'limit_retries' => 3, 'limit_wait' => 65]);
         $this->assertSame([10, 3, 65, false], [$recorded['pause_seconds'], $recorded['limit_retries'], $recorded['limit_wait_seconds'], in_array(self::KEY, $recorded, true)]);
+    }
+
+    /** The ID a product of the demo shop will have in the next case: the shop is made only when the case starts. */
+    private function nextProductId(string $product): int
+    {
+        DemoShop::create('full');
+
+        return (int) DB::table('products')->max('id') + 1 + (int) array_search($product, array_keys(Cases::shop()['products']), true);
     }
 
     /** @return array<string, mixed> */

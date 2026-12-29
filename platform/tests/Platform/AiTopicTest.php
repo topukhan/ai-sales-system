@@ -20,21 +20,21 @@ class AiTopicTest extends AiTestCase
     private const POLICY = 'Money back within 7 days. Refund is approved for unused items, fee 999 taka.';
 
     private const INTRO = [
-        'bn' => 'রিফান্ড ও রিটার্ন নিয়ে আমাদের দোকানের নিয়ম:',
-        'banglish' => 'Refund ar return niye amader dokaner niyom:',
-        'en' => 'These are the rules of our shop on refunds and returns:',
+        'bn' => 'রিফান্ড ও রিটার্ন নিয়ে আমাদের নিয়ম:',
+        'banglish' => 'Refund ar return niye amader niyom:',
+        'en' => 'These are our rules on refunds and returns:',
     ];
 
     private const NOTICE = [
-        'bn' => 'ঠিক আছে, দোকানের একজন মানুষ এখন থেকে reply দেবেন। একটু অপেক্ষা করুন।',
-        'banglish' => 'Thik ache, dokaner ekjon manush ekhon theke reply diben. Ektu opekkha korun.',
-        'en' => 'Okay, a person from the shop will reply from now on. Please wait a moment.',
+        'bn' => 'ঠিক আছে, আমাদের টিমের একজন মানুষ এখন থেকে reply দেবেন। একটু অপেক্ষা করুন।',
+        'banglish' => 'Thik ache, amader team er ekjon manush ekhon theke reply diben. Ektu opekkha korun.',
+        'en' => 'Okay, a person from our team will reply from now on. Please wait a moment.',
     ];
 
     private const PASSED_ON = [
-        'bn' => 'আপনার প্রশ্নটি দোকানে জানানো হয়েছে। দোকান থেকে আপনাকে উত্তর দেওয়া হবে।',
-        'banglish' => 'Apnar proshnoti dokane janano hoyeche. Dokan theke apnake uttor deya hobe.',
-        'en' => 'I have passed your question to the shop. The shop will answer you.',
+        'bn' => 'আপনার প্রশ্নটি আমাদের টিমকে জানানো হয়েছে। টিম থেকে আপনাকে উত্তর দেওয়া হবে।',
+        'banglish' => 'Apnar proshnoti amader team ke janano hoyeche. Team theke apnake uttor deya hobe.',
+        'en' => 'Your question has been passed to our team. They will answer you.',
     ];
 
     private const DISCOUNT = [
@@ -139,13 +139,13 @@ class AiTopicTest extends AiTestCase
         $en = 'Do you have cash on delivery?';
 
         return [
-            'with a fee, bn' => [['cod_fee' => '30'], $bn, 'ক্যাশ অন ডেলিভারি আছে। এর জন্য অতিরিক্ত ফি 30 টাকা। পেমেন্ট যাচাই করে দোকান নিজে।', false],
-            'with a fee, banglish' => [['cod_fee' => '30'], $banglish, 'Cash on delivery ache. Er jonno extra fee 30 taka. Payment jachai kore dokan nije.', false],
-            'with a fee, en' => [['cod_fee' => '30'], $en, 'Cash on delivery is available. It costs an extra fee of 30 BDT. Payments are checked by the shop itself.', false],
-            'no fee' => [['cod_fee' => '0'], $en, 'Cash on delivery is available, with no extra fee. Payments are checked by the shop itself.', false],
-            'fee not set, bn' => [[], $bn, 'ক্যাশ অন ডেলিভারি আছে। অতিরিক্ত ফি আছে কি না, দোকান আপনাকে জানাবে। পেমেন্ট যাচাই করে দোকান নিজে।', true],
-            'fee not set, en' => [[], $en, 'Cash on delivery is available. The shop will tell you whether there is an extra fee. Payments are checked by the shop itself.', true],
-            'not offered, banglish' => [['cod_enabled' => false], $banglish, 'Cash on delivery nei. Kivabe payment korben, dokan apnake janabe. Payment jachai kore dokan nije.', true],
+            'with a fee, bn' => [['cod_fee' => '30'], $bn, 'ক্যাশ অন ডেলিভারি আছে। এর জন্য অতিরিক্ত ফি 30 টাকা। পেমেন্ট যাচাই করে আমাদের টিম।', false],
+            'with a fee, banglish' => [['cod_fee' => '30'], $banglish, 'Cash on delivery ache. Er jonno extra fee 30 taka. Payment jachai kore amader team.', false],
+            'with a fee, en' => [['cod_fee' => '30'], $en, 'Cash on delivery is available. It costs an extra fee of 30 BDT. Payments are checked by our team.', false],
+            'no fee' => [['cod_fee' => '0'], $en, 'Cash on delivery is available, with no extra fee. Payments are checked by our team.', false],
+            'fee not set, bn' => [[], $bn, 'ক্যাশ অন ডেলিভারি আছে। অতিরিক্ত ফি আছে কি না, আমাদের টিম আপনাকে জানাবে। পেমেন্ট যাচাই করে আমাদের টিম।', true],
+            'fee not set, en' => [[], $en, 'Cash on delivery is available. Our team will tell you whether there is an extra fee. Payments are checked by our team.', true],
+            'not offered, banglish' => [['cod_enabled' => false], $banglish, 'Cash on delivery nei. Kivabe payment korben, amader team apnake janabe. Payment jachai kore amader team.', true],
         ];
     }
 

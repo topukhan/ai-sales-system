@@ -16,7 +16,7 @@ use Tests\Support\FakeGemini;
 /** Ordering with the AI, from the webhook to the inbox. */
 class ChatOrderTest extends ChatOrderTestCase
 {
-    private const PASSED_ON = 'I have passed your question to the shop. The shop will answer you.';
+    private const PASSED_ON = 'Your question has been passed to our team. They will answer you.';
 
     /** @return array<string, array{string, string, string, CustomerLanguage}> */
     public static function languages(): array

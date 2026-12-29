@@ -46,9 +46,9 @@ final class ServerTexts
 
     private const TEXTS = [
         self::HANDOFF_NOTICE => [
-            'ঠিক আছে, দোকানের একজন মানুষ এখন থেকে reply দেবেন। একটু অপেক্ষা করুন।',
-            'Thik ache, dokaner ekjon manush ekhon theke reply diben. Ektu opekkha korun.',
-            'Okay, a person from the shop will reply from now on. Please wait a moment.',
+            'ঠিক আছে, আমাদের টিমের একজন মানুষ এখন থেকে reply দেবেন। একটু অপেক্ষা করুন।',
+            'Thik ache, amader team er ekjon manush ekhon theke reply diben. Ektu opekkha korun.',
+            'Okay, a person from our team will reply from now on. Please wait a moment.',
         ],
         self::HANDOFF_APOLOGY => [
             'অপেক্ষার জন্য দুঃখিত। আপনার মেসেজ আমরা পেয়েছি, যত দ্রুত সম্ভব একজন reply দেবেন।',
@@ -56,9 +56,9 @@ final class ServerTexts
             'Sorry for the wait. Our team has your message and will reply as soon as possible.',
         ],
         self::REFUND_INTRO => [
-            'রিফান্ড ও রিটার্ন নিয়ে আমাদের দোকানের নিয়ম:',
-            'Refund ar return niye amader dokaner niyom:',
-            'These are the rules of our shop on refunds and returns:',
+            'রিফান্ড ও রিটার্ন নিয়ে আমাদের নিয়ম:',
+            'Refund ar return niye amader niyom:',
+            'These are our rules on refunds and returns:',
         ],
         self::DISCOUNT => [
             'দুঃখিত, আমরা কোনো ছাড় দিতে পারছি না।',
@@ -66,9 +66,9 @@ final class ServerTexts
             'Sorry, we cannot give any discount.',
         ],
         self::QUESTION_PASSED_ON => [
-            'আপনার প্রশ্নটি দোকানে জানানো হয়েছে। দোকান থেকে আপনাকে উত্তর দেওয়া হবে।',
-            'Apnar proshnoti dokane janano hoyeche. Dokan theke apnake uttor deya hobe.',
-            'I have passed your question to the shop. The shop will answer you.',
+            'আপনার প্রশ্নটি আমাদের টিমকে জানানো হয়েছে। টিম থেকে আপনাকে উত্তর দেওয়া হবে।',
+            'Apnar proshnoti amader team ke janano hoyeche. Team theke apnake uttor deya hobe.',
+            'Your question has been passed to our team. They will answer you.',
         ],
         self::OUTAGE => [
             'দুঃখিত, এই মুহূর্তে উত্তর দিতে পারছি না। আপনার মেসেজ রাখা হয়েছে, পরে উত্তর দেওয়া হবে।',
@@ -86,30 +86,30 @@ final class ServerTexts
             'Cash on delivery is available, with no extra fee.',
         ],
         self::COD_FEE_NOT_SET => [
-            'ক্যাশ অন ডেলিভারি আছে। অতিরিক্ত ফি আছে কি না, দোকান আপনাকে জানাবে।',
-            'Cash on delivery ache. Extra fee ache kina, dokan apnake janabe.',
-            'Cash on delivery is available. The shop will tell you whether there is an extra fee.',
+            'ক্যাশ অন ডেলিভারি আছে। অতিরিক্ত ফি আছে কি না, আমাদের টিম আপনাকে জানাবে।',
+            'Cash on delivery ache. Extra fee ache kina, amader team apnake janabe.',
+            'Cash on delivery is available. Our team will tell you whether there is an extra fee.',
         ],
         self::COD_NOT_OFFERED => [
-            'ক্যাশ অন ডেলিভারি নেই। কীভাবে পেমেন্ট করবেন, দোকান আপনাকে জানাবে।',
-            'Cash on delivery nei. Kivabe payment korben, dokan apnake janabe.',
-            'Cash on delivery is not offered. The shop will tell you how to pay.',
+            'ক্যাশ অন ডেলিভারি নেই। কীভাবে পেমেন্ট করবেন, আমাদের টিম আপনাকে জানাবে।',
+            'Cash on delivery nei. Kivabe payment korben, amader team apnake janabe.',
+            'Cash on delivery is not offered. Our team will tell you how to pay.',
         ],
         self::COD_NOT_OFFERED_ALONE => ['ক্যাশ অন ডেলিভারি নেই।', 'Cash on delivery nei.', 'Cash on delivery is not offered.'],
         self::COD_NOT_SET => [
-            'ক্যাশ অন ডেলিভারি আছে কি না, দোকান আপনাকে জানাবে।',
-            'Cash on delivery ache kina, dokan apnake janabe.',
-            'The shop will tell you whether cash on delivery is available.',
+            'ক্যাশ অন ডেলিভারি আছে কি না, আমাদের টিম আপনাকে জানাবে।',
+            'Cash on delivery ache kina, amader team apnake janabe.',
+            'Our team will tell you whether cash on delivery is available.',
         ],
         self::PAYMENT_CHECK => [
-            'পেমেন্ট যাচাই করে দোকান নিজে।',
-            'Payment jachai kore dokan nije.',
-            'Payments are checked by the shop itself.',
+            'পেমেন্ট যাচাই করে আমাদের টিম।',
+            'Payment jachai kore amader team.',
+            'Payments are checked by our team.',
         ],
         self::PAID_CLAIM => [
-            'আপনার পেমেন্টের বিষয়টি দোকান নিজে যাচাই করে জানাবে।',
-            'Apnar payment er bepar ta dokan nije check kore janabe.',
-            'The shop will check your payment itself and tell you.',
+            'আপনার পেমেন্টের বিষয়টি আমাদের টিম যাচাই করে জানাবে।',
+            'Apnar payment er bepar ta amader team check kore janabe.',
+            'Our team will check your payment and tell you.',
         ],
         self::FREE_DELIVERY_OFFER => [
             'তবে :amount বা তার বেশি কিনলে ডেলিভারি ফ্রি পাবেন।',

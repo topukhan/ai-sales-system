@@ -132,7 +132,7 @@ class RejectedChangeAuditTest extends PlatformTestCase
     {
         return (string) json_encode(array_map(fn (string $table): mixed => DB::table($table)->get(), [
             'conversations' => 'conversations', 'messages' => 'messages', 'handoff_episodes' => 'handoff_episodes',
-            'orders' => 'orders', 'order_payment_submissions' => 'order_payment_submissions', 'conversation_slots' => 'conversation_slots',
+            'orders' => 'orders', 'order_payment_submissions' => 'order_payment_submissions',
         ]));
     }
 }

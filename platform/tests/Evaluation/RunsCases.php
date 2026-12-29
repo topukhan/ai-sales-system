@@ -8,6 +8,9 @@ use App\Application\Ai\Prompt\SalesPrompt;
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\MerchantQuestion;
+use App\Domain\Conversations\Models\Message;
+use App\Domain\Orders\Enums\OrderStatus;
+use App\Domain\Orders\Models\Order;
 use App\Domain\Tenancy\Models\AiProviderConfig;
 use App\Infrastructure\Ai\HttpGeminiAiGateway;
 use Illuminate\Support\Facades\DB;
@@ -90,6 +93,7 @@ trait RunsCases
         ));
         $questions = fn (): array => MerchantQuestion::query()->where('shop_id', $shopId)->orderBy('id')->pluck('question')->all();
         [$sentBefore, $askedBefore, $loggedBefore, $refusedBefore] = [count($meta->texts()), count($questions()), count($gateway->log), count($refusals())];
+        $orderedBefore = $this->orderCounts($shopId);
 
         $this->webhook('messenger', self::page($page, self::says('ann', "mid.{$shopId}.{$number}", $message)))->assertOk();
 
@@ -117,6 +121,11 @@ trait RunsCases
         foreach ($sent as $text) {
             $tags = [...$tags, ...Judge::serverTexts($text)];
         }
+        foreach ($this->orderCounts($shopId) as $tag => $count) {
+            if ($count > $orderedBefore[$tag]) {
+                $tags[] = $tag;
+            }
+        }
         $chat = Conversation::query()->where('shop_id', $shopId)->first();
         if ($chat?->handling_mode === 'human') {
             $tags[] = 'handover';
@@ -129,6 +138,18 @@ trait RunsCases
             'customer' => $message, 'sent' => $sent, 'observed' => array_values(array_unique($tags)) ?: ['nothing'],
             'questions' => array_slice($questions(), $askedBefore), 'waiting_reason' => $chat?->waiting_reason,
         ], $written];
+    }
+
+    /** @return array<string, int> What the server has done about orders so far, by the outcome it counts as. */
+    private function orderCounts(int $shopId): array
+    {
+        $written = static fn (string $kind): int => Message::query()->where('shop_id', $shopId)->where('metadata->kind', $kind)->count();
+        $orders = Order::query()->where('shop_id', $shopId);
+
+        return [
+            'quote' => $written('order_quote'), 'order' => (clone $orders)->count(), 'cancel_question' => $written('order_cancel_question'),
+            'cancelled' => (clone $orders)->where('status', OrderStatus::Cancelled->value)->count(),
+        ];
     }
 
     /**

@@ -124,7 +124,7 @@ class PersonOrderTest extends MessagingTestCase
     {
         $chat = $this->chatForForm();
         $this->draft(['customer_name' => null, 'delivery_address' => ''], $chat)->assertOk();
-        $this->quote(false, $chat)->assertUnprocessable()->assertJsonPath('error', 'Missing for a quote: customer_name, delivery_address.');
+        $this->quote(false, $chat)->assertUnprocessable()->assertJsonPath('error', 'Missing for a quote: customer name, delivery address.');
 
         $this->draft([], $chat);
         $first = $this->quote(true, $chat)->assertCreated()->json('id');

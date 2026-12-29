@@ -17,9 +17,9 @@ use Tests\Support\ScriptedGateway;
 /** One turn of the AI, from the signed webhook to what reaches the customer. Gemini and Meta are servers on this computer. */
 class AiTurnTest extends AiTestCase
 {
-    private const NOTICE = 'Okay, a person from the shop will reply from now on. Please wait a moment.';
+    private const NOTICE = 'Okay, a person from our team will reply from now on. Please wait a moment.';
 
-    private const PASSED_ON = 'I have passed your question to the shop. The shop will answer you.';
+    private const PASSED_ON = 'Your question has been passed to our team. They will answer you.';
 
     private const SORRY = 'Sorry, I cannot answer right now. Your message is saved and will be answered later.';
 

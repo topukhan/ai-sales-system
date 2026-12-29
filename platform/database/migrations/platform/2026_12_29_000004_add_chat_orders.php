@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * An amount that nobody set is empty, never 0.00, and a shop says how to pay it. A chat has a draft and priced
- * quotes, and an order keeps the quote and the customer's yes it came from.
+ * quotes, and an order keeps the quote and the customer's yes it came from. The draft takes the place of the slots
+ * and the mode of a chat.
  */
 return new class extends Migration
 {
@@ -51,6 +52,10 @@ return new class extends Migration
         $this->addApprovalToOrders();
         $this->addChangeAndCancelToOrders();
         $this->addClaimsOfChats();
+        Schema::drop('conversation_slots');
+        Schema::table('conversations', function (Blueprint $table): void {
+            $table->dropColumn('conversation_mode');
+        });
     }
 
     /** A claim can arrive by chat before anyone knows its order, and may carry a picture. */
@@ -141,7 +146,7 @@ return new class extends Migration
         });
     }
 
-    private function chatColumns(Blueprint $table, string $short): void
+    private function chatColumns(Blueprint $table, string $short, bool $cascades = false): void
     {
         $table->id();
         $table->unsignedBigInteger('tenant_id');
@@ -150,7 +155,7 @@ return new class extends Migration
         $table->foreign(['shop_id', 'tenant_id'], "fk_{$short}_shop_tenant")
             ->references(['id', 'tenant_id'])->on('shops')->restrictOnDelete();
         $table->foreign(['conversation_id', 'tenant_id'], "fk_{$short}_conv_tenant")
-            ->references(['id', 'tenant_id'])->on('conversations')->restrictOnDelete();
+            ->references(['id', 'tenant_id'])->on('conversations')->onDelete($cascades ? 'cascade' : 'restrict');
     }
 
     private function addEvidenceToOrders(): void
@@ -259,9 +264,28 @@ return new class extends Migration
         Schema::dropIfExists('order_drafts');
     }
 
+    /** The table and the column as they were. What they held is not brought back. */
+    private function restoreSlotsAndMode(): void
+    {
+        Schema::table('conversations', function (Blueprint $table): void {
+            $table->string('conversation_mode', 16)->default('browsing')->after('handling_mode');
+        });
+        Schema::create('conversation_slots', function (Blueprint $table): void {
+            $this->chatColumns($table, 'cs', cascades: true);
+            $table->string('slot_key', 64);
+            $table->json('slot_value')->nullable();
+            $table->string('provenance', 32);
+            $table->timestamp('expires_at')->nullable();
+            $table->timestamps();
+
+            $table->unique(['conversation_id', 'slot_key'], 'uq_cs_conv_key');
+        });
+    }
+
     /** Fails while an order has an empty amount: there is no honest number to put there. */
     public function down(): void
     {
+        $this->restoreSlotsAndMode();
         $this->removeClaimsOfChats();
         $this->removeChangeAndCancelFromOrders();
         $this->removeApprovalFromOrders();

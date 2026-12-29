@@ -19,6 +19,11 @@ use App\Domain\Tenancy\Models\ShopPolicy;
  */
 final class QuotePricing
 {
+    /** A missing part of a draft, in the words a member reads. */
+    private const MISSING_WORDS = [
+        'items' => 'a product', 'customer_name' => 'customer name', 'phone' => 'phone number', 'delivery_address' => 'delivery address',
+    ];
+
     public function __construct(
         private readonly AuthoritativeCatalogQueryService $catalog,
         private readonly OrderAmounts $amounts,
@@ -32,7 +37,8 @@ final class QuotePricing
     public function facts(OrderDraft $draft): array
     {
         if ($draft->missing() !== []) {
-            throw new OrderDomainException('Missing for a quote: '.implode(', ', $draft->missing()).'.');
+            $words = array_map(static fn (string $field): string => self::MISSING_WORDS[$field], $draft->missing());
+            throw new OrderDomainException('Missing for a quote: '.implode(', ', $words).'.');
         }
         $shop = ['tenant_id' => (int) $draft->tenant_id, 'shop_id' => (int) $draft->shop_id];
         $lines = array_map(fn (array $item): array => $this->line($shop, (int) $item['product_id'], (int) $item['quantity']), (array) $draft->items);

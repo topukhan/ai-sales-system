@@ -144,7 +144,6 @@ final class InboxActionService
             // What came before was the person's business. The AI answers from the next message on.
             'answered_through_message_id' => (int) $conversation->messages()->max('id'),
             'handling_mode' => HandlingMode::Ai->value,
-            'conversation_mode' => 'browsing',
             'inbox_status' => InboxStatus::Open->value,
             'waiting_reason' => null,
         ]);

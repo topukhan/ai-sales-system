@@ -108,7 +108,6 @@ final class InboxController extends Controller
             'id' => $updated->id,
             'inbox_status' => $updated->inbox_status,
             'handling_mode' => $updated->handling_mode,
-            'conversation_mode' => $updated->conversation_mode,
         ]);
     }
 

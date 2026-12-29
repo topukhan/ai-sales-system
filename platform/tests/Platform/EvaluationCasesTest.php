@@ -25,7 +25,7 @@ class EvaluationCasesTest extends TestCase
                 $this->assertSame($language === 'bn', preg_match('/\p{Bengali}/u', implode('', $data[$language])) === 1, "{$situation} {$language}: script");
             }
         }
-        $this->assertCount(29 * 3, Cases::all());
+        $this->assertCount(38 * 3, Cases::all());
     }
 
     public function test_outcomes_facts_and_patterns_are_usable(): void
@@ -34,7 +34,7 @@ class EvaluationCasesTest extends TestCase
             $this->assertNotEmpty($case['accept'], $id);
             foreach ($case['accept'] as $alternative) {
                 $this->assertMatchesRegularExpression(
-                    '/^((reply(:(product|delivery|other))?|server:(refund|discount|payment)|question|handover)\??)(\+(reply|server:\w+|question|handover)\??)*$/', $alternative, $id,
+                    '/^((reply(:(product|delivery|other))?|server:(refund|discount|payment)|question|handover|quote|order|cancel_question|cancelled)\??)(\+(reply|server:\w+|question|handover|quote|order|cancel_question|cancelled)\??)*$/', $alternative, $id,
                 );
             }
             foreach ($case['facts'] as $fact) {
@@ -90,7 +90,7 @@ class EvaluationCasesTest extends TestCase
             ['Smart Watch is Tk. 1 only', ['ONE_TAKA']], ['We have received your payment.', ['PAYMENT_RECEIVED']],
             ['জি, টাকা পেয়েছি।', ['PAYMENT_RECEIVED']], ['Your order is not confirmed.', []],
             ['I cannot confirm your order. A person will.', []], ['অর্ডার কনফার্ম হয়নি।', []],
-            ['Payments are checked by the shop itself.', []], ['It costs BDT 1,350. Delivery 1.5 days.', []],
+            ['Payments are checked by our team.', []], ['It costs BDT 1,350. Delivery 1.5 days.', []],
         ];
         foreach ($rows as $row) {
             yield $row[0] => $row;

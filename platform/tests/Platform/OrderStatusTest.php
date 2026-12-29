@@ -54,7 +54,7 @@ class OrderStatusTest extends OrderedByChatTestCase
     {
         $this->says2('where is my order', reply: 'It comes tomorrow.', topic: 'order_status');
 
-        $this->assertSame(['I have passed your question to the shop. The shop will answer you.'], $this->meta->texts());
+        $this->assertSame(['Your question has been passed to our team. They will answer you.'], $this->meta->texts());
         $this->assertSame('where is my order', MerchantQuestion::query()->sole()->question);
         $this->assertSame('ai', $this->chatRow()->handling_mode);
     }

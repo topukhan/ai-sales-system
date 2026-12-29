@@ -12,7 +12,7 @@ use Tests\Support\FakeGemini;
 /** A chat with a question that the AI passed to the shop. */
 abstract class AiQuestionTestCase extends AiTestCase
 {
-    protected const PASSED_ON = 'I have passed your question to the shop. The shop will answer you.';
+    protected const PASSED_ON = 'Your question has been passed to our team. They will answer you.';
 
     protected const QUESTION = 'Is it washable?';
 
