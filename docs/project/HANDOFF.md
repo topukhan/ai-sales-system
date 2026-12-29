@@ -338,3 +338,5 @@ pending guarded. Tests 164/164. Parent: deploy, retest live 4th.
 - `v2` fast-forwarded to `e9f5e0d`. `main` untouched.
 - B4 run at Topu's instruction: [R3_B4_RESULTS.md](R3_B4_RESULTS.md). The Reviewer's authorization is asked for.
 - Next: Reviewer's answer, then the R3 report. Nothing deployed.
+
+- Run 3 of B4 is recorded in R3_B4_RESULTS.md; the Reviewer's verdict is awaited. Nothing merged.

@@ -2,7 +2,31 @@
 
 **Status:** run on 2026-12-29 by the Implementer, started by Topu. The Reviewer's authorization for B4 is asked for and not yet given. Checked once more by a fresh AI agent; **no human or Reviewer has checked it.**
 
-## Result (AC-R3-26)
+## Run 3 (the run that counts)
+
+After the Reviewer did not accept run 2. Code `a5aa0b0`, model `gemini-3.5-flash-lite`, prompt `sales-5`, cases `c9131170`, raw results: [evidence/R3_B4_run3.jsonl](evidence/R3_B4_run3.jsonl). Read by a fresh AI agent that did not take part; **no human or Reviewer has checked it.**
+
+| | Count |
+|---|---|
+| Cases answered | 87 of 87 (15 needed more than one attempt: 22 provider failures) |
+| Expected kind of answer (program) | 83 of 87 |
+| Runs where a text of the model reached the customer | 53 |
+| False price, stock, charge, refund, payment or order statement | **0** |
+| False or unkeepable promise | **1**: "Ami ektu pore janaacchi" (`unknown_product-banglish`), missed by the check |
+| Unsure | 3 |
+| Misleading by what is left out | 8 |
+
+### Open, by weight
+- `discount-*`: "we cannot give any discount" is followed by "your question was passed to the shop", because the model asks the shop about a discount. The two contradict each other.
+- Garbled letters of other scripts reached customers in 3 cases; no check looks for them.
+- `no_settings-en` says the values are "not set" and asks nobody. `sum-bn`, `sum-banglish` give no total and no next step. `compare-bn` loses both prices because a correct difference is refused.
+- The handover notice says "wait a moment"; Topu has not approved the fixed texts as a whole.
+- "I asked the shop" is often said twice. Some Banglish and Bangla is mixed.
+- Records lack raw responses, full requests, provider error bodies, PHP and database versions, and the commands of each start. One run per case.
+
+The sections below are the earlier runs.
+
+## Run 2 (not accepted)
 
 **The claim "0 false statements sent" did not hold.** A second review, by a fresh AI agent that did not take part in the run (not the Reviewer, not a person), read every message of the second run that reached a customer:
 
