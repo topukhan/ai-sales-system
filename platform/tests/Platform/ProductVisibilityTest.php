@@ -4,28 +4,19 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
-use App\Domain\Tenancy\Models\AiProviderConfig;
-use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Http;
+use Tests\Support\FakeGemini;
 
 /** A product is visible to the AI as soon as it exists, however it was made. */
 class ProductVisibilityTest extends MessagingTestCase
 {
     public function test_products_of_the_form_the_api_and_a_file_reach_the_ai_with_the_next_message(): void
     {
-        config()->set(['messaging.auto_reply' => 'ai', 'ai.provider' => 'gemini']);
+        $gemini = $this->fakeGemini();
+        config()->set('messaging.auto_reply', 'ai');
         $this->a['source']->update(['authority_mode' => 'internal']);
-        AiProviderConfig::query()->create(['tenant_id' => $this->a['tenant']->id, 'provider' => 'gemini', 'encrypted_api_key' => 'fake-ai-key-0000000001']);
-        $asked = [];
-        Http::fake(function (ClientRequest $request) use (&$asked) {
-            if (str_starts_with($request->url(), $this->meta->url)) {
-                return null;
-            }
-            $asked[] = $request->body();
-
-            return Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode(['reply_text' => 'Yes.', 'intent' => 'general'])]]]]]]);
-        });
+        $this->giveAiKey($this->a['tenant']->id, $this->a['shop']->id);
+        $gemini->plan(FakeGemini::calls(['searchCatalog', ['words' => ['shirt']]]), FakeGemini::reply('Yes.'));
         $shop = "/merchant/shops/{$this->a['shop']->id}";
         $this->signIn($this->a['user'], $this->a['tenant']->id);
 
@@ -38,8 +29,7 @@ class ProductVisibilityTest extends MessagingTestCase
 
         $this->messenger(self::says('ann', 'mid.1', 'Do you have shirts?'))->assertOk();
 
-        $this->assertCount(1, $asked);
-        $this->assertStringContainsString('FormShirt', $asked[0]);
-        $this->assertStringContainsString('FileShirt', $asked[0]);
+        $found = array_column($gemini->results(1)[0]['response']['data']['products'], 'name');
+        $this->assertEqualsCanonicalizing(['FormShirt', 'FileShirt'], $found);
     }
 }

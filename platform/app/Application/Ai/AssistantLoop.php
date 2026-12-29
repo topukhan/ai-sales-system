@@ -1,0 +1,113 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\Ai;
+
+use App\Application\Messaging\MessagingSettings;
+use App\Domain\Ai\DTOs\AiAnswer;
+use App\Domain\Ai\DTOs\AiCredentials;
+use App\Domain\Ai\DTOs\AiMessage;
+use App\Domain\Ai\DTOs\AiRequest;
+use App\Domain\Ai\DTOs\ToolCall;
+use App\Domain\Ai\DTOs\ToolContext;
+use App\Domain\Ai\DTOs\ToolExchange;
+use App\Domain\Ai\DTOs\ToolResult;
+use App\Domain\Ai\Enums\AiFailure;
+use App\Domain\Ai\Exceptions\AiFailedException;
+use App\Domain\Conversations\Turns\TurnResult;
+
+/**
+ * Ask, run the tools, ask again, until the model answers. At most ROUNDS rounds of tools and one time limit for all
+ * of it. No database transaction is open here.
+ */
+final class AssistantLoop
+{
+    private const ROUNDS = 4;
+
+    private const CALLS_PER_ROUND = 8;
+
+    public function __construct(
+        private readonly AiProviders $providers,
+        private readonly ToolRunner $tools,
+        private readonly MessagingSettings $settings,
+    ) {}
+
+    /**
+     * @param  list<AiMessage>  $messages
+     * @return TurnResult A reply that nothing has checked yet, or a handover the model asked for.
+     *
+     * @throws AiFailedException
+     */
+    public function run(AgentProfile $profile, string $system, array $messages, AiCredentials $credentials, ToolContext $context): TurnResult
+    {
+        $deadline = hrtime(true) + $this->settings->aiTurnSeconds() * 1_000_000_000;
+        $gateway = $this->providers->gateway($credentials->provider);
+        $rounds = [];
+        for ($round = 0; $round <= self::ROUNDS; $round++) {
+            $left = ($deadline - hrtime(true)) / 1_000_000_000;
+            if ($left <= 0.1) {
+                throw new AiFailedException(AiFailure::ProviderUnavailable);
+            }
+            $answer = $gateway->answer(new AiRequest($system, $messages, $profile->definitions(), $profile->prompt->answer(), $rounds, $credentials, $left, $round === self::ROUNDS));
+            if ($answer->reply !== null) {
+                return $this->reply($profile, $answer);
+            }
+            if ($round === self::ROUNDS) {
+                break;
+            }
+            $rounds[] = $exchanges = $this->runCalls($profile, $context, $answer->calls);
+            $handoff = $this->handoff($exchanges);
+            if ($handoff !== null) {
+                return $handoff;
+            }
+        }
+
+        throw new AiFailedException(AiFailure::TooManyToolRounds);
+    }
+
+    private function reply(AgentProfile $profile, AiAnswer $answer): TurnResult
+    {
+        if (! $profile->prompt->answer()->rules->accepts($answer->reply)) {
+            throw new AiFailedException(AiFailure::AnswerUnusable);
+        }
+
+        return TurnResult::reply(trim($answer->reply['text']));
+    }
+
+    /**
+     * @param  list<ToolCall>  $calls
+     * @return list<ToolExchange>
+     */
+    private function runCalls(AgentProfile $profile, ToolContext $context, array $calls): array
+    {
+        $answerForm = $profile->prompt->answer()->name;
+        $exchanges = [];
+        foreach ($calls as $number => $call) {
+            // An answer written before the results of its own round are known is not used.
+            $result = $call->name === $answerForm
+                ? ToolResult::refused('answer_after_results')
+                : $this->tools->run($context, $profile, $call, $number >= self::CALLS_PER_ROUND);
+            $exchanges[] = new ToolExchange($call, $result);
+        }
+
+        return $exchanges;
+    }
+
+    /** @param  list<ToolExchange>  $exchanges */
+    private function handoff(array $exchanges): ?TurnResult
+    {
+        foreach ($exchanges as $exchange) {
+            if ($exchange->result->code === 'source_unavailable') {
+                throw new AiFailedException(AiFailure::CatalogUnavailable);
+            }
+        }
+        foreach ($exchanges as $exchange) {
+            if ($exchange->result->code === 'handoff_requested') {
+                return TurnResult::handoff($exchange->result->data['reason']);
+            }
+        }
+
+        return null;
+    }
+}

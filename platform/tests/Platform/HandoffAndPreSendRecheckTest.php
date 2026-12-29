@@ -5,16 +5,14 @@ declare(strict_types=1);
 namespace Tests\Platform;
 
 use App\Application\Conversations\InboxActionService;
-use App\Domain\Ai\Contracts\AiGatewayContract;
-use App\Domain\Ai\DTOs\AiCredentials;
-use App\Domain\Ai\DTOs\AiGenerationRequest;
-use App\Domain\Ai\DTOs\AiGenerationResponse;
+use App\Domain\Ai\DTOs\AiAnswer;
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Tenancy\Context\ContextStore;
 use Illuminate\Support\Str;
+use Tests\Support\ScriptedGateway;
 use Tests\Support\SendsWebhooks;
 
 class HandoffAndPreSendRecheckTest extends PlatformTestCase
@@ -31,44 +29,27 @@ class HandoffAndPreSendRecheckTest extends PlatformTestCase
         ]);
 
         // CH-02: HUMAN and CLOSED conversations NEVER call AI gateway.
-        $aiCalls = 0;
-        $this->app->instance(AiGatewayContract::class, new class($aiCalls) implements AiGatewayContract
-        {
-            public function __construct(public int &$calls) {}
-
-            public function generate(AiGenerationRequest $request, ?AiCredentials $credentials = null): AiGenerationResponse
-            {
-                $this->calls++;
-
-                return new AiGenerationResponse(replyText: 'Should not run');
-            }
-        });
+        $this->giveAiKey($a['tenant']->id, $a['shop']->id, provider: ScriptedGateway::NAME);
+        $gateway = ScriptedGateway::install(static fn (): AiAnswer => AiAnswer::reply(['text' => 'Should not run']));
 
         $a['conversation']->update(['handling_mode' => 'human']);
         $this->customerMsg($a, 'Hello?');
         $r1 = $this->aiAnswers($a['conversation']);
         $this->assertSame('blocked_human', $r1['outcome']);
-        $this->assertSame(0, $aiCalls);
+        $this->assertSame([], $gateway->requests);
 
         $a['conversation']->update(['handling_mode' => 'ai', 'inbox_status' => 'closed']);
         $this->customerMsg($a, 'Reopen?');
         $r2 = $this->aiAnswers($a['conversation']);
         $this->assertSame('blocked_closed', $r2['outcome']);
-        $this->assertSame(0, $aiCalls);
+        $this->assertSame([], $gateway->requests);
 
         // CH-03 (Takeover race): Admin switches AI->HUMAN WHILE AI generation is in flight -> pre-send lockForUpdate ABORTS send!
         $a['conversation']->update(['handling_mode' => 'ai', 'inbox_status' => 'open']);
-        $this->app->instance(AiGatewayContract::class, new class($a) implements AiGatewayContract
-        {
-            /** @param array<string, mixed> $a */
-            public function __construct(private readonly array $a) {}
+        ScriptedGateway::install(function () use ($a): AiAnswer {
+            app(InboxActionService::class)->updateStatus($a['tenant']->id, $a['shop']->id, $a['conversation']->id, 'human', $a['user']->id);
 
-            public function generate(AiGenerationRequest $request, ?AiCredentials $credentials = null): AiGenerationResponse
-            {
-                app(InboxActionService::class)->updateStatus($this->a['tenant']->id, $this->a['shop']->id, $this->a['conversation']->id, 'human', $this->a['user']->id);
-
-                return new AiGenerationResponse(replyText: 'In-flight AI reply that must abort');
-            }
+            return AiAnswer::reply(['text' => 'In-flight AI reply that must abort']);
         });
 
         $this->customerMsg($a, 'Price?');
@@ -79,17 +60,10 @@ class HandoffAndPreSendRecheckTest extends PlatformTestCase
 
         // CH-03 (Close race): Admin closes chat WHILE AI generation is in flight -> pre-send lockForUpdate ABORTS send!
         $a['conversation']->refresh()->update(['handling_mode' => 'ai', 'inbox_status' => 'open']);
-        $this->app->instance(AiGatewayContract::class, new class($a) implements AiGatewayContract
-        {
-            /** @param array<string, mixed> $a */
-            public function __construct(private readonly array $a) {}
+        ScriptedGateway::install(function () use ($a): AiAnswer {
+            app(InboxActionService::class)->updateStatus($a['tenant']->id, $a['shop']->id, $a['conversation']->id, 'closed', $a['user']->id);
 
-            public function generate(AiGenerationRequest $request, ?AiCredentials $credentials = null): AiGenerationResponse
-            {
-                app(InboxActionService::class)->updateStatus($this->a['tenant']->id, $this->a['shop']->id, $this->a['conversation']->id, 'closed', $this->a['user']->id);
-
-                return new AiGenerationResponse(replyText: 'In-flight AI reply after close');
-            }
+            return AiAnswer::reply(['text' => 'In-flight AI reply after close']);
         });
 
         $this->customerMsg($a, 'Price?');

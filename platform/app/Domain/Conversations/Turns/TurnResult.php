@@ -13,6 +13,7 @@ final readonly class TurnResult
         public ?string $handoffReason = null,
         public string $handoffEvent = 'handoff.triggered',
         public array $metadata = [],
+        public string $waitingReason = 'auto_reply_off',
     ) {}
 
     /** @param  array<string, mixed>  $metadata  Stored with the reply. */
@@ -28,8 +29,8 @@ final readonly class TurnResult
     }
 
     /** Nobody answers automatically. The chat waits for a person, but the AI is not switched off for it. */
-    public static function nothing(): self
+    public static function nothing(string $reason = 'auto_reply_off'): self
     {
-        return new self;
+        return new self(waitingReason: $reason);
     }
 }

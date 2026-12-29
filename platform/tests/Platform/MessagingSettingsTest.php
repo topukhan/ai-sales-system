@@ -17,7 +17,7 @@ class MessagingSettingsTest extends MessagingTestCase
     {
         parent::setUp();
 
-        config()->set(['webhooks.meta_app_secret' => self::APP_SECRET, 'webhooks.meta_verify_token' => 'fake-verify-token', 'meta.app_id' => '4242', 'meta.test_url' => null]);
+        config()->set(['webhooks.meta_app_secret' => self::APP_SECRET, 'webhooks.meta_verify_token' => 'fake-verify-token', 'meta.app_id' => '4242', 'meta.test_url' => null, 'assistant.gemini_test_url' => null]);
         DB::table('server_heartbeats')->insert(['name' => 'scheduler', 'seen_at' => now()]);
     }
 
@@ -76,14 +76,14 @@ class MessagingSettingsTest extends MessagingTestCase
         Log::shouldHaveReceived('warning')->with($message)->once();
     }
 
-    public function test_the_test_ai_is_reported_when_it_is_chosen_on_a_real_server(): void
+    public function test_a_stand_in_for_gemini_is_reported_and_has_no_effect_on_a_real_server(): void
     {
-        config()->set(['messaging.auto_reply' => 'ai', 'ai.provider' => 'fake']);
-        $this->artisan('messages:check')->expectsOutput('Automatic replies: the AI answers.')->assertSuccessful();
+        config()->set('assistant.gemini_test_url', 'http://127.0.0.1:9001');
+        $this->artisan('messages:check')->expectsOutput('GEMINI_TEST_URL is set. Nothing reaches the real Gemini.')->assertFailed();
 
         $this->app['env'] = 'production';
-        $this->artisan('messages:check')->expectsOutput('Automatic replies: off. Chats wait for a person.')
-            ->expectsOutputToContain('AUTO_REPLY is ai, but AI_PROVIDER is the built-in test answers.')->assertFailed();
+        $this->artisan('messages:check')
+            ->expectsOutput('GEMINI_TEST_URL is ignored. It works only with APP_ENV=local or testing, and only for http://127.0.0.1 with a port.')->assertFailed();
     }
 
     public function test_a_refused_webhook_tells_the_operator_what_to_look_at(): void
@@ -137,7 +137,7 @@ class MessagingSettingsTest extends MessagingTestCase
         $lines = explode("\n", (string) file_get_contents(base_path('.env.example')));
         preg_match_all("/env\('([A-Z_]+)'/", (string) file_get_contents(config_path('messaging.php')), $used);
 
-        foreach ([...$used[1], 'META_APP_ID', 'META_APP_SECRET', 'META_VERIFY_TOKEN', 'MESSENGER_GRAPH_VERSION', 'META_GRAPH_TEST_URL', 'REDIS_TIMEOUT'] as $name) {
+        foreach ([...$used[1], 'META_APP_ID', 'META_APP_SECRET', 'META_VERIFY_TOKEN', 'MESSENGER_GRAPH_VERSION', 'META_GRAPH_TEST_URL', 'GEMINI_TEST_URL', 'REDIS_TIMEOUT'] as $name) {
             $at = array_key_first(preg_grep("/^{$name}=/", $lines) ?: [-1 => '']);
             $this->assertGreaterThan(0, $at, "{$name} is missing in .env.example.");
             $this->assertStringStartsWith('# ', $lines[$at - 1], "{$name} is not explained in .env.example.");

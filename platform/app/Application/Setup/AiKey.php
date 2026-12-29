@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Setup;
 
+use App\Application\Ai\AiProviders;
 use App\Domain\Tenancy\Enums\Permission;
 use App\Domain\Tenancy\Models\AiProviderConfig;
 use App\Domain\Tenancy\SecretPreview;
@@ -11,16 +12,14 @@ use App\Domain\Tenancy\SecretPreview;
 /** The merchant's own AI key. Any key is stored as it is: free or paid makes no difference here. */
 final class AiKey
 {
-    /** The providers the application can really talk to. */
-    public const PROVIDERS = ['gemini'];
+    public function __construct(private readonly SetupChange $change, private readonly AiProviders $providers) {}
 
-    public function __construct(private readonly SetupChange $change) {}
-
-    /** @param  array<string, mixed>  $data */
+    /** @param  array<string, mixed>  $data  The provider saved here is the one the shop uses from now on. */
     public function update(ShopActor $actor, array $data): void
     {
         $this->change->run($actor, Permission::ManageSecretsAndChannels, function () use ($actor, $data): void {
-            $config = AiProviderConfig::query()->firstOrNew(['tenant_id' => $actor->tenantId, 'shop_id' => $actor->shopId, 'provider' => $data['provider']]);
+            $shop = ['tenant_id' => $actor->tenantId, 'shop_id' => $actor->shopId];
+            $config = AiProviderConfig::query()->firstOrNew([...$shop, 'provider' => $data['provider']]);
 
             if ($data['remove_api_key'] ?? false) {
                 if ($config->delete()) {
@@ -30,16 +29,38 @@ final class AiKey
                 return;
             }
 
-            $config->fill(SecretInput::change($data, 'api_key', 'encrypted_api_key'));
-            $this->change->save($actor, 'ai_key.saved', 'ai_provider_config', $config, ['encrypted_api_key' => 'api_key'], ['rotated_at' => now()]);
+            $config->fill(['is_active' => true, ...SecretInput::change($data, 'api_key', 'encrypted_api_key')]);
+            if (array_key_exists('model', $data)) {
+                $config->model = $data['model'];
+            }
+            $hadAnother = AiProviderConfig::query()->where($shop)->where('provider', '!=', $data['provider'])
+                ->where('is_active', true)->update(['is_active' => false]) > 0;
+            // The audit row names the provider only when the shop changed it.
+            $fields = ['encrypted_api_key' => 'api_key', 'model' => 'model'] + ($hadAnother ? ['is_active' => 'provider'] : []);
+            $rotated = $config->isDirty('encrypted_api_key') ? ['rotated_at' => now()] : [];
+            $this->change->save($actor, 'ai_key.saved', 'ai_provider_config', $config, $fields, $rotated);
         });
     }
 
     /** @return array{provider: string, is_set: bool, last_four: ?string} */
-    public function preview(int $tenantId, int $shopId, string $provider = self::PROVIDERS[0]): array
+    public function preview(int $tenantId, int $shopId, ?string $provider = null): array
     {
-        $config = AiProviderConfig::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->where('provider', $provider)->first();
+        $config = $this->saved($tenantId, $shopId, $provider);
 
-        return ['provider' => $provider, ...SecretPreview::of($config?->encrypted_api_key)];
+        return ['provider' => $config->provider ?? $provider ?? $this->providers->names()[0], ...SecretPreview::of($config?->encrypted_api_key)];
+    }
+
+    /** The model the merchant entered, or null for the default. */
+    public function model(int $tenantId, int $shopId): ?string
+    {
+        return $this->saved($tenantId, $shopId, null)?->model;
+    }
+
+    /** Without a provider: the one the shop uses. */
+    private function saved(int $tenantId, int $shopId, ?string $provider): ?AiProviderConfig
+    {
+        return AiProviderConfig::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)
+            ->whereIn('provider', $provider === null ? $this->providers->names() : [$provider])
+            ->orderByDesc('is_active')->orderByDesc('id')->first();
     }
 }

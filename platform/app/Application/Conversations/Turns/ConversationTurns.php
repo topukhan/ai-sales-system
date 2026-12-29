@@ -113,7 +113,7 @@ final class ConversationTurns
             return $this->commit->saveReply($conversation, $turn, $result);
         }
         if ($result->handoffReason === null) {
-            return $this->leaveWaiting($conversation, 'auto_reply_off');
+            return $this->leaveWaiting($conversation, $result->waitingReason);
         }
 
         $this->handoffs->open($conversation, $result->handoffReason, Handoffs::BY_AI);

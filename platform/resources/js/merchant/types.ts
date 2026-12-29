@@ -38,12 +38,19 @@ export interface Channel {
 
 export interface StatusRow { key: string; label: string; is_missing: boolean; default: string; blocks: string | null }
 
+export interface AiProvider {
+  name: string;
+  label: string;
+  default_model: string;
+}
+
 export interface ShopSetup {
   shop: ShopDetails;
   policy: Policy;
   delivery_zones: DeliveryZone[];
   channels: Channel[];
-  ai_key: SecretPreview & { provider: string };
+  ai_key: SecretPreview & { provider: string; model: string | null };
+  ai_providers: AiProvider[];
   status: StatusRow[];
   /** Whole sentences from the server. Empty when it works. */
   server_problems: string[];

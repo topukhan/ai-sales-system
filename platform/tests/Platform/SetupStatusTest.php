@@ -11,8 +11,6 @@ use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Tenancy\Models\AiProviderConfig;
-use Illuminate\Http\Client\Request as ClientRequest;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 
@@ -160,21 +158,20 @@ class SetupStatusTest extends ShopSetupTestCase
 
     public function test_without_a_refund_policy_questions_with_the_word_refund_go_to_a_person(): void
     {
-        config()->set('ai.provider', 'gemini');
+        $gemini = $this->fakeGemini();
         $this->putJson("{$this->shop}/secrets", ['provider' => 'gemini', 'api_key' => 'fake-ai-key-0000000001'])->assertOk();
         $this->assertMissing('refund_policy', 'Questions with the word "refund" go to a person. The AI may answer others, such as those in Bangla, without a policy.', null);
 
         $this->assertSame('handoff_policy_missing', $this->customerAsks('What is your refund policy?'));
         $this->assertSame('human', $this->a['conversation']->fresh()->handling_mode);
-        Http::assertNothingSent();
+        $this->assertSame([], $gemini->requests());
         // The check knows a few words in Latin letters only. This gap is in the AI part; the page must not hide it.
-        $this->fakeAiAnswer();
         $this->assertSame('reply_saved', $this->customerAsks('ফেরত দেওয়া যাবে?'));
 
         $this->putJson("{$this->shop}/policy", ['refund_policy_text' => 'Exchange within 7 days.'])->assertOk();
         $this->assertSet('refund_policy');
         $this->assertSame('reply_saved', $this->customerAsks('What is your refund policy?'));
-        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->body(), 'Exchange within 7 days.'));
+        $this->assertStringContainsString('Exchange within 7 days.', $gemini->requests()[1]['raw']);
 
         $this->putJson("{$this->shop}/policy", ['refund_policy_text' => ''])->assertOk();
         $this->assertTrue($this->statusRow('refund_policy')['is_missing']);
@@ -197,42 +194,34 @@ class SetupStatusTest extends ShopSetupTestCase
 
     public function test_without_an_ai_key_the_ai_is_off_and_people_handle_the_chats(): void
     {
-        config()->set('ai.provider', 'gemini');
-        config()->set('ai.gemini.key', null);
+        $gemini = $this->fakeGemini();
         config()->set('messaging.auto_reply', 'ai');
         $this->assertMissing('ai_key', 'The AI is off. People handle the chats.', 'AI replies');
 
-        $this->assertSame('handoff_ai_missing_credentials', $this->customerAsks('How much is it?'));
-        $this->assertSame('human', $this->a['conversation']->fresh()->handling_mode);
+        $this->assertSame('waiting_ai_key_missing', $this->customerAsks('How much is it?'));
+        $this->assertSame(['ai', 'waiting_merchant'], array_values($this->a['conversation']->fresh()->only(['handling_mode', 'inbox_status'])));
         $this->assertSame(0, Message::query()->where('role', 'assistant')->count());
-        Http::assertNothingSent();
+        $this->assertSame([], $gemini->requests());
         // Everything else works.
+        $this->patchJson("{$this->shop}/inbox/conversations/{$this->a['conversation']->id}/status", ['status' => 'human'])->assertOk();
         $this->postJson("{$this->shop}/inbox/conversations/{$this->a['conversation']->id}/replies", ['body' => 'Hello'])->assertCreated();
         $this->order()->assertCreated();
 
         $this->putJson("{$this->shop}/secrets", ['provider' => 'gemini', 'api_key' => 'fake-ai-key-0000000001'])->assertOk();
         $this->assertSet('ai_key');
-        $this->fakeAiAnswer();
         $this->assertSame('reply_saved', $this->customerAsks('How much is it?'));
-        Http::assertSent(fn (ClientRequest $request): bool => $request->hasHeader('x-goog-api-key', 'fake-ai-key-0000000001'));
+        $this->assertSame(['fake-ai-key-0000000001'], array_column($gemini->requests(), 'key'));
     }
 
-    /** Two server settings make the AI answer without a merchant key. The page must not claim that it is off then. */
-    public function test_the_page_says_when_something_else_answers_without_a_key(): void
+    /** Version 1 has a key of the server. It must not make version 2 answer, and the page must not claim it does. */
+    public function test_a_key_of_the_server_does_not_count(): void
     {
-        config()->set('ai.provider', 'fake');
-        config()->set('messaging.auto_reply', 'ai');
-        $this->assertMissing('ai_key', 'Built-in test answers are used. No real AI is connected.', 'Real AI replies');
-        $this->assertSame('reply_saved', $this->customerAsks("How much is {$this->a['product']->name}?"));
-        Http::assertNothingSent();
+        $gemini = $this->fakeGemini();
+        config()->set(['messaging.auto_reply' => 'ai', 'ai.provider' => 'gemini', 'ai.gemini.key' => 'fake-platform-key']);
 
-        config()->set('ai.provider', 'gemini');
-        config()->set('ai.gemini.key', 'fake-platform-key');
-        $this->assertMissing('ai_key', 'The AI answers with the key of this platform.', null);
-        $this->fakeAiAnswer();
-        $this->assertSame('reply_saved', $this->customerAsks('How much is it?'));
-        Http::assertSent(fn (ClientRequest $request): bool => $request->hasHeader('x-goog-api-key', 'fake-platform-key'));
-        $this->assertStringNotContainsString('fake-platform-key', (string) $this->setupPage()->getContent());
+        $this->assertMissing('ai_key', 'The AI is off. People handle the chats.', 'AI replies');
+        $this->assertSame('waiting_ai_key_missing', $this->customerAsks('How much is it?'));
+        $this->assertSame([], $gemini->requests());
     }
 
     public function test_the_page_says_when_this_server_does_not_let_the_ai_answer(): void
@@ -293,13 +282,6 @@ class SetupStatusTest extends ShopSetupTestCase
         $this->artisan('messages:sweep')->assertSuccessful();
 
         return Message::query()->where('client_message_id', 'like', 'handoff_apology:%')->count();
-    }
-
-    private function fakeAiAnswer(): void
-    {
-        Http::fake(['generativelanguage.googleapis.com/*' => Http::response([
-            'candidates' => [['content' => ['parts' => [['text' => json_encode(['reply_text' => 'An answer.', 'intent' => 'general'])]]]]],
-        ])]);
     }
 
     private function inboundMessenger(string $pageId): TestResponse

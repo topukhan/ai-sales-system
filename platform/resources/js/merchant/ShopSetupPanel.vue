@@ -48,7 +48,7 @@ onMounted(load);
         <DeliveryAreaForm :url="`${url}/delivery-zones`" :currency="setup.shop.currency" @saved="load" />
       </section>
       <PaymentForm :url="`${url}/policy`" :policy="setup.policy" :currency="setup.shop.currency" @saved="load" />
-      <AiKeyForm :url="`${url}/secrets`" :stored="setup.ai_key" @saved="load" />
+      <AiKeyForm :url="`${url}/secrets`" :stored="setup.ai_key" :providers="setup.ai_providers" @saved="load" />
     </template>
   </div>
 </template>

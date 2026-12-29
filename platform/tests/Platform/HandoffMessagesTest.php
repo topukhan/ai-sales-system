@@ -27,6 +27,14 @@ class HandoffMessagesTest extends MessagingTestCase
         ];
     }
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Without a key a new chat starts with a person and gets no notice (AiTurnTest).
+        $this->giveAiKey($this->a['tenant']->id, $this->a['shop']->id);
+    }
+
     #[DataProvider('languages')]
     public function test_a_chat_that_the_ai_hands_over_gets_one_notice_in_the_language_of_the_customer(string $text, string $notice): void
     {

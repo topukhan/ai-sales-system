@@ -24,6 +24,9 @@ return [
     // How long one request to Meta may take. The job that sends a message ends after 60 seconds.
     'meta_timeout_seconds' => env('META_TIMEOUT_SECONDS'),
 
+    // How long all requests to the AI for one reply may take together.
+    'ai_turn_seconds' => env('AI_TURN_SECONDS'),
+
     // How long the encrypted webhook content is kept after it was processed, or after it failed for good.
     'keep_processed_days' => env('MESSAGE_CONTENT_KEEP_DAYS'),
     'keep_failed_days' => env('MESSAGE_CONTENT_KEEP_FAILED_DAYS'),

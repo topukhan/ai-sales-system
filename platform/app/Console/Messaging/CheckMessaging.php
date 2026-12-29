@@ -12,6 +12,7 @@ use App\Domain\Audit\Models\SystemAuditLog;
 use App\Domain\Channels\Models\Channel;
 use App\Domain\Conversations\Enums\DeliveryState;
 use App\Domain\Conversations\Models\MessageDelivery;
+use App\Infrastructure\Ai\GeminiAddress;
 use App\Infrastructure\Meta\MetaAddress;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
@@ -45,7 +46,7 @@ final class CheckMessaging extends Command
         $this->listUnknownChannels();
         $this->listUnsentMessages();
 
-        $problems = [...$settings->problems(), ...MetaAddress::problems(), ...$silent, ...$this->channelProblems()];
+        $problems = [...$settings->problems(), ...MetaAddress::problems(), ...GeminiAddress::problems(), ...$silent, ...$this->channelProblems()];
         foreach ($problems as $problem) {
             $this->error($problem);
         }

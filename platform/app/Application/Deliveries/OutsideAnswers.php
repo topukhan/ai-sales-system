@@ -6,6 +6,7 @@ namespace App\Application\Deliveries;
 
 use App\Application\Conversations\ConversationAudit;
 use App\Application\Conversations\Handoffs;
+use App\Application\Conversations\NewChats;
 use App\Application\Conversations\Turns\TurnQueue;
 use App\Domain\Channels\Inbound\InboundEvent;
 use App\Domain\Channels\Models\WebhookEvent;
@@ -21,7 +22,11 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final class OutsideAnswers
 {
-    public function __construct(private readonly Outbox $outbox, private readonly Handoffs $handoffs) {}
+    public function __construct(
+        private readonly Outbox $outbox,
+        private readonly Handoffs $handoffs,
+        private readonly NewChats $newChats,
+    ) {}
 
     public function record(WebhookEvent $event, ChannelIdentity $identity, InboundEvent $echo): void
     {
@@ -50,7 +55,7 @@ final class OutsideAnswers
         $id = (clone $chats)->where('inbox_status', '!=', InboxStatus::Closed->value)->max('id') ?? $chats->max('id');
 
         return $id === null
-            ? Conversation::startFor($identity)
+            ? $this->newChats->startFor($identity)
             : Conversation::query()->whereKey($id)->lockForUpdate()->firstOrFail();
     }
 

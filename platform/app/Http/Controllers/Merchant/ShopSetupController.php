@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Merchant;
 
+use App\Application\Ai\AiProviders;
 use App\Application\Setup\AiKey;
 use App\Application\Setup\MoneyAmount;
 use App\Application\Setup\SecretInput;
@@ -54,12 +55,16 @@ final class ShopSetupController extends Controller
         return response()->json($settings->update($actor, $data));
     }
 
-    public function updateAiKey(Request $request, AiKey $aiKey): JsonResponse
+    public function updateAiKey(Request $request, AiKey $aiKey, AiProviders $providers): JsonResponse
     {
         $actor = ShopActor::inShop($this->contextStore);
         Gate::authorize(Permission::ManageSecretsAndChannels->value, [$actor->shopId]);
 
-        $data = $request->validate(['provider' => ['required', Rule::in(AiKey::PROVIDERS)]] + SecretInput::rules('api_key'), SecretInput::messages('api_key'));
+        $data = $request->validate([
+            'provider' => ['required', Rule::in($providers->names())],
+            // Sent to the provider as part of the address. An empty field means the default model.
+            'model' => ['sometimes', 'nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9][A-Za-z0-9._:\/-]*$/D'],
+        ] + SecretInput::rules('api_key'), ['model.regex' => 'Copy the model name as your provider writes it.'] + SecretInput::messages('api_key'));
         $aiKey->update($actor, $data);
 
         return response()->json($aiKey->preview($actor->tenantId, $actor->shopId, $data['provider']));

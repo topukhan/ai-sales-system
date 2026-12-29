@@ -18,6 +18,7 @@ final class MessagingSettings
         'max_attempts' => ['MESSAGE_MAX_ATTEMPTS', 5, 1, 20],
         'retry_seconds' => ['MESSAGE_RETRY_SECONDS', 60, 0, 3600],
         'meta_timeout_seconds' => ['META_TIMEOUT_SECONDS', 10, 2, 30],
+        'ai_turn_seconds' => ['AI_TURN_SECONDS', 40, 5, 50],
         'keep_processed_days' => ['MESSAGE_CONTENT_KEEP_DAYS', 7, 0, 90],
         'keep_failed_days' => ['MESSAGE_CONTENT_KEEP_FAILED_DAYS', 30, 0, 90],
     ];
@@ -53,6 +54,12 @@ final class MessagingSettings
         return $this->number('meta_timeout_seconds');
     }
 
+    /** All requests of one turn together. It ends before the claim of the turn does, so no second reply starts. */
+    public function aiTurnSeconds(): int
+    {
+        return max(2, min($this->number('ai_turn_seconds'), $this->claimSeconds() - 5));
+    }
+
     public function keepProcessedDays(): int
     {
         return $this->number('keep_processed_days');
@@ -75,7 +82,6 @@ final class MessagingSettings
 
         return match (true) {
             $wanted === AutoReply::Fixed && $this->autoReplyText() === '' => AutoReply::Off,
-            $wanted === AutoReply::Ai && $this->aiIsBuiltInTest() && ! app()->environment('local', 'testing') => AutoReply::Off,
             default => $wanted ?? AutoReply::Off,
         };
     }
@@ -109,8 +115,7 @@ final class MessagingSettings
         return match (true) {
             $wanted === null => ['AUTO_REPLY must be off, fixed or ai. Nobody is answered automatically.'],
             $wanted === $this->autoReply() => [],
-            $wanted === AutoReply::Fixed => ['AUTO_REPLY is fixed, but AUTO_REPLY_TEXT is empty. Nobody is answered automatically.'],
-            default => ['AUTO_REPLY is ai, but AI_PROVIDER is the built-in test answers. They never answer customers on this server. Nobody is answered automatically.'],
+            default => ['AUTO_REPLY is fixed, but AUTO_REPLY_TEXT is empty. Nobody is answered automatically.'],
         };
     }
 
@@ -120,11 +125,6 @@ final class MessagingSettings
 
         // An empty value, and the word off without quotes, which some tools read as false, mean off.
         return in_array($value, [null, false, ''], true) ? AutoReply::Off : AutoReply::tryFrom(strtolower(trim((string) $value)));
-    }
-
-    private function aiIsBuiltInTest(): bool
-    {
-        return config('ai.provider') !== 'gemini';
     }
 
     private function number(string $key): int

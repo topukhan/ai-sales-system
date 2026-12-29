@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Channels\Inbound;
 
 use App\Application\Conversations\ConversationAudit;
+use App\Application\Conversations\NewChats;
 use App\Application\Conversations\Turns\TurnQueue;
 use App\Domain\Channels\Inbound\InboundEvent;
 use App\Domain\Channels\Models\WebhookEvent;
@@ -22,7 +23,7 @@ use Carbon\CarbonImmutable;
  */
 final class CustomerConversations
 {
-    public function __construct(private readonly TurnQueue $turns) {}
+    public function __construct(private readonly TurnQueue $turns, private readonly NewChats $newChats) {}
 
     /**
      * On its own, before the transaction. Inside it, two processes that insert the same identity would each keep a
@@ -54,7 +55,7 @@ final class CustomerConversations
         // Somebody may have closed it while this process waited for the lock.
         return $conversation !== null && $conversation->inbox_status !== InboxStatus::Closed->value
             ? $conversation
-            : Conversation::startFor($identity);
+            : $this->newChats->startFor($identity);
     }
 
     /** @return bool True when an automatic reply may follow. */

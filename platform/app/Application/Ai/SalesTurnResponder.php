@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Application\Ai;
 
-use App\Domain\Ai\Contracts\AiGatewayContract;
-use App\Domain\Ai\Exceptions\AiGatewayUnavailableException;
+use App\Application\Ai\Prompt\ChatHistory;
+use App\Application\Ai\Prompt\SalesPrompt;
+use App\Application\Ai\Prompt\ShopFacts;
+use App\Domain\Ai\DTOs\AiCredentials;
+use App\Domain\Ai\DTOs\ToolContext;
+use App\Domain\Ai\Enums\ToolCaller;
+use App\Domain\Ai\Exceptions\AiFailedException;
 use App\Domain\Ai\Services\PostOutputPolicyGuard;
 use App\Domain\Audit\AuditEntry;
 use App\Domain\Audit\Models\AuditLog;
-use App\Domain\Catalog\Exceptions\ProductSourceUnavailableException;
 use App\Domain\Conversations\Contracts\TurnResponder;
 use App\Domain\Conversations\Turns\Turn;
 use App\Domain\Conversations\Turns\TurnResult;
@@ -18,12 +22,13 @@ use App\Domain\Tenancy\Models\ShopPolicy;
 /**
  * AUTO_REPLY=ai. Decides with the rules of the shop and the AI what the customer gets. ConversationTurns commits it.
  */
-final class SalesConversationOrchestrator implements TurnResponder
+final class SalesTurnResponder implements TurnResponder
 {
     public function __construct(
-        private readonly TenantContextAssembler $contextAssembler,
-        private readonly AiGatewayContract $aiGateway,
-        private readonly AiToolExecutor $toolExecutor,
+        private readonly AiConnections $connections,
+        private readonly AssistantLoop $loop,
+        private readonly ShopFacts $facts,
+        private readonly ChatHistory $history,
         private readonly PostOutputPolicyGuard $outputGuard,
     ) {}
 
@@ -37,28 +42,33 @@ final class SalesConversationOrchestrator implements TurnResponder
             return TurnResult::handoff('policy_missing', 'ai.policy_missing_handoff');
         }
 
+        $credentials = $this->connections->for($turn->tenantId, $turn->shopId);
+        if ($credentials === null) {
+            return TurnResult::nothing('ai_key_missing');
+        }
+
         try {
-            $assembled = $this->contextAssembler->assemble($turn->tenantId, $turn->shopId, $turn->conversationId, $turn->text());
-            $response = $this->aiGateway->generate($assembled['request'], $assembled['credentials']);
-        } catch (ProductSourceUnavailableException) {
-            return TurnResult::handoff('catalog_source_unavailable', 'ai.unknown_fail_closed');
-        } catch (AiGatewayUnavailableException $e) {
-            return TurnResult::handoff($e->errorCode, 'ai.unknown_fail_closed');
+            return $this->ask($turn, $credentials);
+        } catch (AiFailedException $e) {
+            return TurnResult::handoff($e->reason->value, 'ai.unknown_fail_closed');
         }
+    }
 
-        $toolResult = $this->toolExecutor->executeAll($turn->tenantId, $turn->shopId, $turn->conversationId, $response->toolCalls);
-        if ($response->handoffRequested || $toolResult['handoff_requested']) {
-            return TurnResult::handoff($response->handoffReason ?? $toolResult['handoff_reason'] ?? 'unknown_query');
-        }
+    private function ask(Turn $turn, AiCredentials $credentials): TurnResult
+    {
+        $profile = AgentProfile::sales();
+        ['facts' => $facts, 'policy_version' => $policyVersion] = $this->facts->for($turn->tenantId, $turn->shopId);
+        $context = new ToolContext($turn->tenantId, $turn->shopId, $turn->conversationId, ToolCaller::Ai, $turn->throughMessageId);
+        $result = $this->loop->run($profile, $profile->prompt->system($facts), $this->history->for($turn), $credentials, $context);
 
-        return $this->guardedReply($turn, trim((string) ($response->replyText ?? '')), $assembled['request']->policyVersion);
+        return $result->replyText === null ? $result : $this->guardedReply($turn, $result->replyText, $policyVersion);
     }
 
     private function guardedReply(Turn $turn, string $replyText, int $policyVersion): TurnResult
     {
         $guard = $this->outputGuard->inspect($replyText);
         if ($guard['allowed']) {
-            return TurnResult::reply($replyText, ['policy_version' => $policyVersion]);
+            return TurnResult::reply($replyText, ['policy_version' => $policyVersion, 'prompt_version' => SalesPrompt::VERSION]);
         }
 
         AuditLog::record(new AuditEntry(

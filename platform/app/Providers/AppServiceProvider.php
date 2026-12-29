@@ -5,13 +5,12 @@ namespace App\Providers;
 use App\Ai\AiProvider;
 use App\Ai\FakeProvider;
 use App\Ai\GeminiProvider;
-use App\Application\Ai\SalesConversationOrchestrator;
+use App\Application\Ai\SalesTurnResponder;
 use App\Application\Audit\AuditedTransaction;
 use App\Application\Conversations\Turns\FixedTextResponder;
 use App\Application\Conversations\Turns\NoResponder;
 use App\Application\Messaging\AutoReply;
 use App\Application\Messaging\MessagingSettings;
-use App\Domain\Ai\Contracts\AiGatewayContract;
 use App\Domain\Catalog\Contracts\ProductSourceResolver;
 use App\Domain\Channels\Contracts\ChannelSender;
 use App\Domain\Channels\Contracts\PageAccess;
@@ -20,8 +19,6 @@ use App\Domain\Tenancy\Authorization\RoleScopeAuthorizer;
 use App\Domain\Tenancy\Context\ContextStore;
 use App\Domain\Tenancy\Enums\Permission;
 use App\Domain\Tenancy\Policies\AccessPolicy;
-use App\Infrastructure\Ai\FakeAiGateway;
-use App\Infrastructure\Ai\HttpGeminiAiGateway;
 use App\Infrastructure\Catalog\ProductSourceAdapterResolver;
 use App\Infrastructure\Meta\MessengerSender;
 use App\Infrastructure\Meta\MetaPages;
@@ -45,11 +42,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(AiProvider::class, fn () => config('ai.provider') === 'gemini' ? new GeminiProvider : new FakeProvider);
         $this->app->bind(MessengerClient::class, GraphMessengerClient::class);
         $this->app->bind(ProductSourceResolver::class, ProductSourceAdapterResolver::class);
-        $this->app->bind(AiGatewayContract::class, fn () => config('ai.provider') === 'gemini' ? new HttpGeminiAiGateway : new FakeAiGateway);
         $this->app->bind(TurnResponder::class, fn ($app): TurnResponder => match ($app->make(MessagingSettings::class)->autoReply()) {
             AutoReply::Off => new NoResponder,
             AutoReply::Fixed => new FixedTextResponder($app->make(MessagingSettings::class)->autoReplyText()),
-            AutoReply::Ai => $app->make(SalesConversationOrchestrator::class),
+            AutoReply::Ai => $app->make(SalesTurnResponder::class),
         });
         $this->app->bind(ChannelSender::class, MessengerSender::class);
         $this->app->bind(PageAccess::class, MetaPages::class);

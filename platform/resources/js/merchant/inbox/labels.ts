@@ -9,6 +9,7 @@ const STATUS: Record<ConversationSummary['inbox_status'], string> = {
 
 const WAITING: Record<string, string> = {
   auto_reply_off: 'No automatic replies. Take over to answer.',
+  ai_key_missing: 'No AI key is saved. Answer yourself, or add a key on the setup page.',
   reply_failed: 'The automatic reply failed several times. Take over to answer.',
   delivery_failed: 'A message could not be sent. See the reason below.',
   delivery_unknown: 'Nobody knows if a message arrived. Look in the channel’s own inbox.',
@@ -21,11 +22,19 @@ const HANDOFF: Record<string, string> = {
   manual_takeover: 'Somebody in the team took it over.',
   refund_ambiguous: 'The customer asks about a refund.',
   policy_missing: 'The customer asks about refunds, and the shop has no text for that yet.',
-  unknown_query: 'The AI did not know the answer.',
+  asked_for_person: 'The customer asks for a person.',
+  complaint: 'The customer complains.',
+  refund: 'The customer asks about a refund.',
+  wants_to_order: 'The customer wants to order or pay.',
+  unknown_question: 'The AI did not know the answer.',
   output_guard_rejected: 'The answer of the AI was not safe to send.',
   catalog_source_unavailable: 'The products could not be read.',
-  ai_missing_credentials: 'The AI has no key.',
-  ai_gateway_unavailable: 'The AI could not be reached.',
+  ai_key_refused: 'The AI provider refused the key. Check it on the setup page.',
+  ai_model_unknown: 'The AI provider does not know this model. Check it on the setup page.',
+  ai_limit_reached: 'The limit of your AI key is reached.',
+  ai_provider_unavailable: 'The AI provider did not answer.',
+  ai_answer_unusable: 'The answer of the AI could not be used.',
+  ai_tool_rounds: 'The AI did not come to an answer.',
 };
 
 const APOLOGY: Record<ApologyStatus, string> = {

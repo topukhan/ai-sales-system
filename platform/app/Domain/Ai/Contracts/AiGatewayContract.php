@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Ai\Contracts;
 
-use App\Domain\Ai\DTOs\AiCredentials;
-use App\Domain\Ai\DTOs\AiGenerationRequest;
-use App\Domain\Ai\DTOs\AiGenerationResponse;
+use App\Domain\Ai\DTOs\AiAnswer;
+use App\Domain\Ai\DTOs\AiRequest;
+use App\Domain\Ai\Exceptions\AiFailedException;
 
+/** One request to one AI provider. A gateway keeps nothing between requests: everything it needs is in the request. */
 interface AiGatewayContract
 {
-    public function generate(AiGenerationRequest $request, ?AiCredentials $credentials = null): AiGenerationResponse;
+    /** @throws AiFailedException Without the key and without any text of the provider. */
+    public function answer(AiRequest $request): AiAnswer;
 }

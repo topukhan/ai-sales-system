@@ -15,6 +15,7 @@ use App\Domain\Conversations\Models\Message;
 use App\Domain\Customers\Models\ChannelIdentity;
 use App\Domain\Customers\Models\Customer;
 use App\Domain\Orders\Models\Order;
+use App\Domain\Tenancy\Models\AiProviderConfig;
 use App\Domain\Tenancy\Models\MembershipShopScope;
 use App\Domain\Tenancy\Models\Shop;
 use App\Domain\Tenancy\Models\Tenant;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\FakeGemini;
 use Tests\Support\FakeMeta;
 use Tests\TestCase;
 
@@ -72,6 +74,23 @@ abstract class PlatformTestCase extends TestCase
         config()->set('meta.test_url', $meta->url);
 
         return $meta;
+    }
+
+    /** A server in the place of Gemini. */
+    protected function fakeGemini(): FakeGemini
+    {
+        $gemini = FakeGemini::fresh();
+        config()->set('assistant.gemini_test_url', $gemini->url);
+
+        return $gemini;
+    }
+
+    /** As the setup page does it: the shop then uses this provider only. */
+    protected function giveAiKey(int $tenantId, int $shopId, string $key = 'fake-ai-key-0000000001', string $provider = 'gemini'): void
+    {
+        $shop = ['tenant_id' => $tenantId, 'shop_id' => $shopId];
+        AiProviderConfig::query()->where($shop)->update(['is_active' => false]);
+        AiProviderConfig::query()->updateOrCreate($shop + ['provider' => $provider], ['encrypted_api_key' => $key, 'is_active' => true]);
     }
 
     /** IDs are not reset, so no test can rely on a row being number 1. */

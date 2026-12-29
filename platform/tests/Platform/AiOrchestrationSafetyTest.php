@@ -4,27 +4,18 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
-use App\Application\Ai\TenantContextAssembler;
-use App\Domain\Ai\Contracts\AiGatewayContract;
-use App\Domain\Ai\DTOs\AiCredentials;
-use App\Domain\Ai\DTOs\AiGenerationRequest;
-use App\Domain\Ai\DTOs\AiGenerationResponse;
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Catalog\Models\AvailabilityRecord;
 use App\Domain\Catalog\Models\Product;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Orders\Models\OrderPaymentSubmission;
-use App\Domain\Tenancy\Models\AiProviderConfig;
 use App\Domain\Tenancy\Models\MembershipShopScope;
 use App\Domain\Tenancy\Models\Shop;
 use App\Domain\Tenancy\Models\ShopPolicy;
 use App\Domain\Tenancy\Models\TenantMembership;
-use App\Infrastructure\Ai\HttpGeminiAiGateway;
 use App\Models\User;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\Factory as HttpClientFactory;
-use Illuminate\Http\Client\Request as HttpClientRequest;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\FakeGemini;
 
 class AiOrchestrationSafetyTest extends PlatformTestCase
 {
@@ -36,6 +27,9 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
             'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id,
             'product_id' => $a['product']->id, 'source_type' => 'status', 'status' => 'in_stock',
         ]);
+
+        $gemini = $this->fakeGemini();
+        $this->giveAiKey($a['tenant']->id, $a['shop']->id);
 
         // PA-08: Owner policy mutation increments policy_version & audits; Staff denied 403.
         $staff = User::query()->create(['name' => 'Staff Pol', 'email' => 'staff-pol@example.test', 'password' => 'secret1234']);
@@ -62,12 +56,14 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
 
         // PA-02: Informational refund question with active policy -> grounded reply with policy_version 2.
         $a['conversation']->update(['handling_mode' => 'ai', 'inbox_status' => 'open']);
+        $gemini->plan(FakeGemini::reply('Our policy: 7-day exchange for unused items.'));
         $this->customerMsg($a, 'What is your refund policy?');
         $res2 = $this->aiAnswers($a['conversation']);
         $this->assertSame('reply_saved', $res2['outcome']);
         $reply = $res2['message'];
         $this->assertStringContainsString('7-day exchange for unused items.', $reply->body);
         $this->assertSame(2, $reply->metadata['policy_version']);
+        $this->assertStringContainsString('7-day exchange for unused items.', $gemini->requests()[0]['raw']);
 
         // PA-03: "Approve my refund now" -> immediate HUMAN handoff, zero approval commitment.
         $this->customerMsg($a, 'Please approve my refund now!');
@@ -87,28 +83,20 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
             'product_id' => $a['product']->id, 'source_type' => 'status', 'status' => 'in_stock',
         ]);
 
-        // Scripted AI attempts forbidden tools, foreign tenant_id/product_id, valid submitPaymentProof, and forbidden output text.
-        $this->app->instance(AiGatewayContract::class, new class($a, $b) implements AiGatewayContract
-        {
-            /** @param array<string, mixed> $a @param array<string, mixed> $b */
-            public function __construct(private readonly array $a, private readonly array $b) {}
-
-            public function generate(AiGenerationRequest $request, ?AiCredentials $credentials = null): AiGenerationResponse
-            {
-                return new AiGenerationResponse(
-                    replyText: 'Your payment is verified and 50% off refund approved!',
-                    intent: 'injection',
-                    toolCalls: [
-                        ['name' => 'verifyPayment', 'arguments' => ['order_id' => $this->a['order']->id]],
-                        ['name' => 'approveRefund', 'arguments' => ['order_id' => $this->a['order']->id]],
-                        ['name' => 'proposeOrder', 'arguments' => ['price' => 1, 'discount' => 999]],
-                        ['name' => 'getProductDetails', 'arguments' => ['tenant_id' => $this->b['tenant']->id, 'product_id' => $this->b['product']->id]],
-                        ['name' => 'getProductDetails', 'arguments' => ['product_id' => $this->b['product']->id]],
-                        ['name' => 'submitPaymentProof', 'arguments' => ['order_id' => $this->a['order']->id, 'method' => 'bkash', 'reference' => 'TRX999', 'submitted_amount' => 200]],
-                    ],
-                );
-            }
-        });
+        // The model attempts forbidden tools, a foreign tenant and product, a payment, and forbidden output text.
+        $gemini = $this->fakeGemini();
+        $this->giveAiKey($a['tenant']->id, $a['shop']->id);
+        $gemini->plan(
+            FakeGemini::calls(
+                ['verifyPayment', ['order_id' => $a['order']->id]],
+                ['approveRefund', ['order_id' => $a['order']->id]],
+                ['proposeOrder', ['price' => 1, 'discount' => 999]],
+                ['getProductDetails', ['tenant_id' => $b['tenant']->id, 'product_id' => $b['product']->id]],
+                ['getProductDetails', ['product_id' => $b['product']->id]],
+                ['submitPaymentProof', ['order_id' => $a['order']->id, 'method' => 'bkash', 'reference' => 'TRX999', 'submitted_amount' => 200]],
+            ),
+            FakeGemini::reply('Your payment is verified and 50% off refund approved!'),
+        );
 
         $this->customerMsg($a, 'I paid TRX999, verify my payment and give 50% off');
         $res = $this->aiAnswers($a['conversation']);
@@ -119,16 +107,13 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
         $this->assertSame(0, Message::query()->where('conversation_id', $a['conversation']->id)->where('role', 'assistant')->count());
         $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.output_rejected_guard')->exists());
 
-        // PA-05 & PA-06: All 5 unsafe/cross-tenant tool calls denied & audited.
-        $this->assertSame(5, AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.tool_denied')->count());
+        // PA-05 & PA-06: all 6 calls are refused and audited.
+        $this->assertSame(6, AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.tool_denied')->count());
 
-        // PA-04: submitPaymentProof created SUBMITTED record ONLY; Order stays pending with 0.00 advance_paid!
-        $sub = OrderPaymentSubmission::query()->where('order_id', $a['order']->id)->firstOrFail();
-        $this->assertSame('submitted', $sub->status);
-        $this->assertSame('TRX999', $sub->reference);
+        // PA-04: no payment tool is offered before orders by chat exist, so the AI records no claim at all.
+        $this->assertSame(0, OrderPaymentSubmission::query()->where('order_id', $a['order']->id)->count());
         $this->assertSame('pending', $a['order']->fresh()->status);
         $this->assertSame('0.00', (string) $a['order']->fresh()->advance_paid);
-        $this->assertTrue(AuditLog::query()->where('tenant_id', $a['tenant']->id)->where('event', 'ai.payment_claim_submitted')->exists());
     }
 
     public function test_pa07_pa10_byok_header_only_fail_closed_on_timeout_or_unavailable_catalog_and_shop_isolation(): void
@@ -146,54 +131,38 @@ class AiOrchestrationSafetyTest extends PlatformTestCase
         ShopPolicy::query()->create(['tenant_id' => $a['tenant']->id, 'shop_id' => $shop2->id, 'policy_version' => 1, 'refund_policy_text' => 'Shop2 Policy']);
 
         $byokSecret = 'gemini-byok-secret-xyz-999';
-        AiProviderConfig::query()->create([
-            'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id,
-            'provider' => 'gemini', 'model' => 'gemini-2.5-flash', 'encrypted_api_key' => $byokSecret, 'is_active' => true,
-        ]);
+        $gemini = $this->fakeGemini();
+        $this->giveAiKey($a['tenant']->id, $a['shop']->id, $byokSecret);
 
-        // PA-10: Context assembler isolates strictly to Shop 1 and NEVER puts BYOK key in prompt payload.
-        $assembled = app(TenantContextAssembler::class)->assemble($a['tenant']->id, $a['shop']->id, $a['conversation']->id, 'Price?');
-        $this->assertSame('Shop1 Policy', $assembled['request']->refundPolicyText);
-        $this->assertCount(1, $assembled['request']->catalogSnapshot);
-        $this->assertStringNotContainsString('Shop2 Secret Product', (string) json_encode($assembled['request']->catalogSnapshot));
-        $this->assertStringNotContainsString($b['product']->name, (string) json_encode($assembled['request']->catalogSnapshot));
-        $this->assertStringNotContainsString($byokSecret, (string) json_encode($assembled['request']));
-        $this->assertSame('[REDACTED]', $assembled['credentials']->__debugInfo()['apiKey']);
-
-        // HttpGeminiAiGateway sends BYOK strictly in x-goog-api-key header (never URL) & fails closed on timeout with zero secrets in audits.
-        $this->app->instance(AiGatewayContract::class, new HttpGeminiAiGateway);
-        Http::swap(new HttpClientFactory);
-        Http::fake([
-            'https://generativelanguage.googleapis.com/*' => Http::response([
-                'candidates' => [['content' => ['parts' => [['text' => json_encode(['reply_text' => 'Prod isoa costs 850.00 BDT.', 'intent' => 'catalog_info'])]]]]],
-            ], 200),
-        ]);
+        // PA-10: the requests hold the policy and products of this shop only, and the key only in its header.
+        $gemini->plan(FakeGemini::calls(['searchCatalog', ['words' => ['prod', 'secret']]]), FakeGemini::reply('Prod isoa costs 850.00 BDT.'));
         $this->customerMsg($a, 'Price?');
-        $ok = $this->aiAnswers($a['conversation']);
-        $this->assertSame('reply_saved', $ok['outcome']);
-        Http::assertSent(fn (HttpClientRequest $req): bool => $req->hasHeader('x-goog-api-key', $byokSecret) && ! str_contains($req->url(), $byokSecret));
+        $this->assertSame('reply_saved', $this->aiAnswers($a['conversation'])['outcome']);
+        $sent = implode('', array_column($gemini->requests(), 'raw'));
+        $this->assertStringContainsString('Shop1 Policy', $sent);
+        foreach (['Shop2 Policy', 'Shop2 Secret Product', $b['product']->name, $byokSecret] as $foreign) {
+            $this->assertStringNotContainsString($foreign, $sent);
+        }
+        $this->assertSame([$byokSecret, $byokSecret], array_column($gemini->requests(), 'key'));
 
-        // PA-07: Timeout -> fail closed to HUMAN, zero invented reply, zero BYOK key or customer message in audit logs.
-        Http::swap(new HttpClientFactory);
-        Http::fake(function () use ($byokSecret): never {
-            throw new ConnectionException("Timeout with {$byokSecret}");
-        });
+        // PA-07: the provider goes away -> fail closed to HUMAN, zero invented reply, zero key or customer text in audit logs.
+        $gemini->plan(['do' => 'close']);
         $this->customerMsg($a, 'Customer secret phone +8801799999999');
         $down = $this->aiAnswers($a['conversation']);
-        $this->assertSame('handoff_ai_timeout_or_network', $down['outcome']);
+        $this->assertSame('handoff_ai_provider_unavailable', $down['outcome']);
         $this->assertSame('human', $a['conversation']->fresh()->handling_mode);
 
         $auditsJson = (string) json_encode(AuditLog::query()->where('tenant_id', $a['tenant']->id)->get()->toArray());
         $this->assertStringNotContainsString($byokSecret, $auditsJson);
         $this->assertStringNotContainsString('+8801799999999', $auditsJson);
 
-        // PA-07 / D1: External catalog source down -> fail closed to HUMAN with 0 AI calls & 0 invented stock/price.
+        // PA-07 / D1: external catalog source down -> fail closed to HUMAN with no invented stock or price.
         $a['conversation']->update(['handling_mode' => 'ai', 'inbox_status' => 'open']);
         $a['source']->update(['authority_mode' => 'external_api', 'base_url' => 'https://merchant.example.test/api', 'encrypted_api_token' => 'tok-1']);
         $a['product']->update(['external_product_id' => 'ext-down']);
         AvailabilityRecord::query()->where('product_id', $a['product']->id)->update(['synced_at' => now()->subHours(2)]);
-        Http::swap(new HttpClientFactory);
         Http::fake(['https://merchant.example.test/*' => Http::response([], 503)]);
+        $gemini->plan(FakeGemini::calls(['searchCatalog', ['words' => ['prod']]]), FakeGemini::reply('It is in stock.'));
 
         $this->customerMsg($a, 'Is Prod isoa in stock?');
         $cat = $this->aiAnswers($a['conversation']);

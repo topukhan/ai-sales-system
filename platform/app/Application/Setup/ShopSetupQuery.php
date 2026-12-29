@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Setup;
 
+use App\Application\Ai\AiProviders;
 use App\Application\Channels\ConnectionText;
 use App\Application\Messaging\Heartbeats;
 use App\Domain\Channels\Models\Channel;
@@ -18,6 +19,7 @@ final class ShopSetupQuery
     public function __construct(
         private readonly SetupStatus $status,
         private readonly AiKey $aiKey,
+        private readonly AiProviders $providers,
         private readonly Heartbeats $heartbeats,
     ) {}
 
@@ -33,7 +35,8 @@ final class ShopSetupQuery
                 ->map(self::zone(...))->all(),
             'channels' => Channel::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->orderBy('id')->get()
                 ->map(self::channel(...))->all(),
-            'ai_key' => $this->aiKey->preview($tenantId, $shopId),
+            'ai_key' => [...$this->aiKey->preview($tenantId, $shopId), 'model' => $this->aiKey->model($tenantId, $shopId)],
+            'ai_providers' => $this->providers->all(),
             'status' => $this->status->for($tenantId, $shopId),
             'server_problems' => $this->heartbeats->problems(),
         ];

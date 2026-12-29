@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
-use App\Application\Ai\SalesConversationOrchestrator;
 use App\Application\Conversations\InboxActionService;
 use App\Application\Orders\OrderCancellationService;
 use App\Application\Orders\OrderService;
@@ -28,6 +27,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use Tests\Support\FakeGemini;
 use Tests\Support\SendsWebhooks;
 
 class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
@@ -120,6 +120,8 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
             'type' => 'whatsapp', 'name' => 'WA', 'external_identifier' => 'wa-par-1', 'status' => 'active', 'connection' => 'confirmed',
         ]);
 
+        $gemini = $this->fakeGemini();
+        $this->giveAiKey($a['tenant']->id, $a['shop']->id);
         $channels = ['website' => $webCh, 'messenger' => $a['channel'], 'whatsapp' => $waCh];
         $snapshots = [];
 
@@ -134,7 +136,9 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
                 'handling_mode' => 'ai', 'inbox_status' => 'open', 'conversation_mode' => 'browsing',
             ]);
 
-            // 1. Browse via the shared turn and SalesConversationOrchestrator
+            $gemini->plan(FakeGemini::reply("{$a['product']->name} is available."), FakeGemini::calls(['requestHumanHandoff', ['reason' => 'unknown_question']]));
+
+            // 1. Browse via the shared turn of the AI
             Message::query()->create([
                 'tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id,
                 'conversation_id' => $conv->id, 'channel_id' => $channel->id,
@@ -188,6 +192,8 @@ class ReleaseGateArchitectureAndParityTest extends PlatformTestCase
             'source_type' => 'status', 'status' => 'in_stock',
         ]);
         $page = $a['channel']->external_identifier;
+        $this->fakeGemini();
+        $this->giveAiKey($a['tenant']->id, $a['shop']->id);
 
         // 1. Signed Messenger webhook -> saved (200), processed and answered by the queue
         $this->webhook('messenger', self::page($page, self::says('e2e-psid-1', 'mid.e2e.1', "Price of {$a['product']->name}?")))->assertOk();

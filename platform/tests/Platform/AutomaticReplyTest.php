@@ -4,22 +4,26 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
+use App\Domain\Ai\DTOs\AiAnswer;
 use App\Domain\Audit\Models\AuditLog;
 use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\Message;
-use App\Domain\Tenancy\Models\AiProviderConfig;
-use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\FakeGemini;
 use Tests\Support\FakeMeta;
+use Tests\Support\ScriptedGateway;
 
 /** When a chat is answered, by what, and what happens when it cannot be. */
 class AutomaticReplyTest extends MessagingTestCase
 {
+    private FakeGemini $gemini;
+
+    private ?ScriptedGateway $scripted = null;
+
     public function test_three_messages_in_a_row_get_one_reply_that_covers_all_three(): void
     {
         $this->useRealAi();
@@ -39,10 +43,10 @@ class AutomaticReplyTest extends MessagingTestCase
 
         $this->assertSame(['customer: Hi', 'customer: Do you have the red one?', 'customer: In size M', 'assistant: An answer.'], $this->lines());
         $this->assertSame(1, $this->questionsToTheAi());
-        Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->data()['contents'][0]['parts'][0]['text'] ?? '', 'CUSTOMER:
-Hi
-Do you have the red one?
-In size M'));
+        $this->assertSame(
+            [['role' => 'user', 'parts' => [['text' => 'Hi'], ['text' => 'Do you have the red one?'], ['text' => 'In size M']]]],
+            $this->gemini->requests()[0]['body']['contents'],
+        );
         $this->assertSame((int) Message::query()->where('body', 'In size M')->value('id'), (int) Message::query()->where('role', 'assistant')->value('read_through_message_id'));
 
         // The next question is a turn of its own and does not contain the old ones.
@@ -75,8 +79,6 @@ In size M'));
             'a typing mistake' => [['messaging.auto_reply' => 'a1'], 'testing'],
             'true' => [['messaging.auto_reply' => true], 'testing'],
             'a fixed text that is empty' => [['messaging.auto_reply' => 'fixed', 'messaging.auto_reply_text' => ' '], 'testing'],
-            'the built-in test AI in production' => [['messaging.auto_reply' => 'ai', 'ai.provider' => 'fake'], 'production'],
-            'a misspelled AI on a test server' => [['messaging.auto_reply' => 'ai', 'ai.provider' => 'gemni'], 'staging'],
         ];
     }
 
@@ -170,24 +172,21 @@ In size M'));
 
     public function test_when_every_attempt_fails_the_merchant_sees_the_chat_waiting_with_the_reason(): void
     {
-        config()->set(['messaging.auto_reply' => 'ai', 'messaging.max_attempts' => 3, 'ai.provider' => 'gemini', 'ai.gemini.key' => 'fake-platform-key']);
+        config()->set(['messaging.auto_reply' => 'ai', 'messaging.max_attempts' => 3]);
         $this->a['source']->update(['authority_mode' => 'internal']);
-        $calls = 0;
-        Http::fake(function () use (&$calls): never {
-            $calls++;
-            // Not an answer the AI adapter expects, so the turn itself breaks. It holds the customer's words.
-            throw new \LogicException('Broken at: My phone is 01711000009');
-        });
+        $this->giveAiKey($this->a['tenant']->id, $this->a['shop']->id, provider: ScriptedGateway::NAME);
+        // Not a failure the AI adapter reports, so the turn itself breaks. It holds the customer's words.
+        $gateway = ScriptedGateway::install(static fn (): never => throw new \LogicException('Broken at: My phone is 01711000009'));
         Log::spy();
 
         $this->messenger(self::says('ann', 'mid.1', 'My phone is 01711000009'))->assertOk();
-        $this->assertSame(1, $calls);
+        $this->assertCount(1, $gateway->requests);
         foreach ([1, 2, 3] as $minutes) {
             $this->travel($minutes)->minutes();
             $this->runDueCommands();
         }
 
-        $this->assertSame(3, $calls);
+        $this->assertCount(3, $gateway->requests);
         $chat = $this->chat()['conversation'];
         $this->assertSame(['waiting_merchant', 'reply_failed', 'ai', 0], [$chat['inbox_status'], $chat['waiting_reason'], $chat['handling_mode'], $this->replies()]);
         Log::shouldNotHaveReceived('error', fn (string $message, array $context = []): bool => str_contains($message.print_r($context['exception'] ?? '', true), '01711000009'));
@@ -260,22 +259,25 @@ In size M'));
 
     private function useRealAi(?callable $whileAnswering = null): void
     {
-        config()->set(['messaging.auto_reply' => 'ai', 'ai.provider' => 'gemini']);
+        config()->set('messaging.auto_reply', 'ai');
         $this->a['source']->update(['authority_mode' => 'internal']);
-        AiProviderConfig::query()->create(['tenant_id' => $this->a['tenant']->id, 'provider' => 'gemini', 'encrypted_api_key' => 'fake-ai-key-0000000001']);
-        Http::fake(function (ClientRequest $request) use ($whileAnswering) {
-            if (str_starts_with($request->url(), $this->meta->url)) {
-                return null;
-            }
-            $whileAnswering === null || $whileAnswering();
+        $this->giveAiKey($this->a['tenant']->id, $this->a['shop']->id);
+        $this->gemini = $this->fakeGemini();
+        $this->gemini->plan(FakeGemini::reply('An answer.') + ['repeat' => true]);
+        if ($whileAnswering !== null) {
+            // Something happens while the AI is answering: only a provider inside this process can do that.
+            $this->giveAiKey($this->a['tenant']->id, $this->a['shop']->id, provider: ScriptedGateway::NAME);
+            $this->scripted = ScriptedGateway::install(static function () use ($whileAnswering): AiAnswer {
+                $whileAnswering();
 
-            return Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode(['reply_text' => 'An answer.', 'intent' => 'general'])]]]]]]);
-        });
+                return AiAnswer::reply(['text' => 'An answer.']);
+            });
+        }
     }
 
     private function questionsToTheAi(): int
     {
-        return Http::recorded(static fn (ClientRequest $request): bool => str_contains($request->url(), 'generativelanguage'))->count();
+        return $this->scripted === null ? count($this->gemini->requests()) : count($this->scripted->requests);
     }
 
     private function useQueueWithQuietTime(): void

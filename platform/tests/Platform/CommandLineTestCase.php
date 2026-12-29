@@ -27,7 +27,8 @@ abstract class CommandLineTestCase extends TestCase
         'ad_attributions', 'ai_provider_configs', 'audit_logs', 'availability_records', 'catalog_imports', 'channel_identities', 'channels',
         'conversation_slots', 'conversations', 'customers', 'delivery_zones', 'handoff_episodes', 'membership_shop_scopes',
         'message_deliveries', 'messages', 'order_items', 'order_payment_submissions', 'orders', 'product_sources', 'product_variants', 'products',
-        'server_heartbeats', 'shop_policies', 'shops', 'system_audit_logs', 'tenant_invitations', 'tenant_memberships', 'tenants', 'webhook_events',
+        'server_heartbeats', 'shop_policies', 'shops', 'system_audit_logs', 'tenant_invitations', 'tenant_memberships', 'tenants', 'tool_calls',
+        'webhook_events',
     ];
 
     protected SeparateDatabase $database;

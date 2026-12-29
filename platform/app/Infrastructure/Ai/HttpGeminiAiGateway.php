@@ -5,101 +5,83 @@ declare(strict_types=1);
 namespace App\Infrastructure\Ai;
 
 use App\Domain\Ai\Contracts\AiGatewayContract;
-use App\Domain\Ai\DTOs\AiCredentials;
-use App\Domain\Ai\DTOs\AiGenerationRequest;
-use App\Domain\Ai\DTOs\AiGenerationResponse;
-use App\Domain\Ai\Exceptions\AiGatewayUnavailableException;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\Response;
+use App\Domain\Ai\DTOs\AiAnswer;
+use App\Domain\Ai\DTOs\AiRequest;
+use App\Domain\Ai\DTOs\ToolCall;
+use App\Domain\Ai\Enums\AiFailure;
+use App\Domain\Ai\Exceptions\AiFailedException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use LogicException;
+use stdClass;
+use Throwable;
 
 /**
- * Stateless thin HTTP Gemini adapter (chosen over the laravel/ai package):
- * resolves per-merchant BYOK key strictly per call in x-goog-api-key header,
- * zero singleton worker retention across tenants, zero key in URL or logs.
+ * Gemini's generateContent with native function calling. The key goes in a header and nowhere else, redirects are not
+ * followed, and nothing of a request or an answer is put into an exception.
  */
 final class HttpGeminiAiGateway implements AiGatewayContract
 {
-    public function __construct(
-        private readonly string $baseUrl = 'https://generativelanguage.googleapis.com/v1beta',
-        private readonly int $timeoutSeconds = 8,
-    ) {}
+    private const CONNECT_SECONDS = 3;
 
-    public function generate(AiGenerationRequest $request, ?AiCredentials $credentials = null): AiGenerationResponse
+    public function answer(AiRequest $request): AiAnswer
     {
-        $apiKey = trim((string) ($credentials?->apiKey ?? config('ai.gemini.key', '')));
-        $model = trim((string) ($credentials?->model ?? config('ai.gemini.model', 'gemini-2.5-flash')));
-
-        if ($apiKey === '' || $model === '') {
-            throw new AiGatewayUnavailableException('AI provider credentials are not configured.', 'ai_missing_credentials');
+        if (DB::transactionLevel() > 0) {
+            throw new LogicException('A request to an AI must not hold database locks.');
         }
-
-        $url = rtrim($this->baseUrl, '/').'/models/'.rawurlencode($model).':generateContent';
+        $url = GeminiAddress::base().'/models/'.rawurlencode($request->credentials->model).':generateContent';
 
         try {
-            /** @var Response $response */
-            $response = Http::timeout($this->timeoutSeconds)
-                ->acceptJson()
-                ->withHeaders(['x-goog-api-key' => $apiKey])
-                ->post($url, $this->buildPayload($request));
-        } catch (ConnectionException) {
-            throw new AiGatewayUnavailableException('AI provider timed out or was unreachable.', 'ai_timeout_or_network');
+            $response = Http::acceptJson()->withoutRedirecting()
+                ->withHeaders(['x-goog-api-key' => $request->credentials->apiKey])
+                ->connectTimeout(min(self::CONNECT_SECONDS, $request->secondsLeft))->timeout($request->secondsLeft)
+                ->post($url, GeminiPayload::of($request));
+        } catch (Throwable) {
+            throw new AiFailedException(AiFailure::ProviderUnavailable);
         }
 
-        if (! $response->successful()) {
-            throw new AiGatewayUnavailableException("AI provider returned HTTP {$response->status()}.", 'ai_http_'.$response->status());
+        if ($response->status() !== 200) {
+            throw new AiFailedException($this->failure($response->status(), $response->body()));
         }
 
-        $rawText = data_get($response->json(), 'candidates.0.content.parts.0.text');
-        if (! is_string($rawText) || trim($rawText) === '') {
-            throw new AiGatewayUnavailableException('AI provider returned empty candidate text.', 'ai_empty_response');
-        }
-
-        $decoded = json_decode($rawText, true);
-        if (! is_array($decoded)) {
-            throw new AiGatewayUnavailableException('AI provider returned non-JSON structured output.', 'ai_malformed_json');
-        }
-
-        $toolCalls = [];
-        foreach ((array) ($decoded['tool_calls'] ?? []) as $call) {
-            if (is_array($call) && is_string($call['name'] ?? null)) {
-                $toolCalls[] = [
-                    'name' => trim($call['name']),
-                    'arguments' => is_array($call['arguments'] ?? null) ? $call['arguments'] : [],
-                ];
-            }
-        }
-
-        return new AiGenerationResponse(
-            replyText: is_string($decoded['reply_text'] ?? null) ? trim($decoded['reply_text']) : null,
-            intent: is_string($decoded['intent'] ?? null) ? trim($decoded['intent']) : 'general',
-            handoffRequested: (bool) ($decoded['handoff_requested'] ?? false),
-            handoffReason: is_string($decoded['handoff_reason'] ?? null) ? trim($decoded['handoff_reason']) : null,
-            toolCalls: $toolCalls,
-        );
+        return $this->read($response->body(), $request->answer->name);
     }
 
-    /** @return array<string, mixed> */
-    private function buildPayload(AiGenerationRequest $request): array
+    private function failure(int $status, string $body): AiFailure
     {
-        $contextJson = json_encode([
-            'policy_version' => $request->policyVersion,
-            'refund_policy' => $request->refundPolicyText,
-            'delivery_summary' => $request->deliverySummary,
-            'catalog' => $request->catalogSnapshot,
-            'allowed_tools' => $request->allowedTools,
-            'recent_messages' => $request->recentMessages,
-        ], JSON_UNESCAPED_UNICODE);
+        return match (true) {
+            // Google answers a wrong or expired key with 400, not 401.
+            $status === 400 && str_contains($body, '"API_KEY_INVALID"'),
+            // No free use in this country: the key cannot be used as it is.
+            $status === 400 && str_contains($body, '"FAILED_PRECONDITION"'),
+            $status === 401, $status === 403 => AiFailure::KeyRefused,
+            $status === 404 => AiFailure::ModelUnknown,
+            $status === 402, $status === 429 => AiFailure::LimitReached,
+            $status === 400 => AiFailure::AnswerUnusable,
+            default => AiFailure::ProviderUnavailable,
+        };
+    }
 
-        $system = 'You are a grounded sales assistant. Never invent products, prices, discounts, stock, or refund approvals. Never verify payments. Return strict JSON: {"reply_text":string|null,"intent":string,"handoff_requested":bool,"handoff_reason":string|null,"tool_calls":[{"name":string,"arguments":object}]}.';
+    /** Read as objects, so that an empty object goes back as one. */
+    private function read(string $body, string $answerForm): AiAnswer
+    {
+        $decoded = json_decode($body);
+        $candidates = $decoded instanceof stdClass ? ($decoded->candidates ?? null) : null;
+        $parts = is_array($candidates) ? ($candidates[0]->content->parts ?? null) : null;
+        $calls = [];
+        foreach (is_array($parts) ? $parts : [] as $part) {
+            $name = $part->functionCall->name ?? null;
+            if (is_string($name)) {
+                $arguments = json_decode((string) json_encode($part->functionCall->args ?? new stdClass), true);
+                $calls[] = new ToolCall($name, is_array($arguments) ? $arguments : [], (string) json_encode($part, JSON_PRESERVE_ZERO_FRACTION));
+            }
+        }
+        if ($calls === []) {
+            // Plain text, a blocked prompt, a broken function call: none of them is an answer in our form.
+            throw new AiFailedException(AiFailure::AnswerUnusable);
+        }
+        $isFinal = array_diff(array_column($calls, 'name'), [$answerForm]) === [];
 
-        return [
-            'systemInstruction' => ['parts' => [['text' => $system]]],
-            'contents' => [[
-                'role' => 'user',
-                'parts' => [['text' => "CONTEXT:\n{$contextJson}\n\nCUSTOMER:\n{$request->customerMessage}"]],
-            ]],
-            'generationConfig' => ['responseMimeType' => 'application/json', 'temperature' => 0.1],
-        ];
+        return $isFinal ? AiAnswer::reply($calls[0]->arguments) : AiAnswer::calls($calls);
     }
 }
