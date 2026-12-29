@@ -2,13 +2,14 @@
 import { computed, ref, watch } from 'vue';
 import { send } from '../api';
 import { useForm } from '../useForm';
+import ChatOrders from './ChatOrders.vue';
 import MessageItem from './MessageItem.vue';
 import QuestionList from './QuestionList.vue';
 import ReplyForm from './ReplyForm.vue';
 import { adLabel, reasonLabels, statusLabel } from './labels';
 import type { ConversationDetail } from './types';
 
-const props = defineProps<{ detail: ConversationDetail; chatUrl: string }>();
+const props = defineProps<{ detail: ConversationDetail; chatUrl: string; base: string; currency: string; isOwnerOrAdmin: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
 
 const { busy, problem, notice, submit } = useForm();
@@ -25,6 +26,14 @@ function change(path: 'status' | 'assign', body: Record<string, unknown>, done: 
     await send('PATCH', `${props.chatUrl}/${path}`, body);
     emit('changed');
     return done;
+  });
+}
+
+function markPayment(messageId: number): Promise<void> {
+  return submit(async () => {
+    await send('POST', `${props.base}/claims`, { message_id: messageId });
+    emit('changed');
+    return 'Marked as a payment claim. Check it under Payments.';
   });
 }
 
@@ -71,8 +80,10 @@ function assign(event: Event): Promise<void> {
 
     <div ref="list" class="max-h-96 space-y-2 overflow-y-auto rounded border bg-slate-50 p-2" tabindex="0" role="log" aria-label="Messages">
       <p v-if="!detail.messages.length" class="text-sm text-slate-600">No messages yet.</p>
-      <MessageItem v-for="message in detail.messages" :key="message.id" :message="message" />
+      <MessageItem v-for="message in detail.messages" :key="message.id" :message="message" :busy="busy" @mark="markPayment" />
     </div>
+
+    <ChatOrders :detail="detail" :chat-url="chatUrl" :base="base" :currency="currency" :is-owner-or-admin="isOwnerOrAdmin" @changed="$emit('changed')" />
 
     <ReplyForm :chat-url="chatUrl" :can-reply="isHuman && !isClosed" @saved="$emit('changed')" />
   </div>

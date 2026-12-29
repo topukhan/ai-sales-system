@@ -35,10 +35,12 @@ final class InboxController extends Controller
             ->where('tenant_id', $shopContext->tenantId)
             ->firstOrFail();
 
-        return view('merchant.inbox', [
+        return view('merchant.inbox', ['shopName' => (string) $record->name, 'props' => [
             'shopId' => (int) $record->id,
             'shopName' => (string) $record->name,
-        ]);
+            'currency' => (string) $record->currency,
+            'isOwnerOrAdmin' => Gate::allows(Permission::VerifyPayment->value, [$shopContext->shopId]),
+        ]]);
     }
 
     public function index(Request $request, int $shop): JsonResponse

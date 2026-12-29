@@ -18,6 +18,7 @@ export interface ConversationSummary {
   /** Why the AI cannot answer this chat at the moment. */
   ai_outage_reason: string | null;
   open_questions: number;
+  pending_orders: number;
   can_retry: boolean;
   /** Why the chat went to a person. Null when no handover is open. */
   handoff_reason: string | null;
@@ -36,6 +37,8 @@ export interface Message {
   /** Null for messages of the customer. The label comes from the server. */
   delivery: Delivery | null;
   created_at: string;
+  /** Set when the message was taken as a claim of a payment. */
+  claim?: { id: number; order_id: number | null; status: string } | null;
 }
 /** Something the AI did not know and asked the shop. */
 export interface Question {

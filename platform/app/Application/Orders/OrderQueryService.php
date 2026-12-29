@@ -22,7 +22,8 @@ final class OrderQueryService
             $query->where('status', strtolower(trim($status)));
         }
 
-        $paginator = $query->orderByDesc('id')->paginate($perPage);
+        // What waits for a person comes first.
+        $paginator = $query->orderByRaw("status = 'pending' DESC")->orderByDesc('id')->paginate($perPage);
 
         return [
             'data' => $paginator->items(),

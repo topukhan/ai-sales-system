@@ -29,6 +29,7 @@ const add = () => submit(async () => {
         <span class="flex flex-wrap gap-2">
           <button v-if="canManage" type="button" class="btn-ghost min-h-11" :aria-pressed="selected === shop.id" @click="selected = shop.id">{{ selected === shop.id ? 'Setup shown below' : 'Set up' }}</button>
           <a class="btn-ghost min-h-11" :href="`/merchant/shops/${shop.id}/catalog`" :aria-label="`Products of ${shop.name}`">Products</a>
+          <a class="btn-ghost min-h-11" :href="`/merchant/shops/${shop.id}/order-list`" :aria-label="`Orders of ${shop.name}`">Orders</a>
           <a class="btn-primary min-h-11" :href="`/merchant/shops/${shop.id}/inbox`" :aria-label="`Inbox of ${shop.name}`">Inbox</a>
         </span>
       </li>

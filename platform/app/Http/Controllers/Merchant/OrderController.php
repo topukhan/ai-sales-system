@@ -8,6 +8,7 @@ use App\Application\Orders\OrderApproval;
 use App\Application\Orders\OrderCancellationService;
 use App\Application\Orders\OrderCharges;
 use App\Application\Orders\OrderQueryService;
+use App\Application\Orders\OrderView;
 use App\Application\Orders\OrderWarnings;
 use App\Application\Orders\PaymentService;
 use App\Application\Setup\MoneyAmount;
@@ -17,6 +18,7 @@ use App\Domain\Tenancy\Context\ContextStore;
 use App\Domain\Tenancy\Enums\Permission;
 use App\Http\Controllers\Controller;
 use Closure;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -31,7 +33,21 @@ final class OrderController extends Controller
         private readonly OrderCancellationService $cancellationService,
         private readonly PaymentService $paymentService,
         private readonly OrderWarnings $warnings,
+        private readonly OrderView $view,
     ) {}
+
+    public function page(Request $request): View
+    {
+        $actor = $this->actor();
+        $shop = $request->attributes->get('active_shop');
+
+        return view('merchant.orders', ['shopName' => (string) $shop->name, 'props' => [
+            'shopId' => (int) $actor->shopId,
+            'shopName' => (string) $shop->name,
+            'currency' => (string) $shop->currency,
+            'isOwnerOrAdmin' => Gate::allows(Permission::VerifyPayment->value, [$actor->shopId]),
+        ]]);
+    }
 
     public function index(Request $request, int $shop): JsonResponse
     {
@@ -49,7 +65,7 @@ final class OrderController extends Controller
         $found = $this->queryService->getOrder($actor->tenantId, (int) $actor->shopId, $order);
         $this->warnings->add([$found]);
 
-        return response()->json($found);
+        return response()->json($this->view->of($found));
     }
 
     public function confirm(Request $request, int $shop, int $order): JsonResponse

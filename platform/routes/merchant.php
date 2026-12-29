@@ -122,6 +122,7 @@ Route::middleware('auth')->prefix('merchant')->group(function (): void {
             Route::post('/claims/{claim}/remove', [PaymentClaimController::class, 'remove'])->whereNumber('claim');
             Route::get('/claims/{claim}/picture', [PaymentClaimController::class, 'picture'])->whereNumber('claim');
 
+            Route::get('/order-list', [OrderController::class, 'page']);
             Route::get('/orders', [OrderController::class, 'index']);
             Route::get('/orders/{order}', [OrderController::class, 'show']);
             Route::post('/orders/{order}/confirm', [OrderController::class, 'confirm']);

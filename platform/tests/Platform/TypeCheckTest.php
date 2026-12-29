@@ -20,6 +20,7 @@ class TypeCheckTest extends TestCase
 
         $this->assertMatchesRegularExpression('/^\s+run: npm run type-check$/m', (string) file_get_contents(self::APP.'/../.github/workflows/ci.yml'));
         $this->assertFileExists(self::APP.'/resources/js/merchant/inbox/InboxPage.vue');
+        $this->assertFileExists(self::APP.'/resources/js/merchant/orders/OrdersPage.vue');
     }
 
     /** @return array<string, array{string, string, string}> A line of the inbox, the mistake in it, and the error. */

@@ -35,6 +35,9 @@ const HANDOFF: Record<string, string> = {
   wants_to_order: 'The customer wants to order or pay.',
   large_order: 'The order has more products than one summary holds.',
   order_status: 'The customer asks about an order.',
+  order_already_handled: 'The customer wants to change or cancel an order that was already handled.',
+  order_not_pending: 'The customer wants to change an order that is not waiting any more.',
+  order_has_payment: 'The customer wants to change an order that has a payment.',
 };
 
 const APOLOGY: Record<ApologyStatus, string> = {

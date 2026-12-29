@@ -5,7 +5,8 @@ import ConversationList from './ConversationList.vue';
 import ConversationThread from './ConversationThread.vue';
 import type { ConversationDetail, ConversationPage, StatusFilter } from './types';
 
-const props = defineProps<{ shopId: number; shopName: string }>();
+const props = defineProps<{ shopId: number; shopName: string; currency: string; isOwnerOrAdmin: boolean }>();
+const shopUrl = `/merchant/shops/${props.shopId}`;
 const baseUrl = computed(() => `/merchant/shops/${props.shopId}/inbox/conversations`);
 
 const filter = ref<StatusFilter>('');
@@ -66,6 +67,9 @@ const REFRESH_MS = 30_000;
 let timer: number | undefined;
 onMounted(() => {
   void loadList(1);
+  // "Open the chat" on an order leads here.
+  const wanted = Number(new URLSearchParams(location.search).get('chat'));
+  if (wanted) void open(wanted);
   timer = window.setInterval(() => { if (!document.hidden && !listBusy.value) void refresh(); }, REFRESH_MS);
 });
 onBeforeUnmount(() => window.clearInterval(timer));
@@ -78,7 +82,8 @@ onBeforeUnmount(() => window.clearInterval(timer));
         <h1 class="text-lg font-semibold">{{ shopName }} – Inbox</h1>
         <p class="text-xs text-slate-600">Chats handed to a person and not answered yet: <strong>{{ list.unanswered_handoff_count }}</strong></p>
       </div>
-      <div class="flex items-center gap-2 text-sm">
+      <div class="flex flex-wrap items-center gap-2 text-sm">
+        <a :href="`${shopUrl}/order-list`" class="inline-flex min-h-11 items-center underline">Orders</a>
         <label for="inbox-filter" class="sr-only">Show</label>
         <select id="inbox-filter" v-model="filter" class="rounded border bg-white px-2 py-1" @change="loadList(1)">
           <option value="">All chats</option>
@@ -106,7 +111,7 @@ onBeforeUnmount(() => window.clearInterval(timer));
         <p v-if="selectedId === null" class="text-sm text-slate-600">Choose a chat to read and answer it.</p>
         <p v-if="detailProblem" role="alert" class="text-sm text-red-700">{{ detailProblem }}</p>
         <p v-else-if="selectedId !== null && !detail" class="text-sm text-slate-600">Loading the chat…</p>
-        <ConversationThread v-if="detail" :key="detail.conversation.id" :detail="detail" :chat-url="`${baseUrl}/${detail.conversation.id}`" @changed="refresh" />
+        <ConversationThread v-if="detail" :key="detail.conversation.id" :detail="detail" :chat-url="`${baseUrl}/${detail.conversation.id}`" :base="shopUrl" :currency="currency" :is-owner-or-admin="isOwnerOrAdmin" @changed="refresh" />
       </section>
     </div>
   </main>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Merchant;
 
 use App\Application\Deliveries\DeliveryText;
+use App\Application\Orders\ChatOrderChoices;
 use App\Application\Orders\OrderAcceptance;
 use App\Application\Orders\OrderDrafts;
 use App\Application\Orders\OrderQuotes;
@@ -43,6 +44,7 @@ final class ChatOrderController extends Controller
         private readonly OrderQuotes $quotes,
         private readonly OrderAcceptance $acceptance,
         private readonly QuotePresses $presses,
+        private readonly ChatOrderChoices $choices,
     ) {}
 
     public function show(int $shop, int $conversation): JsonResponse
@@ -51,7 +53,13 @@ final class ChatOrderController extends Controller
         $chat = Conversation::query()->where('tenant_id', $actor->tenantId)->where('shop_id', $actor->shopId)->findOrFail($conversation);
         $quote = $this->quotes->newest($chat);
 
-        return response()->json([...$this->draft($this->drafts->of($chat)), 'quote' => $quote === null ? null : $this->quote($quote)]);
+        $draft = $this->drafts->of($chat);
+
+        return response()->json([
+            ...$this->draft($draft),
+            'quote' => $quote === null ? null : $this->quote($quote),
+            ...$this->choices->of($chat, $draft),
+        ]);
     }
 
     public function saveDraft(Request $request, int $shop, int $conversation): JsonResponse

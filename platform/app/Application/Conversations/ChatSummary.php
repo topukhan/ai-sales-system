@@ -8,6 +8,7 @@ use App\Domain\Conversations\Enums\DeliveryState;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
+use App\Domain\Orders\Enums\OrderStatus;
 use Illuminate\Database\Eloquent\Collection;
 
 /** The short form of a chat in the inbox: who it is, who takes care of it, whom it waits for, and why. */
@@ -22,6 +23,7 @@ final class ChatSummary
             'channelIdentity:id,external_user_id',
             'assignee:id,name',
             'openQuestions:id,conversation_id',
+            'orders' => static fn ($q) => $q->select('id', 'conversation_id')->where('status', OrderStatus::Pending->value),
             'handoffEpisodes' => static fn ($q) => $q->whereNull('resolved_at')->orderByDesc('id'),
         ];
     }
@@ -61,6 +63,7 @@ final class ChatSummary
             'waiting_reason' => $conversation->waiting_reason,
             'ai_outage_reason' => $conversation->ai_outage_reason,
             'open_questions' => $conversation->openQuestions->count(),
+            'pending_orders' => $conversation->orders->count(),
             'can_retry' => self::canRetry($conversation),
             'handoff_reason' => $episode?->reason,
             'takeover_status' => self::takeoverStatus($conversation, $episode),

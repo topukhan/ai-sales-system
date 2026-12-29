@@ -102,6 +102,7 @@ class MerchantRouteAccessTest extends PlatformTestCase
             "POST {$shop}/claims/{claim}/order" => ['order_id' => $a['order']->id],
             "POST {$shop}/claims/{claim}/remove" => ['reason' => 'Not a payment'],
             "GET {$shop}/claims/{claim}/picture" => [],
+            "GET {$shop}/order-list" => [],
             "GET {$shop}/orders" => [],
             "GET {$shop}/orders/{order}" => [],
             "POST {$shop}/orders/{order}/confirm" => ['version' => 1],

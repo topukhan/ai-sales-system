@@ -28,6 +28,7 @@ defineEmits<{ open: [id: number]; go: [page: number] }>();
           <span v-if="chat.last_customer_message_at" class="block text-xs text-slate-600">Customer wrote: {{ timeLabel(chat.last_customer_message_at) }}</span>
           <span v-if="chat.inbox_status !== 'closed'" class="block text-xs text-slate-600">Assigned to: {{ chat.assigned_to ?? 'nobody' }}</span>
           <span v-if="chat.open_questions" class="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">{{ chat.open_questions === 1 ? '1 question to answer' : `${chat.open_questions} questions to answer` }}</span>
+          <span v-if="chat.pending_orders" class="mt-1 inline-block rounded bg-indigo-100 px-1.5 py-0.5 text-xs font-medium text-indigo-900">{{ chat.pending_orders === 1 ? '1 order to approve' : `${chat.pending_orders} orders to approve` }}</span>
           <span v-for="reason in reasonLabels(chat)" :key="reason" class="block text-xs text-amber-800">{{ reason }}</span>
         </button>
       </li>

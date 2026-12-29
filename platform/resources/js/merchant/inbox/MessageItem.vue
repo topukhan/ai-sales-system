@@ -2,7 +2,8 @@
 import { attachmentLabel, isTrouble, roleLabel, timeLabel } from './labels';
 import type { Message } from './types';
 
-defineProps<{ message: Message }>();
+defineProps<{ message: Message; busy: boolean }>();
+defineEmits<{ mark: [messageId: number] }>();
 </script>
 
 <template>
@@ -17,5 +18,9 @@ defineProps<{ message: Message }>();
       <span class="ml-1 text-xs">Open the channel's own inbox to see it.</span>
     </p>
     <p v-if="message.body" class="mt-1 whitespace-pre-wrap break-words">{{ message.body }}</p>
+    <template v-if="message.role === 'customer'">
+      <p v-if="message.claim && message.claim.status !== 'removed'" class="mt-1 text-xs font-medium text-amber-800">Payment claim{{ message.claim.order_id ? ` for order #${message.claim.order_id}` : '' }}</p>
+      <button v-else-if="!message.claim" type="button" class="mt-1 min-h-11 text-xs underline disabled:opacity-50" :disabled="busy" @click="$emit('mark', message.id)">Mark as payment</button>
+    </template>
   </article>
 </template>
