@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The language cases against a real model, by hand only. See tests/Evaluation/bootstrap.php. -->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/Evaluation/bootstrap.php"
+         cacheResult="false"
+         colors="true"
+>
+    <testsuites>
+        <testsuite name="Evaluation">
+            <file>tests/Evaluation/EvaluationTest.php</file>
+        </testsuite>
+    </testsuites>
+    <php>
+        <ini name="memory_limit" value="-1"/>
+        <!-- No arguments in stack traces: one of them could be the key. -->
+        <ini name="zend.exception_ignore_args" value="1"/>
+    </php>
+</phpunit>
