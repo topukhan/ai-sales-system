@@ -2,18 +2,25 @@
 
 Scope: [AC-R4-01 to AC-R4-31](../engineering/V2_ACCEPTANCE_CRITERIA.md), design in [ADR 0010](../decisions/0010-sales-turn-tools-and-order-authority.md) §3, 4, 7 and [ADR 0009](../decisions/0009-orders-identity-payments-and-external-sync.md). A customer orders by chat, the merchant approves. No website widget (R5), no WhatsApp sending (R6), no external catalog (R7), no final UI (R8), no deploy.
 
-**Status:** design, not reviewed. **Risk level: high** (order and payment rules): the Reviewer approves the plan, Topu decides the questions in §8.
+**Status:** revision 2. The Reviewer asked for corrections; **coding is not authorized.** Nothing in §8 or §9 counts as approved. **Risk level: high** (order and payment rules).
+
+### Changed in revision 2
+1. New §3a: four rules in one place each, with fault, rule, enforcement, what people see, criterion and tests: **not set is not 0.00**, **evidence of the customer's yes**, **unpaid advance**, **approve against cancel**.
+2. §9: all eight points now name the change against ADR 0010, the criteria, the failure, the alternative and the test. No batch builds a point before the Reviewer's decision.
+3. §8: only business questions for Topu, each with what it blocks. "Without an answer the recommendation is built" is **removed**. The question about an unset COD fee is gone: the Reviewer's correction settles it.
+4. **The points left open by R3/B4 stay as they are recorded** (§7). The price answer for incomplete orders left the design and the batches, because it would reopen the recorded `sum` point; it is only a proposal now (§9.2).
+5. "Told by phone" in place of a sent total left the rules too; it waits for §8.5 and §9.5.
 
 **Core rule: AI proposes. Deterministic services execute. The server states every amount.**
 
 ## 1. The flow
 
 1. **Collect.** The customer names products, name, phone, address and area. The AI, or a person on the order form, writes them into the **draft** of the chat.
-2. **Quote.** The server prices the draft, stores a fixed copy and sends it with the buttons **Confirm** and **Change**. A total question gets the same kind of answer.
+2. **Quote.** The server prices the draft, stores a fixed copy and sends it with the buttons **Confirm** and **Change**.
 3. **Yes.** A button press or a typed yes. The server checks everything again and creates one `PENDING` order. The customer gets the order number.
 4. **Missing charge.** If a charge was not set, the merchant enters it and the customer gets the total.
 5. **Payment, at any time.** "I paid" or a screenshot is saved as a claim. Owner or Admin enters the amount that really arrived. This never holds the order back.
-6. **Approval.** A member approves or cancels. The customer is told.
+6. **Approval.** A member approves or cancels. Whether the customer is told is question 6 in §8.
 
 **Without AI** the chat is with a person, who does steps 1 and 2 on the order form. When the customer presses Confirm or answers, that person creates the order and the server stores how the customer agreed. Same services, same prices.
 
@@ -31,12 +38,12 @@ Read in the code on 2026-12-29. Existing order code comes from M2: it creates an
 | 07 | Catalog, areas and policy are written under the shop's lock | `OrderService::createOrder` reads prices **before** its transaction and without a lock | B2 |
 | 08 | Takeover and turn both lock the chat | `createOrder` does not lock the chat | B2, B5 |
 | 09 | – | Draft version, net against a misread yes | B5 |
-| 10 | The AI is told "not set" | `OrderPricingCalculator` turns no area and no fee into **0.00**; the columns cannot be empty | B1, B2 |
-| 11 | – | Setting the charge, sending the total, the check | B3 |
-| 12 | – | `confirmOrder` **fills in** `customer_confirmed_at` itself | B3 |
+| 10 | The AI is told "not set" | `OrderPricingCalculator` turns no area and no fee into **0.00**; the columns cannot be empty (rule 1) | B1, B2 |
+| 11 | – | Setting the charge, sending the total, the check (rule 1) | B3 |
+| 12 | – | `confirmOrder` **fills in** `customer_confirmed_at` itself (rule 2) | B2, B3 |
 | 13 | `POST /orders` for members | No quote, no record of how the customer agreed, no screen | B2, B8 |
-| 14 | Off, ask, required and amount can be set | `confirmOrder` **refuses** an unpaid order; the amount is never used; nowhere to say how to pay | B1, B3 |
-| 15 | Order row locked | Approve then cancel both succeed, because an approved order may be cancelled | B3 |
+| 14 | Off, ask, required and amount can be set | `confirmOrder` **refuses** an unpaid order; the amount is never used; nowhere to say how to pay (rule 3) | B1, B3 |
+| 15 | Order row locked | Approve then cancel both succeed, because an approved order may be cancelled (rule 4) | B3 |
 | 16 | Zero refused | With no amount, the claimed or the full due amount is **taken as paid** | B3 |
 | 17 | Sum and due | More than due is refused; the verified amount is not on the payment row | B3 |
 | 18 | Locks and state check | Test with two processes | B3 |
@@ -59,21 +66,20 @@ Also missing: any order screen in v2, phone numbers in Bangla digits (`PhoneNorm
 
 **2. Quote.** A fixed copy of lines, charges, total, advance, name, phone and address for one draft version. Only its result is written later: `accepted`, `replaced` or `outdated`, with reason and time.
 - The same draft with the same facts gives the same quote again, not a second one.
-- **Name, phone or address missing:** the quote is only a price answer. It has no buttons and cannot be accepted. This answers "how much in total?" with the server's figures.
+- Without name, phone and address there is no quote; the tool names what is missing and the AI asks for it. A total question before that is handled as in R3.
 - At most 10 different products, so that it fits into one Messenger message. More go to a person.
 
-**3. Not set is not zero.** Delivery charge, COD fee and total may be empty. One empty amount means no total. An area counts only when it is one of the shop's areas. Reaching the free-delivery limit gives 0.00, because the merchant chose that.
+**3. Not set is not zero:** rule 1 in §3a.
 
-**4. Price 0** means price not set (R3). Such a product cannot be quoted. The shop is asked, and the customer can go on with other products.
+**4. Price 0** means price not set (R3). The server never quotes it as 0. What the customer is offered instead is question 4 in §8.
 
 **5. Payment method** is `cod` or `prepaid`. The five values in the code today include names of payment services; they go. `cod` is used when the shop offers it, unless the customer wants to pay before. An advance is a setting of the shop, not a method.
 
 **6. Acceptance.** All of these are checked in one transaction:
-- the quote is the newest, complete, and fits the draft version;
+- the quote is the newest and fits the draft version;
 - the chat is open and with the AI, and no newer customer message waits;
-- **button:** it carries the ID of this quote and is the last message. The press itself proves that the quote arrived;
-- **typed yes:** the quote message is `SENT`, and every message of this turn was written after it;
-- **typed yes, second net:** a number, a question or a word such as "but", "kintu", "কিন্তু", "না" stops it. This list can only stop an order, never make one. The customer gets the quote again and can press the button;
+- there is evidence of the yes: rule 2 in §3a;
+- **second net for a typed yes (§9.3):** a number, a question or a word such as "but", "kintu", "কিন্তু", "না" stops it. This list can only stop an order, never make one. The customer gets the quote again and can press the button;
 - prices, charges, advance and availability, read again under lock, are the same.
 
 If the yes itself fails (old, not sent, changed facts), no order is made and the current quote is sent. If the chat is with a person or closed, nothing is sent. If the quote was already accepted, the existing order is the answer.
@@ -82,7 +88,7 @@ If the yes itself fails (old, not sent, changed facts), no order is made and the
 - a tool writes its own result under the lock and checks there that its turn is not out of date (ADR 0010 §1.4);
 - `OrderReplies` then looks up what this turn stored and gives `ServerReplies` the text. The model never carries an amount;
 - a tool that needs a person returns the existing code `handoff_requested`;
-- `InputRules` has only required, flat fields, so the draft gets two small tools instead of one.
+- `InputRules` has only required, flat fields, so the draft gets two small tools instead of one (§9.1).
 
 | Tool | Input | Effect |
 |---|---|---|
@@ -100,26 +106,104 @@ If the yes itself fails (old, not sent, changed facts), no order is made and the
 |---|---|---|
 | Quote, question before cancelling (by the AI turn) | `ai` | Must not go out after a takeover or a newer message |
 | Order received, cancelled at the customer's wish | `system`, saved with the order change | A fact. It is sent even if the turn is thrown away afterwards |
-| Quote sent by a person, total, approved, cancelled by the shop | `member` | A person's act. It must also work with `AUTO_REPLY=off` |
+| Quote sent by a person, total; approved and cancelled by the shop only if Topu wants them (§8.6) | `member` | A person's act. It must also work with `AUTO_REPLY=off` |
 
 An AI answer about something else ("do you also have caps?") is checked as in R3 and sent as well. If the AI fails after an order or quote was stored, that result still goes out, without an outage notice.
 
 **9. Buttons** are Messenger quick replies: title at most 20 characters, payload `quote:{id}:confirm`. The turn handles a press **before** the AI and without it, so ordering works during an outage. In a chat with a person a press creates nothing; the order form shows it.
 
-**10. Changing and cancelling.** Accepting a changed quote creates the new order and cancels the old one with code `replaced`, together. A person gets the chat if the old order is not pending any more or has a claim or payment. An approved order is changed or cancelled by a person only. A customer's yes to "cancel?" needs the same proof as a yes to a quote (§3.6).
+**10. Changing and cancelling.** Accepting a changed quote creates the new order and cancels the old one with code `replaced`, together. A person gets the chat if the old order is not pending any more or has a claim or payment. An approved order is changed or cancelled by a person only. A customer's yes to "cancel?" needs the same evidence as a yes to a quote (rule 2).
 
-**11. Payment claims are found by the server, not the AI.** When a message is saved, with AI or person: words such as "I paid" (`PaidWords`), or an image while an order of this chat waits for money, make one claim for that message.
+**11. Payment claims are found by the server, not the AI (§9.4).** When a message is saved, with AI or person: words such as "I paid" (`PaidWords`), or an image while an order of this chat waits for money, make one claim for that message.
 - One open order: linked to it. Several: not linked, a person chooses. None open and exactly one cancelled: linked and flagged. Otherwise not linked.
 - The picture is fetched by a job, only for claims: Meta's hosts only, HTTPS, no redirects, at most 5 MB, checked to be an image, stored privately, shown only to members of the shop. If the address has expired, the claim says "look in the channel's inbox".
 - A person can also mark any message as a claim, or remove a wrong one with a reason.
 
 **12. Money.** `advance_paid` is always the sum of the verified amounts. Due is total minus paid, never below zero; what is above is shown as overpaid. COD is the due amount for `cod`, else 0. One function computes it, with exact decimals. `payment_status` follows from claims and payments and never blocks anything.
 
-**13. Approval** needs: `PENDING`, the customer's yes on record, no empty amount, and the total told to the customer. It stores who, when, an optional note, and whether the advance was unpaid. A person who approves or cancels sends the order version they saw. If it changed meanwhile, they get `422` with who did what.
+**13. Approval** needs all of: `PENDING`, the customer's yes (rule 2), no empty amount and a total the customer was sent (rule 1), and the order version the member saw (rule 4). Payment is **not** among them (rule 3). It stores who, when and an optional note.
 
 **14. Customer.** The first order links customer and chat. A second order uses the same customer unless the phone differs. The duplicate warning is given only for a phone that belongs to **another** customer. Nothing is merged.
 
 **15. Low stock** is worked out when the merchant looks, not stored: an ordered product is low or out of stock, with the number of other pending orders that contain it. So both orders show it, the older one too. Nothing is reserved.
+
+## 3a. The four rules the Reviewer asked for
+
+### Rule 1 — An unknown amount is "not set", never 0.00
+**Fault today:** `app/Domain/Orders/Services/OrderPricingCalculator.php` starts with `0.00` when there is no delivery area and when `cod_fee` is empty. The migration `..._000006_create_orders_and_messages_tables.php` gives `delivery_charge` and `cod_fee` the default 0 and forbids an empty total, so the order itself says 0.00.
+
+| Amount | Has a value | Is not set |
+|---|---|---|
+| Delivery charge | The area is an active area of the shop: its charge, 0.00 only if the merchant typed 0. The free-delivery limit is on and reached: 0.00 | The customer's area is unknown or not listed, or the shop has no areas |
+| COD fee | `cod_fee` is saved, 0.00 only if the merchant typed 0. Method is `prepaid`: 0.00, the fee does not apply | COD and `cod_fee` was never saved |
+| Method | COD is offered or not, as saved | The shop saved no payment settings at all. Then the COD fee is not set either |
+| Total, due, COD amount | Every part is known | **One** part is not set |
+
+- **Data:** empty means not set; the defaults of 0 are dropped. The database checks it too: the total is empty exactly when a charge or fee is empty, and a `confirmed` order has a total.
+- **Lock:** quote and acceptance read area, policy and products under the shared lock on the shop, then lock the chat. Filling in a missing amount locks chat and order. Only an **empty** amount can be filled, 0 must be typed on purpose, and the order version rises.
+- **Flow:** the order is saved as `PENDING`. The merchant fills in what is missing. The server computes the total and sends it. Approval is possible once that message is `SENT`, `DELIVERED` or `READ`.
+- **Customer sees:** "Delivery: not set yet, the shop will tell you" and the same for the total. Later one message with charge and total.
+- **Merchant sees:** "Not set" with a field, never 0.00; then "Total sent" or why not. The API gives `null`. The rows in `SetupStatus` that announce 0.00 change with it.
+- **Refused:** approval with an empty amount, or before the total was sent: `422` with that reason.
+- **Criteria:** AC-R4-10 (release blocker), 11.
+- **Tests:** `OrderAmountsTest` (each cell of the table), `UnknownChargeTest` from the webhook to the outgoing text, the inbox and the order, in three languages: no area, unlisted area, no COD fee, no payment settings, typed 0; nowhere does "0.00" appear for an unknown amount. `OrderApprovalTest`: not filled in; filled in but the total pending, skipped, failed, unknown; then sent.
+
+### Rule 2 — An order holds the evidence of the customer's yes
+**Fault today:** `app/Application/Orders/OrderService.php`, `confirmOrder`, writes `customer_confirmed_at ?? now()`: the merchant's approval invents the customer's yes. `createOrder` stores nothing about a yes.
+
+An order can be created only together with its evidence, in the same transaction. There are three kinds:
+
+| Source | What must be true | What is stored |
+|---|---|---|
+| `button` | A signed webhook brought the press, it carries the ID of this quote, and the quote belongs to this chat. The press proves that the quote arrived | The customer message with the press |
+| `message` | The quote message is `SENT` (or `DELIVERED`, `READ`), and **every** customer message of the turn was written after it, by the channel's time | The last customer message of the turn |
+| `member` | A person entered the order and writes how the customer agreed (required text, for example "by phone") | Member, text, time |
+
+- With the AI on, a press or yes counts only if no newer message waits and nobody took the chat over. In a chat with a person, that person creates the order; if the customer pressed the button, the press is stored as the evidence.
+- **Not evidence:** a yes before the quote was sent; a quote that was skipped, failed or `UNKNOWN`; an old quote; a call of the AI by itself; the approval.
+- **Data:** `quote_id`, `customer_yes_source`, `customer_yes_message_id`, `customer_yes_note`, `customer_yes_member_id`, `customer_confirmed_at` (time of the yes). Written once by `OrderAcceptance`, by nothing else, never changed. The database refuses a `confirmed` order without them.
+- **Lock:** the chat, so that a takeover, a newer message or a second yes waits.
+- **Customer sees:** the quote again if the yes did not count; else the order number.
+- **Merchant sees:** next to the order the quote as sent, when it was sent, and the customer's own words or press with the time; or "Entered by Rahim: by phone". If the total was not known yet: "The customer agreed before the total was known".
+- **Refused:** approval without evidence: `422`, and the evidence stays empty.
+- **Criteria:** AC-R4-03, 05, 08, 12, 13.
+- **Tests:** `OldQuoteTest` (each line under "not evidence"), `MessengerButtonTest` (press for a quote of another chat or shop), `PersonOrderTest` (no text: `422`; press in a chat with a person), `OrderApprovalTest`: an order without evidence is refused and still has none afterwards; approval changes none of the fields.
+
+### Rule 3 — An unpaid advance never stops an order, and is on record
+**Fault today:** `confirmOrder` refuses `awaiting_payment` and `proof_submitted`. `app/Domain/Tenancy/Enums/AdvanceRule.php` passes on only "required", as the value that blocks. `advance_amount` is saved and never used. `PaymentForm.vue` tells the merchant that "Required" blocks.
+
+- The quote copies rule and amount; the amount is at most the total, or the products if the total is not set. A later change of the setting does not touch the order.
+- The order is created with **off, ask and required** alike. Any member who may handle orders can approve it, paid or not.
+- At approval the server, not the member, reads the verified sum and stores one of: `not_asked`, `received`, `part_received`, `not_received`, with the amount asked and the amount received at that moment. An unchecked claim counts as **not** received. For `prepaid` the amount asked is the total.
+- Nothing is forgiven: due stays total minus verified payments. A later payment lowers the due amount; the record of the approval stays.
+- **Data:** `advance_rule`, `advance_amount`, `advance_at_approval`, `advance_received_at_approval`. `advance_payment_mode` is dropped.
+- **Lock:** approval and verification both lock the order, so the record shows the sum before or after a payment, never half.
+- **Customer sees:** the wording of "ask" or "required" in the quote (§8.3). Never that money arrived.
+- **Merchant sees:** "Advance 200 not received. The full 1270 stays due." before approving, and "Approved by Rahim, advance not received" afterwards. A warning, not a refusal.
+- **Criteria:** AC-R4-14; with 16 to 18 for the amounts.
+- **Tests:** `AdvanceRuleTest`: three rules × nothing, claim only, part, all; each order is created and approved, the stored state and the due amount are right. `SameMomentApprovalTest`: approval and verification together.
+
+### Rule 4 — Approve against cancel: one wins, the other is told
+**Fault today:** `app/Application/Orders/OrderCancellationService.php` cancels every order that is not cancelled yet. If one member approves and another cancels at that moment, the lock only puts them in a row and **both** succeed; the second never learns of the first.
+
+- Every order has a `version`. It rises with each change of status or of an amount asked for. Approve, cancel and "fill in the charge" send the version the member saw. Without it, or with an old one: `422`, nothing changes.
+- A repeated request of the same member (double click) gets the first result again.
+
+| First | Second, at the same moment | Result of the second |
+|---|---|---|
+| Approve | Cancel by a member | `422`: "Rahim approved this order at 14:05. It was not cancelled." |
+| Cancel | Approve | `422`: "Rahim cancelled this order at 14:05. It was not approved." |
+| Approve | Approve by another member | `422` with the name |
+| Approve | The customer cancels, or accepts a change | Not done; the chat goes to a person (AC-R4-26, 27) |
+| The customer cancels, or accepts a change | Approve | `422` with what the customer did |
+| Charge filled in | Approve with the old total | `422`: the total changed, look again |
+
+- Cancelling an approved order stays possible, but only on purpose: with the new version, after seeing that it is approved.
+- **Lock:** tenant (shared), chat, order. Version and status are read after the lock.
+- **Customer sees:** never two messages that contradict each other. If Topu wants these messages (§8.6): exactly one, about what won.
+- **Merchant sees:** the text above and the order as it is now.
+- **Criteria:** AC-R4-15, 26, 27.
+- **Tests:** `SameMomentApprovalTest` and `SameMomentChangeTest`: two real processes for each row, in both orders; statuses, texts, audit rows and at most one message at the Meta stand-in. `OrderApprovalTest`: no version, double click, cancelling an approved order on purpose.
 
 ## 4. Data and states
 
@@ -128,17 +212,17 @@ One new migration. No earlier migration is edited.
 | Table | Change |
 |---|---|
 | `order_drafts` (new) | chat (unique), version, items, name, phone, address, area text, zone ID, payment method, `replaces_order_id` |
-| `order_quotes` (new) | chat, draft version, `turn_message_id` or member, the fixed copy, `is_complete`, result, reason, time |
-| `orders` | `quote_id` (unique), `replaces_order_id`; how the customer agreed: source (`button`, `message`, `member`), message ID, note, member; approval: who, when, note, advance unpaid; advance rule and amount; ID of the total message or how it was told; `cancel_requested_message_id`, `cancellation_code`; `version`. Delivery charge, COD fee, total, due and COD amount may be empty |
+| `order_quotes` (new) | chat, draft version, `turn_message_id` or member, the fixed copy, result, reason, time |
+| `orders` | `quote_id` (unique), `replaces_order_id`; the evidence of the yes (rule 2); approval: who, when, note; the advance (rule 3); ID of the message with the total; `cancel_requested_message_id`, `cancellation_code`; `version` (rule 4). Method, delivery charge, COD fee, total, due and COD amount may be empty (rule 1) |
 | `order_payment_submissions` | order may be empty; chat, message (unique), verified amount, reference in comparable form, flag, state of the picture |
-| `shop_policies` | adds `payment_instructions` (question 2); drops `advance_payment_mode` |
+| `shop_policies` | `payment_instructions` only if Topu says yes (§8.2); drops `advance_payment_mode` |
 | `conversation_slots`, `conversations.conversation_mode` | removed (ADR 0010), in B9 |
 
 - **Order:** `PENDING → CONFIRMED | CANCELLED`, `CONFIRMED → CANCELLED`. Unchanged. An order leaves `PENDING` only through a person, the customer's confirmed cancellation, or a replacement.
 - **Quote:** open → `accepted`, `replaced` or `outdated`. Whether it was sent is read from its delivery, never copied.
 - **Cancel codes:** `customer_request`, `replaced`, `merchant` (with the member's words).
 
-`POST /orders` in its present form is removed: it creates orders without a quote. New requests under the chat: read and save the draft, make a quote (send it or not), create the order from a quote. Under the order: set the charge, approve, cancel, verify. Chat requests need `HUMAN` mode, like a manual reply.
+`POST /orders` in its present form is removed (§9.8): it creates orders without a quote. New requests under the chat: read and save the draft, make a quote (send it or not), create the order from a quote. Under the order: set the charge, approve, cancel, verify. Chat requests need `HUMAN` mode, like a manual reply.
 
 ## 5. Same moment, repeats and locks
 
@@ -151,14 +235,14 @@ One new migration. No earlier migration is edited.
 | Order | Unique `quote_id`; the first order is returned |
 | "Order received" and other order messages | Unique key per order and kind |
 | Claim | One per customer message |
-| Approve, cancel, set charge, verify | State and order version; the same person repeating the same request gets the same answer |
+| Approve, cancel, set charge, verify | Rule 4: state and order version; the same person repeating the same request gets the same answer |
 
 | Same moment | Result |
 |---|---|
 | Two yes, button and typed yes (06) | The second waits for the chat and finds the order |
 | Yes and price change (07) | The shop's lock decides. Price first: new quote. Yes first: order at the quoted price |
 | Yes and takeover (08) | Yes first: order, and "received" is still sent. Takeover first: no order; the person sees the yes |
-| Approve and approve, or cancel (15) | The second has an old version: `422` with name and action |
+| Approve and approve, or cancel (15) | Rule 4 |
 | Approve and accepted change (26) | Approve first: no new order, a person gets the chat. Change first: the approval gets `422` |
 | Verify twice (18) | The second finds it verified |
 | New message during acceptance | Message first: the tool stops as out of date. Order first: the next turn sees the order |
@@ -167,7 +251,7 @@ A process that dies after the order is saved: "order received" was saved with it
 
 ## 6. What the customer is told
 
-**All texts are drafts and need Topu's approval.** None promises a time. Amounts are written as today (`1200 টাকা`, `1200 taka`, `1200 BDT`).
+**All texts are drafts. None is approved (§8.1).** The texts of R3 are not part of this and do not change. None promises a time. Amounts are written as today (`1200 টাকা`, `1200 taka`, `1200 BDT`).
 
 Example of a quote, in English:
 
@@ -196,7 +280,6 @@ Example of a quote, in English:
 | Ask for the yes | সব ঠিক থাকলে "নিশ্চিত করছি" চাপুন বা "হ্যাঁ" লিখুন। কিছু বদলাতে চাইলে লিখে জানান। | Shob thik thakle "Confirm korchi" chapun ba "ha" likhun. Kichu bodlate chaile likhe janan. | If everything is right, press "Confirm" or write "yes". To change something, write what. |
 | Buttons | নিশ্চিত করছি / বদলাতে চাই | Confirm korchi / Bodlate chai | Confirm / Change |
 | After "Change" | কী বদলাতে চান, লিখুন। | Ki bodlate chan, likhun. | What would you like to change? |
-| Price answer, last line | অর্ডার করতে চাইলে আপনার নাম, ফোন নম্বর ও ঠিকানা দিন। | Order korte chaile apnar nam, phone number ar thikana din. | To order, please send your name, phone number and address. |
 | Order received | আপনার অর্ডার পেয়েছি। অর্ডার নম্বর #:order। দোকান দেখে নিশ্চিত করবে। | Apnar order peyechi. Order number #:order. Dokan dekhe confirm korbe. | We have your order. Order number #:order. The shop will check and confirm it. |
 | Total is known now | অর্ডার #:order: ডেলিভারি :delivery, মোট :total। | Order #:order: delivery :delivery, mot :total. | Order #:order: delivery :delivery, total :total. |
 | Status: pending | অর্ডার #:order দোকান এখনো নিশ্চিত করেনি। | Order #:order dokan ekhono confirm koreni. | The shop has not confirmed order #:order yet. |
@@ -209,54 +292,107 @@ A claim gets the existing text ("The shop will check your payment itself and tel
 
 ## 7. Batches
 
+**Order of approval:** no batch starts before the Reviewer authorizes coding. A part that depends on §8 or §9 is not built before its answer.
+
+**The open points of R3/B4 are unchanged.** [R3_B4_RESULTS.md](R3_B4_RESULTS.md) lists them: the discount text followed by "passed to the shop", garbled letters, `no_settings`, `sum` and `compare`, the handover notice, "I asked the shop" said twice, gaps in the records. R4 neither fixes nor reopens nor recounts them, and changes no text, word list, evaluation case or result for them. The AI prompt changes only where it speaks about ordering. If that shifts an R3 case, the report says so; it is not tuned.
+
 Tests first, then code, then both databases, the v1 suite and the type check. "Same moment" tests use two real processes, as in `SameMomentTest`. The person's way is built before the AI's, so that it is proven to work alone. Files in *italics* are small changes. Batches above 5 files are marked; each can be reviewed in the two halves given.
 
 | Batch | Files | Criteria | Tests |
 |---|---|---|---|
-| **B1 Amounts** | migration; `OrderAmounts` (replaces `OrderPricingCalculator`); `PhoneNormalizer`; `ShopPolicySettings` with *`AdvanceRule`*; `SetupStatus` with *`PaymentForm.vue`* | base for 10, 14, 17 | `OrderAmountsTest`: not set, free delivery, advance above total, prepaid, decimals. `ShopSetupTest`, `SetupStatusTest` |
-| **B2 Draft, quote, order by a person** (7 files: first draft and quote, then acceptance and requests) | `OrderLock`, `OrderDrafts`, `OrderQuotes`; `QuoteText` with `OrderTexts`, `OrderAcceptance`, `ChatOrderController` | 07, 10, 13, 23, 24; services for 03–06, 08, 30 | `PersonOrderTest`: no AI key, from form to order, all requests over HTTP. `QuoteTextTest`: longest quote in three languages below 2,000 characters. `SameMomentOrderTest`: price change in both orders |
-| **B3 Approval and payment** | `OrderApproval` (with the charge), `OrderCancellationService`, `PaymentService`, `OrderController`, `OrderWarnings` | 11, 12, 14, 15, 16, 17, 18, 28 | `OrderApprovalTest`: no yes, not set, total not `SENT`, three advance rules. `PaymentAmountTest`: none, zero, less, equal, more, parts. `SameMomentApprovalTest`: 15 and 18. `LowStockWarningTest` |
+| **B1 Amounts** | migration; `OrderAmounts` (replaces `OrderPricingCalculator`); `PhoneNormalizer`; `ShopPolicySettings` with *`AdvanceRule`*; `SetupStatus` with *`PaymentForm.vue`* | base for 10, 14, 17 | `OrderAmountsTest`: rule 1, free delivery, advance above total, prepaid, decimals. `ShopSetupTest`, `SetupStatusTest` |
+| **B2 Draft, quote, order by a person** (7 files: first draft and quote, then acceptance and requests) | `OrderLock`, `OrderDrafts`, `OrderQuotes`; `QuoteText` with `OrderTexts`, `OrderAcceptance`, `ChatOrderController` | 07, 10, 13, 23, 24; rule 2; services for 03–06, 08, 30 | `PersonOrderTest`: no AI key, from form to order, all requests over HTTP. `UnknownChargeTest`, person's part. `QuoteTextTest`: longest quote in three languages below 2,000 characters. `SameMomentOrderTest`: price change in both orders |
+| **B3 Approval and payment** | `OrderApproval` (with the charge), `OrderCancellationService`, `PaymentService`, `OrderController`, `OrderWarnings` | 11, 12, 14, 15, 16, 17, 18, 28 | `OrderApprovalTest`: rules 1, 2, 4. `AdvanceRuleTest`: rule 3. `PaymentAmountTest`: none, zero, less, equal, more, parts. `SameMomentApprovalTest`: 15, 18, rules 3 and 4. `LowStockWarningTest` |
 | **B4 Buttons** | `OutgoingMessage`, `MessengerSender`, `DeliverySender`, `MessengerWebhook`, `InboundEvent` with *`CustomerConversations`* | button part of 01, 05, 06 | `MessengerButtonTest`: request to the Meta stand-in, press by signed webhook, foreign or invented payload. Events stored before the update can still be read |
-| **B5 Ordering by AI** (about 10 files: first tools, then replies) | `SetOrderItem`, `SetOrderDetail`, `QuoteOrder`, `AcceptQuote`; `OrderReplies`, `ServerReplies`, `SalesTurnResponder`, `ShopFacts`, `SalesPrompt`, `ChangeWords`; small: *`KnownNumbers`*, *`RequestHumanHandoff`* (reason `wants_to_order` goes), *config* | 01, 02, 03, 04, 05, 06, 08, 09, 31 | `ChatOrderTest`: 01 from webhook to inbox, in three languages. `FalseOrderClaimTest`: 02. `OldQuoteTest`: 03, 04, 05, also skipped, failed and unknown sending. `YesButTest`: 09, also when the model wrongly accepts. `SameMomentYesTest`: 06, 08. `OrderProcessDeathTest` |
+| **B5 Ordering by AI** (about 10 files: first tools, then replies) | `SetOrderItem`, `SetOrderDetail`, `QuoteOrder`, `AcceptQuote`; `OrderReplies`, `ServerReplies`, `SalesTurnResponder`, `ShopFacts`, `SalesPrompt`, `ChangeWords`; small: *`KnownNumbers`*, *`RequestHumanHandoff`* (reason `wants_to_order` goes), *config* | 01, 02, 03, 04, 05, 06, 08, 09, 10, 31 | `ChatOrderTest`: 01 from webhook to inbox, in three languages. `UnknownChargeTest`: 10 through the chat. `FalseOrderClaimTest`: 02. `OldQuoteTest`: 03, 04, 05, also skipped, failed and unknown sending. `YesButTest`: 09, also when the model wrongly accepts. `SameMomentYesTest`: 06, 08. `OrderProcessDeathTest` |
 | **B6 Change, cancel, status** | `StartOrderChange`, `CancelPendingOrder`, *`OrderAcceptance`*, *`OrderReplies`*, *config* | 25, 26, 27, 30 | `OrderChangeTest`, `CustomerCancelTest`, `OrderStatusTest`, `OrderReportFactsTest`; `SameMomentChangeTest`: 26 |
 | **B7 Claims** | `PaymentClaims`, *`CustomerConversations`*, `SubmitPaymentProof`, `FetchClaimImageJob`, `PaymentClaimController` | 19, 20, 21, 22 | `PaymentClaimTest`: with AI and with a person. `ClaimImageTest`: foreign host, redirect, too large, no image, expired, member of another shop |
 | **B8 Screens** | `OrdersPage.vue`, `OrderDetail.vue`, `ChatOrderForm.vue`, `ClaimList.vue`, *`ChatSummary`* with *`ConversationThread.vue`* | 13, 19, 28, 29; what the merchant sees in 01, 08, 10, 11, 14, 22, 24, 26 | Chromium at 360 and 1280 px, `TypeCheckTest`. `PendingOrderAgeTest`: weeks later, after the real scheduler ran |
-| **B9 Close** | language cases, removal of slots and `conversation_mode` (mechanical, many files), report | evidence for 09 and 31 | Whole suite; opt-in run with a real model: orders, "yes, but", totals, changes. False statements counted as in R3 |
+| **B9 Close** | new language cases for ordering, removal of slots and `conversation_mode` (mechanical, many files), report | evidence for 09 and 31 | Whole suite; opt-in run with a real model, only if the Reviewer authorizes it: orders, "yes, but", changes. False statements counted as in R3 |
 
 **Screens** only have to work: list of orders (pending first, with age and warnings), one order with its actions, the order form in the chat, a button on a message to mark it as a payment. Rules stay on the server, so R8 can replace all of it.
 
-**Existing tests that change because the rule changed:** `OrderAndPaymentLifecycleTest` (orders without a quote, blocked approval, claim on a cancelled order), `AdvanceRuleTest`, `SetupStatusTest`, `RejectedChangeAuditTest`, `ReleaseGateArchitectureAndParityTest`, `AiTopicTest` and the evaluation cases `order_wish`, `order_status`, `sum`. Each change is named in the report.
+**Existing tests that change because the rule changed:** `OrderAndPaymentLifecycleTest` (orders without a quote, blocked approval, claim on a cancelled order), `AdvanceRuleTest`, `SetupStatusTest`, `RejectedChangeAuditTest`, `ReleaseGateArchitectureAndParityTest`, `AiTopicTest`, and the two evaluation cases that expect a handover because R3 had no orders (`order_wish`, `order_status`). Each change is named in the report. The stored R3 results stay untouched.
 
 AC-R4-10 closes a release blocker; with AC-R3-06 done, it also closes AC-R1-05.
 
-## 8. Questions for Topu
+## 8. Questions for Topu — business only
 
-| # | Question | Recommendation |
-|---|---|---|
-| 1 | Are the texts in §6 right? | Read them aloud once; change any word |
-| 2 | An advance can be asked for, but the shop cannot say **how** to pay. Add one free text "How to pay"? It is sent word for word, like the refund rules | **Yes.** Without it the advance setting is of no use |
-| 3 | "Ask" and "Required" both do not block. What is the difference then? | Only the wording to the customer, and for "Required" a clear warning "advance not paid" before approval |
-| 4 | Tell the customer when the shop approves or cancels? | **Yes**, automatically. The reason for a cancellation is not sent, because it may be internal |
-| 5 | The COD fee was never set. Today the order counts it as 0 | Treat it like the delivery charge: "not set", and the merchant fills it in |
-| 6 | A customer wants a product without a price | No order for it until the price is entered. The shop is asked; other products can be ordered |
-| 7 | The total became known, but 24 hours have passed and Messenger no longer allows a message | The member may write "told by phone" and then approve. Otherwise the order is stuck |
-| 8 | Orders by phone, without any chat? | Not in R4. An order belongs to a chat |
-| 9 | May a person give a discount on one order? | Not in R4: no criterion asks for it. The amount field stays 0 |
-| 10 | How long are payment screenshots kept? | As long as the order, visible only to the shop's team. A time limit can follow later |
+Technical points are in §9 and are not Topu's to decide. **No answer means not decided: the part named in the last column is not built or not switched on.** A recommendation is only advice.
 
-If there is no answer, the recommendation is built for 3 to 9. **1 and 2 are needed before a real customer sees R4**; 10 before the first real merchant.
+| # | Question | Recommendation | Blocked until answered |
+|---|---|---|---|
+| 1 | Are the texts in §6 right? | Read them aloud once and change any word | Sending any R4 text to a real customer. Until then they are used only in tests |
+| 2 | A shop can ask for an advance, but cannot say **how** to pay. Add one free text "How to pay", sent word for word like the refund rules? | Yes. Without it an advance cannot be paid | The field, its two texts, and asking real customers for an advance or for prepayment |
+| 3 | "Ask" and "Required" both do not block (your decision of 2026-12-28). Is the difference only the wording, plus a warning to the member before approval? | Yes | The two advance lines in the quote and the warning. Not blocked: creating, approving and recording (rule 3) |
+| 4 | A customer wants a product without a price. Ask the shop and go on with the other products? | Yes. No order for that product until the merchant enters the price | What is said and done in that case. In any case it is never quoted as 0 |
+| 5 | A total became known, but Messenger allows no message after 24 hours. May a member approve after telling the customer by phone, and write that down? | Yes, else the order waits until the customer writes again | That way of approval; also needs §9.5. Until then only a sent total counts |
+| 6 | Tell the customer when the shop approves or cancels? | Yes, without the reason of a cancellation, because it may be internal | These two messages. Approving and cancelling themselves are not blocked |
+| 7 | How long are payment screenshots kept? | As long as the order, visible only to the shop's team | Fetching and storing pictures, and so AC-R4-19 |
+| 8 | Orders by phone, without any chat? | Not in R4 | Nothing: no criterion asks for it, so it is not built |
+| 9 | May a person give a discount on one order? | Not in R4 | Nothing: no criterion asks for it, so it is not built |
 
-## 9. For the Reviewer to confirm
+**For information, not a question:** an unset COD fee counted as 0 until now. By the Reviewer's correction it is "not set", like the delivery charge, and the merchant fills it in (rule 1).
 
-These go beyond ADR 0010 or read it in a certain way:
-1. `updateOrderDraft` becomes two tools, and `startOrderChange` is new (§3.7). Alternative: optional fields in `InputRules`, which changes the tool core.
-2. A quote without contact details as a price answer (§3.2).
-3. The second net against a misread typed yes (§3.6). ADR 0010 rejected word lists for finding a yes; this one only stops.
-4. Claims are found when the message arrives, not by a tool of the AI (§3.11).
-5. Total "told in another way" counts for approval (question 7). ADR 0010 §3.8 says "sent".
-6. A payment on a cancelled order can be verified, so that received money is on record. The order stays cancelled. Today this is refused.
-7. The order number is the ID in the database. It is simple, but shows how many orders the whole platform has.
-8. `POST /orders` without a quote is removed.
+## 9. Decisions for the Reviewer — technical
+
+None is approved. "If rejected" is what is built instead.
+
+**9.1 Two draft tools, and `startOrderChange`**
+- **Against ADR 0010 §2:** `updateOrderDraft` becomes `setOrderItem` and `setOrderDetail`. `startOrderChange` is not in the ADR's list.
+- **Criteria:** 01, 09, 25, 31.
+- **If the decision is wrong:** more calls for one order; the model may use up its 4 rounds or save the product but not the address. No wrong order follows, because there is no quote without all details. If the model forgets `startOrderChange`, a second order is quoted instead of a change; the quote says "separate new order".
+- **If rejected:** one tool with optional fields. Then `InputRules` and the gateway's description of tools change, and AC-R4-31 ("no change in the tool core") cannot be met as written. A change would be marked by an order ID in `quoteOrder`.
+- **Test:** `ChatOrderTest` (all details in one message, and one by one within 4 rounds), `OrderChangeTest` (with and without the tool), the empty diff of the core files.
+
+**9.2 A price answer without contact details**
+- **Against ADR 0010 §3.2:** a second kind of quote: products and area only, no buttons, cannot be accepted. **Not in the design or a batch now**, because it touches the recorded `sum` point of B4.
+- **Criteria:** none asks for it. It would affect 03 (must never become an order) and 30 (stored like a quote).
+- **If the decision is wrong:** with it, a customer may take the price answer for an order and say yes; nothing is ordered and the customer waits. Without it, a total question before name and address gets no total, as in R3.
+- **If rejected:** nothing changes in this plan.
+- **Test, if accepted:** a yes after a price answer creates no order and asks for the missing details; the answer is replaced by the real quote.
+
+**9.3 A word list that can stop a typed yes**
+- **Against ADR 0010, alternative 2:** the ADR rejects word lists for *finding* a yes. This one only *stops* a yes that the model reported, when the message has a number, a question or a word like "but".
+- **Criteria:** 09; also 01 and 03.
+- **If the decision is wrong:** real yeses are stopped ("ha, 60 taka thik ache"). The customer gets the quote once more and can press the button; some may give up.
+- **If rejected:** "yes, but 2 pieces" depends on the model alone. If it wrongly accepts, a pending order for 1 piece exists until a person notices. The stricter alternative is that only the button counts; then typed yeses go to a person, and R5 and R6 need buttons from the start.
+- **Test:** `YesButTest`: three languages, with a model that wrongly calls `acceptQuote`; plain yeses in three languages must pass.
+
+**9.4 The server finds payment claims when the message arrives**
+- **Against ADR 0010 §2:** there `submitPaymentProof` makes the claim. Here the server makes it and the tool only adds the reference.
+- **Criteria:** 19, 20, 21, 22.
+- **If the decision is wrong:** pictures of products and sentences that only sound like "paid" become claims. The merchant has to remove them. No amount changes, because only a person verifies.
+- **If rejected:** only the tool and members make claims. Then a screenshot sent during an AI outage, or in a chat with a person, is just "Image" until somebody marks it, and the model has to guess what a picture is that it cannot see.
+- **Test:** `PaymentClaimTest`: with AI, AI down, with a person; a repeated webhook gives one claim; a product picture without an open amount gives none; removing a wrong claim changes no amount.
+
+**9.5 "Told in another way" in place of a sent total**
+- **Against ADR 0010 §3.8:** the ADR says the new total must be **sent**. **Not in the design now.** It needs this decision and Topu's (§8.5).
+- **Criteria:** 11, whose wording ("the new total is sent") would have to be amended; also 10.
+- **If the decision is wrong:** a member writes "told" without telling, and the customer learns the total at the door.
+- **If rejected:** after 24 hours the order stays pending until the customer writes again; then the total is sent. The order can always be cancelled.
+- **Test, if accepted:** allowed only when the message cannot be sent, with a required text, the member and the time on record; refused while the window is open. Now: `OrderApprovalTest` proves that only a sent total counts.
+
+**9.6 A payment on a cancelled order can be verified**
+- **Against ADR 0010 §7:** the ADR saves and flags the claim and is silent on verifying. The code today refuses it.
+- **Criteria:** 21; also 16 to 18.
+- **If the decision is wrong:** somebody takes "paid" for "the order is alive" and sends the goods. The status stays `CANCELLED`, and the screen says "Cancelled, but 500 was paid".
+- **If rejected:** the claim stays flagged for good; money that arrived is not on record in the app, and the merchant has to remember to give it back.
+- **Test:** `PaymentClaimTest`: verify on a cancelled order: sum right, status, version and cancel reason unchanged, no message to the customer.
+
+**9.7 The order number is the database ID**
+- **Against ADR 0010:** nothing; the ADR says only that the server alone sends the number.
+- **Criteria:** 01.
+- **If the decision is wrong:** numbers jump, and show how many orders all shops have together. Changing it later confuses customers who hold an old number. It opens no access: every request checks tenant and shop.
+- **If rejected:** a number per shop, from a counter row that is locked last, just before the order is saved. One more table, and orders of one shop wait for each other for a moment.
+- **Test:** `ChatOrderTest`: the number in the message is the one the merchant sees; a number of another shop gives `404`. If rejected: two orders at the same moment get two numbers without a gap.
+
+**9.8 `POST /orders` without a quote is removed**
+- **Against ADR 0010:** nothing; it follows from "an order can exist only with a priced quote". Named here because a working request disappears.
+- **Criteria:** 12, 13.
+- **If the decision is wrong:** a caller we do not know gets `405`. In v2 no screen uses it, only tests do.
+- **If rejected:** the address stays but requires a quote ID and rule 2. Leaving it as it is would allow orders without a quote or a yes.
+- **Test:** `PersonOrderTest`: the old request creates nothing; the new way creates the same order at the same price. The existing tests that use the old request are changed and named in the report.
 
 ## 10. Risks
 
@@ -264,10 +400,10 @@ These go beyond ADR 0010 or read it in a certain way:
 |---|---|
 | The model picks the wrong area ("Mirpur" → "Outside Dhaka") or product | The quote names both; the customer and then a person check. Counted in B9 |
 | The model takes a change for a new order | The quote says "separate new order"; the merchant sees both |
-| The model hears a yes that was none | Net in §3.6, order only `PENDING`, the yes is shown beside the order |
+| The model hears a yes that was none | Rule 2, the net in §9.3, order only `PENDING`, the yes is shown beside the order |
 | The net stops a real yes too often | The quote comes again with the button. Counted in B9 |
 | Clocks of server and Meta differ | A very quick typed yes may get the quote again. A button does not depend on it |
-| An image is no payment | It is only a claim, marked "not checked". A person removes it |
+| A picture is no payment | It is only a claim, marked "not checked". A person removes it |
 | Pictures from outside: false address, harmful file, expired link | Rules in §3.11; expired is shown, not hidden |
 | Meta's rules for quick replies, webhook form and picture hosts are known only from search results; its documentation was not reachable during design | Read it before B4 and B7; try with a real page before a merchant uses it |
 | Reading prices under lock works only for stored products | External sources cannot be chosen before R7. R7 must refresh **before** the lock |
