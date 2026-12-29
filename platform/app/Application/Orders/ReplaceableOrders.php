@@ -13,6 +13,7 @@ use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderDraft;
 use App\Domain\Orders\Models\OrderPaymentSubmission;
 use App\Domain\Orders\Models\OrderQuote;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Which order the customer may change or cancel without a person: a pending one without a claim or a payment.
@@ -53,11 +54,20 @@ final class ReplaceableOrders
         if ($order->status !== OrderStatus::Pending->value) {
             return self::NOT_PENDING;
         }
-        // A claim is saved under the lock on the order only, so it is read with a lock too.
-        $hasClaim = OrderPaymentSubmission::query()->where('order_id', $order->id)->whereNotIn('status', [OrderPaymentSubmission::REJECTED, OrderPaymentSubmission::REMOVED])
-            ->lockForUpdate()->get(['id'])->isNotEmpty();
 
-        return $hasClaim || bccomp((string) $order->advance_paid, '0', 2) > 0 ? self::HAS_PAYMENT : null;
+        return $this->hasClaim($order) || bccomp((string) $order->advance_paid, '0', 2) > 0 ? self::HAS_PAYMENT : null;
+    }
+
+    /** One of this order, or one of its chat that nobody has given an order yet. */
+    private function hasClaim(Order $order): bool
+    {
+        // A claim is saved under the lock on the order only, so it is read with a lock too.
+        $open = static fn (): Builder => OrderPaymentSubmission::query()
+            ->whereNotIn('status', [OrderPaymentSubmission::REJECTED, OrderPaymentSubmission::REMOVED])->lockForUpdate();
+
+        return $open()->where('order_id', $order->id)->get(['id'])->isNotEmpty()
+            || $open()->where('tenant_id', $order->tenant_id)->where('conversation_id', $order->conversation_id)
+                ->whereNull('order_id')->get(['id'])->isNotEmpty();
     }
 
     /** @return ?string The same for the order that the draft of the chat is meant to replace. */
@@ -78,6 +88,39 @@ final class ReplaceableOrders
         }
         $draft = OrderDraft::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)->firstOrFail();
         $draft->update(['replaces_order_id' => null, 'version' => $draft->version + 1]);
+    }
+
+    /**
+     * Takes a change out of the draft again: the mark and what was loaded. The quote stays, so that a yes to it still
+     * finds that its order was dealt with.
+     *
+     * @param  ?int  $orderId  Only a change of this order; null: whichever it is.
+     * @return bool Was there such a change?
+     */
+    public function unload(Conversation $chat, ?int $orderId = null): bool
+    {
+        $draft = OrderDraft::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)->first();
+        if ($draft?->replaces_order_id === null || ($orderId !== null && $draft->replaces_order_id !== $orderId)) {
+            return false;
+        }
+        $draft->emptied();
+
+        return true;
+    }
+
+    /** Somebody gave the change up, so its quote is over too. */
+    public function drop(Conversation $chat, ?int $orderId = null): bool
+    {
+        if (! $this->unload($chat, $orderId)) {
+            return false;
+        }
+        $quote = OrderQuote::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)
+            ->where('result', OrderQuote::OPEN)->orderByDesc('id')->first();
+        if (($quote?->facts['replaces_order_id'] ?? null) !== null) {
+            $quote->close(OrderQuote::REPLACED, 'change_dropped');
+        }
+
+        return true;
     }
 
     /** At the wish of the customer. The order is locked and was found replaceable. */

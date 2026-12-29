@@ -21,6 +21,7 @@ final class OrderCancellationService
         private readonly LockedOrder $locked,
         private readonly OrderRefusals $refusals,
         private readonly OrderMessages $messages,
+        private readonly ReplaceableOrders $replaceable,
     ) {}
 
     public function cancel(ShopActor $actor, int $orderId, int $version, string $reason): Order
@@ -44,6 +45,7 @@ final class OrderCancellationService
                 'cancelled_at' => now(), 'cancelled_by_type' => self::BY_MERCHANT, 'cancelled_by_user_id' => $actor->userId,
                 'cancellation_code' => self::BY_MERCHANT, 'cancellation_reason' => $reason,
             ]);
+            $this->replaceable->unload($chat, (int) $order->id);
             $this->record($order, $actor);
             $this->messages->cancelled($chat, $order, $actor);
 

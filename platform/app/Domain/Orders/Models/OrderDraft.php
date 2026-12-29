@@ -27,6 +27,12 @@ class OrderDraft extends Model
         return ['items' => 'array', 'version' => 'integer', 'delivery_zone_id' => 'integer', 'replaces_order_id' => 'integer'];
     }
 
+    /** The items are done with, or taken out again. Name, phone and address stay. */
+    public function emptied(): void
+    {
+        $this->update(['items' => null, 'payment_method' => null, 'replaces_order_id' => null, 'version' => $this->version + 1]);
+    }
+
     /** @return list<string> What a quote cannot do without. */
     public function missing(): array
     {

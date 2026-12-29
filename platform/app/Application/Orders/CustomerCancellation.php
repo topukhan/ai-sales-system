@@ -24,7 +24,6 @@ final class CustomerCancellation
     public function __construct(
         private readonly OrderLock $lock,
         private readonly ReplaceableOrders $orders,
-        private readonly OrderDrafts $drafts,
         private readonly Outbox $outbox,
     ) {}
 
@@ -32,10 +31,7 @@ final class CustomerCancellation
     public function cancel(Conversation $chat, Order $order): void
     {
         $this->orders->cancel($order, ReplaceableOrders::BY_REQUEST);
-        $draft = $this->drafts->of($chat);
-        if ($draft->replaces_order_id === (int) $order->id) {
-            $this->drafts->clear($draft);
-        }
+        $this->orders->drop($chat, (int) $order->id);
         $language = ServerTexts::languageOf((int) $chat->tenant_id, (int) $chat->id);
         $this->outbox->add($chat, MessageOrigin::System, OrderTexts::get(OrderTexts::CANCELLED, $language, [':order' => (string) $order->id]), [
             'order_id' => $order->id,

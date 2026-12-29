@@ -92,6 +92,7 @@ export interface Quote {
     grand_total: Money;
     advance_amount: Money;
     payment_method: 'cod' | 'prepaid';
+    replaces_order_id: number | null;
   };
   pressed: { button: 'confirm' | 'change'; message_id: number } | null;
   delivery: { state: string; label: string } | null;
@@ -108,6 +109,7 @@ export interface Draft {
     area: string | null;
     delivery_zone_id: number | null;
     payment_method: 'cod' | 'prepaid' | null;
+    replaces_order_id: number | null;
   };
   missing: string[];
   quote: Quote | null;

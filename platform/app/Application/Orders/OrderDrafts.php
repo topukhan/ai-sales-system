@@ -38,6 +38,9 @@ final class OrderDrafts
     public function save(ShopActor $actor, int $conversationId, array $fields): OrderDraft
     {
         return $this->lock->forMember($actor, $conversationId, function (Conversation $chat) use ($fields): OrderDraft {
+            if ($fields['drop_change'] ?? false) {
+                $this->replaceable->drop($chat);
+            }
             // A person who saves the order after a change could not happen makes it an order of its own.
             $this->replaceable->forgetImpossible($chat);
 
@@ -115,7 +118,7 @@ final class OrderDrafts
     /** After an order: the items are done with, name, phone and address stay for the next one. */
     public function clear(OrderDraft $draft): void
     {
-        $draft->update(['items' => null, 'payment_method' => null, 'replaces_order_id' => null, 'version' => $draft->version + 1]);
+        $draft->emptied();
     }
 
     /**

@@ -29,6 +29,7 @@ const order = (): Promise<void> => submit(async () => {
 <template>
   <div class="space-y-2 rounded border bg-white p-3 text-sm">
     <h3 class="font-semibold">Quote</h3>
+    <p v-if="quote.facts.replaces_order_id" class="font-medium">This quote replaces #{{ quote.facts.replaces_order_id }}.</p>
     <ul>
       <li v-for="line in quote.facts.items" :key="line.name" class="break-words">{{ line.name }}: {{ line.quantity }} × {{ money(line.unit_price, currency) }} = {{ money(line.line_total, currency) }}</li>
     </ul>

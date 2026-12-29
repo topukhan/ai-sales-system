@@ -13,8 +13,10 @@ use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Conversations\Turns\Turn;
 use App\Domain\Orders\Enums\OrderStatus;
+use App\Domain\Orders\Exceptions\OrderDomainException;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderPaymentSubmission;
+use App\Domain\Orders\Models\OrderQuote;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -27,7 +29,7 @@ final class PaymentClaims
 {
     public function __construct(private readonly PaymentService $payments) {}
 
-    /** Words that say "I paid", or a picture while an order of this chat waits for money. */
+    /** Words that say "I paid", or a picture while an order or an open quote of this chat asks for money. */
     public function fromMessage(Conversation $chat, Message $message): void
     {
         $saysPaid = PaidWords::saysPaid((string) $message->body);
@@ -35,13 +37,50 @@ final class PaymentClaims
             return;
         }
         $orders = $this->ordersOf($chat);
-        if ($saysPaid || $orders->contains(OrderAdvance::isAwaited(...))) {
-            $this->create($chat, $message, $orders, null);
+        $isAwaited = $orders->contains(OrderAdvance::isAwaited(...));
+        $isQuoted = ! $isAwaited && $this->quoteAsksForMoney($chat);
+        if (! $saysPaid && ! $isAwaited && ! $isQuoted) {
+            return;
+        }
+        // Money for a quote waits for its order, and is put on no older one that asks for none.
+        $isForQuote = $isQuoted && (! $saysPaid || $orders->where('status', '!=', OrderStatus::Cancelled->value)->isEmpty());
+        $this->create($chat, $message, $isForQuote ? new Collection : $orders, null);
+    }
+
+    /**
+     * Gives a new order what its chat said about money before anyone knew the order. With another open order a person
+     * chooses. The new order is locked by having been written here.
+     */
+    public function attachTo(Conversation $chat, Order $order): void
+    {
+        $hasOther = $this->ordersOf($chat)->contains(
+            static fn (Order $other): bool => $other->id !== $order->id && $other->status !== OrderStatus::Cancelled->value,
+        );
+        if ($hasOther) {
+            return;
+        }
+        $claims = OrderPaymentSubmission::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)
+            ->whereNull('order_id')->where('status', OrderPaymentSubmission::SUBMITTED)->lockForUpdate()->get();
+        foreach ($claims as $claim) {
+            $claim->update(['order_id' => $order->id, 'flag' => null]);
+        }
+        if ($claims->isNotEmpty()) {
+            $this->payments->refreshStatus($order);
         }
     }
 
-    /** A person says that this message is about a payment. A claim removed before counts again. */
-    public function mark(Conversation $chat, Message $message, int $memberId): OrderPaymentSubmission
+    private function quoteAsksForMoney(Conversation $chat): bool
+    {
+        $quote = OrderQuote::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)->orderByDesc('id')->first();
+
+        return $quote?->result === OrderQuote::OPEN
+            && ($quote->facts['payment_method'] === 'prepaid' || $quote->facts['advance_amount'] !== null);
+    }
+
+    /**
+     * A person says that this message is about a payment. A claim removed before counts again, for who may remove one.
+     */
+    public function mark(Conversation $chat, Message $message, int $memberId, bool $mayRestore): OrderPaymentSubmission
     {
         $orders = $this->ordersOf($chat);
         $claim = OrderPaymentSubmission::query()->where('message_id', $message->id)->lockForUpdate()->first();
@@ -49,6 +88,9 @@ final class PaymentClaims
             return $this->create($chat, $message, $orders, $memberId);
         }
         if ($claim->status === OrderPaymentSubmission::REMOVED) {
+            if (! $mayRestore) {
+                throw new OrderDomainException('Only an Owner or Admin can bring back a removed claim.', 403);
+            }
             $claim->update(['status' => OrderPaymentSubmission::SUBMITTED, 'verified_by_user_id' => null, 'verified_at' => null, 'rejection_reason' => null]);
             $this->follow($claim, $orders->find($claim->order_id), $memberId);
         }

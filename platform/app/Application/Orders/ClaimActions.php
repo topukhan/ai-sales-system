@@ -25,15 +25,15 @@ final class ClaimActions
         private readonly PaymentService $payments,
     ) {}
 
-    public function mark(ShopActor $actor, int $messageId): OrderPaymentSubmission
+    public function mark(ShopActor $actor, int $messageId, bool $mayRestore): OrderPaymentSubmission
     {
         $message = Message::query()->where('tenant_id', $actor->tenantId)->where('shop_id', $actor->shopId)
             ->where('role', 'customer')->findOrFail($messageId);
 
-        return $this->transaction->run(function () use ($actor, $message): OrderPaymentSubmission {
+        return $this->transaction->run(function () use ($actor, $message, $mayRestore): OrderPaymentSubmission {
             $chat = $this->access->lock($actor->tenantId, (int) $actor->shopId, (int) $message->conversation_id, $actor->userId);
 
-            return $this->claims->mark($chat, $message, $actor->userId)->fresh();
+            return $this->claims->mark($chat, $message, $actor->userId, $mayRestore)->fresh();
         });
     }
 

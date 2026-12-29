@@ -26,7 +26,7 @@ final class ClaimWords
             RefusalReason::RefundClaim->value => self::refund(),
             RefusalReason::DiscountClaim->value => self::discount(),
             RefusalReason::PaymentClaim->value => self::payment(),
-            RefusalReason::OrderClaim->value => [...self::order(), ...self::cancellation()],
+            RefusalReason::OrderClaim->value => [...self::order(), ...self::cancellation(), ...self::change()],
             RefusalReason::TimePromise->value => self::timePromise(),
             RefusalReason::Praise->value => self::praise(),
         ];
@@ -113,6 +113,25 @@ final class ClaimWords
             "(?<![a-z])(?:i|we)(?: have|'ve)?(?: just| now| already| successfully)? cancell?ed (?:your |the |this )?order",
             self::ORDER.$number.' (?:amra )?(?:cancel|cancell?ed|batil) ?(?:hoyeche|hoise|hoyese|holo|korechi|korsi|korlam|kora (?:hoyeche|holo)|hoye geche|kore (?:diyechi|dilam|disi|dewa hoyeche))'.self::NOT_AFTER,
             self::ORDER.$number.' (?:আমরা )?(?:বাতিল|ক্যান্সেল|ক্যানসেল|cancel) ?(?:করেছি|করলাম|করা হয়েছে|করা হলো|হয়েছে|হলো|হয়ে গেছে|করে (?:দিয়েছি|দিলাম|দেওয়া হয়েছে|দেয়া হয়েছে))'.self::NOT_AFTER,
+        ];
+    }
+
+    /**
+     * Nor that an order is changed: a change counts only when the customer accepts its quote.
+     *
+     * @return list<string>
+     */
+    private static function change(): array
+    {
+        $number = '(?: ?(?:id|number|no\.?|নম্বর|নাম্বার))?(?: ?#? ?\d+)?(?: ?(?:টি|টা))?';
+        $done = '(?:updated|changed|modified)(?![a-z])';
+
+        return [
+            '(?<![a-z])order'.$number.' (?:is|has|have|was|been|got)(?: now| already)?(?: been)?(?: successfully)? '.$done.self::NOT_AFTER,
+            '(?<![a-z])order'.$number.' '.$done.'(?= ?(?:[.!।]|$))',
+            "(?<![a-z])(?:i|we)(?: have|'ve)?(?: just| now| already| successfully)? (?:updated|changed|modified) (?:your |the |this )?order",
+            self::ORDER.$number.' (?:amra )?(?:update|change|updated|changed|modify) ?(?:hoyeche|hoise|hoyese|holo|korechi|korsi|korlam|kora (?:hoyeche|holo)|hoye geche|kore (?:diyechi|dilam|disi|dewa hoyeche))'.self::NOT_AFTER,
+            self::ORDER.$number.' (?:আমরা )?(?:(?:আপডেট|চেঞ্জ|পরিবর্তন|update|change) ?(?:করেছি|করলাম|করা হয়েছে|করা হলো|হয়েছে|হলো|হয়ে গেছে|করে (?:দিয়েছি|দিলাম|দেওয়া হয়েছে|দেয়া হয়েছে))|বদলে (?:দিয়েছি|দিলাম|দেওয়া হয়েছে|দেয়া হয়েছে))'.self::NOT_AFTER,
         ];
     }
 

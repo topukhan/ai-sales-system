@@ -66,6 +66,7 @@ final class ChatOrderController extends Controller
     {
         $actor = $this->actor();
         $data = $request->validate([
+            'drop_change' => ['sometimes', 'boolean'],
             'items' => ['sometimes', 'array', 'list', 'max:'.OrderDrafts::MOST_PRODUCTS],
             'items.*.product_id' => ['required', 'integer', 'min:1'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000'],
@@ -138,6 +139,7 @@ final class ChatOrderController extends Controller
                 'version' => $draft->version, 'items' => $draft->items ?? [], 'customer_name' => $draft->customer_name,
                 'phone' => $draft->normalized_phone, 'delivery_address' => $draft->delivery_address, 'area' => $draft->area,
                 'delivery_zone_id' => $draft->delivery_zone_id, 'payment_method' => $draft->payment_method,
+                'replaces_order_id' => $draft->replaces_order_id,
             ],
             'missing' => $draft->missing(),
         ];

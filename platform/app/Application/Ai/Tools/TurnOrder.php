@@ -12,6 +12,8 @@ use App\Domain\Conversations\Enums\HandlingMode;
 use App\Domain\Conversations\Enums\InboxStatus;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\Message;
+use App\Domain\Orders\Enums\OrderStatus;
+use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderDraft;
 use Closure;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -45,6 +47,19 @@ final class TurnOrder
         } catch (ModelNotFoundException) {
             return ToolResult::refused('not_found');
         }
+    }
+
+    /**
+     * What the model is told after a change of the draft. An order that was placed is not changed by it.
+     *
+     * @return array<string, mixed>
+     */
+    public static function saved(Conversation $chat, OrderDraft $draft): array
+    {
+        $placed = $draft->replaces_order_id ?? Order::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)
+            ->where('status', '!=', OrderStatus::Cancelled->value)->max('id');
+
+        return ['missing' => self::missing($draft)] + ($placed === null ? [] : ['placed_order_unchanged' => (int) $placed]);
     }
 
     /** @return list<string> What a quote still needs, in the words of setOrderDetail. */

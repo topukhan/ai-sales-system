@@ -78,7 +78,7 @@ final class Handoffs
     {
         HandoffEpisode::openOf($conversation)->update(['resolved_at' => now()]);
         $this->outbox->skipOutdated($conversation);
-        // A person has dealt with a change that could not happen.
-        $this->orders->forgetImpossible($conversation);
+        // A change that nobody finished must not fall on a later order.
+        $this->orders->drop($conversation);
     }
 }

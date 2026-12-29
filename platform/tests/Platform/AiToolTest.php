@@ -24,7 +24,7 @@ class AiToolTest extends MessagingTestCase
 {
     public function test_the_sales_profile_offers_these_tools_and_each_is_covered_here(): void
     {
-        $this->assertSame(['searchCatalog', 'getProductDetails', 'askMerchant', 'requestHumanHandoff', 'setOrderItem', 'setOrderDetail', 'quoteOrder', 'acceptQuote', 'startOrderChange', 'cancelPendingOrder', 'submitPaymentProof'], array_keys(AgentProfile::sales()->tools));
+        $this->assertSame(['searchCatalog', 'getProductDetails', 'askMerchant', 'requestHumanHandoff', 'setOrderItem', 'setOrderDetail', 'quoteOrder', 'acceptQuote', 'startOrderChange', 'dropOrderChange', 'cancelPendingOrder', 'submitPaymentProof'], array_keys(AgentProfile::sales()->tools));
     }
 
     public function test_search_gives_code_name_price_availability_and_the_number_of_matches(): void
@@ -94,7 +94,7 @@ class AiToolTest extends MessagingTestCase
 
     public function test_the_order_tools_work_in_a_turn_of_the_ai_only(): void
     {
-        foreach (['setOrderItem' => ['product_id' => 1, 'quantity' => 1], 'setOrderDetail' => ['field' => 'name', 'value' => 'x'], 'quoteOrder' => [], 'acceptQuote' => [], 'startOrderChange' => ['order_id' => 1], 'cancelPendingOrder' => ['order_id' => 1], 'submitPaymentProof' => ['reference' => '9A8B7C6D5E']] as $tool => $arguments) {
+        foreach (['setOrderItem' => ['product_id' => 1, 'quantity' => 1], 'setOrderDetail' => ['field' => 'name', 'value' => 'x'], 'quoteOrder' => [], 'acceptQuote' => [], 'startOrderChange' => ['order_id' => 1], 'dropOrderChange' => [], 'cancelPendingOrder' => ['order_id' => 1], 'submitPaymentProof' => ['reference' => '9A8B7C6D5E']] as $tool => $arguments) {
             $this->assertSame('use_the_order_form', $this->tool($tool, $arguments)->code, $tool);
         }
     }

@@ -49,6 +49,15 @@ function add(product: { id: number; name: string; price: string }): void {
   else items.value.push({ product_id: product.id, quantity: 1, name: product.name, price: product.price });
 }
 
+function dropChange(): Promise<void> {
+  return submit(async () => {
+    await send('PUT', `${props.chatUrl}/order-draft`, { drop_change: true });
+    await load();
+    emit('changed');
+    return 'The change is dropped. The order stays as it is.';
+  });
+}
+
 function quoteIt(sends: boolean): Promise<void> {
   return submit(async () => {
     await send('PUT', `${props.chatUrl}/order-draft`, {
@@ -90,6 +99,10 @@ onMounted(load);
         </li>
       </ul>
       <p v-if="!canWrite" class="text-sm font-medium text-amber-800">Take over this chat (or open it again) to order for the customer.</p>
+      <p v-if="loaded.draft.replaces_order_id" class="flex flex-wrap items-center gap-2 text-sm font-medium">
+        This order replaces #{{ loaded.draft.replaces_order_id }}.
+        <button type="button" class="btn-ghost min-h-11" :disabled="!canWrite || busy" @click="dropChange">Drop the change</button>
+      </p>
       <form class="space-y-3" novalidate @submit.prevent="quoteIt(true)">
         <fieldset class="min-w-0 space-y-3" :disabled="!canWrite || busy">
           <ul v-if="items.length" class="space-y-2">

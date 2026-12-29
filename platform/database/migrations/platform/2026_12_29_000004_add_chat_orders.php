@@ -19,8 +19,11 @@ return new class extends Migration
         'ck_ord_confirmed_total' => "status <> 'confirmed' OR grand_total IS NOT NULL",
     ];
 
-    /** A confirmed order holds the quote and the whole evidence of the customer's yes. */
-    private const YES_CHECK = "status <> 'confirmed' OR (quote_id IS NOT NULL AND customer_confirmed_at IS NOT NULL"
+    /**
+     * A confirmed order holds the quote and the whole evidence of the customer's yes. Only one that was confirmed before
+     * this was kept is excused; nothing is made up for it.
+     */
+    private const YES_CHECK = "status <> 'confirmed' OR predates_customer_yes = 1 OR (quote_id IS NOT NULL AND customer_confirmed_at IS NOT NULL"
         ." AND COALESCE((customer_yes_source IN ('button', 'message') AND customer_yes_message_id IS NOT NULL)"
         ." OR (customer_yes_source = 'member' AND customer_yes_member_id IS NOT NULL AND customer_yes_note IS NOT NULL), 0) = 1)";
 
@@ -168,6 +171,7 @@ return new class extends Migration
             $table->unsignedBigInteger('customer_yes_member_id')->nullable()->after('customer_yes_note');
             $table->string('advance_rule', 16)->nullable()->after('payment_method');
             $table->decimal('advance_amount', 12, 2)->nullable()->after('advance_rule');
+            $table->boolean('predates_customer_yes')->default(false)->after('customer_yes_member_id');
 
             $table->unique('quote_id', 'uq_ord_quote');
             $table->foreign(['quote_id', 'tenant_id'], 'fk_ord_quote_tenant')
@@ -176,6 +180,7 @@ return new class extends Migration
                 ->references(['id', 'tenant_id'])->on('messages')->restrictOnDelete();
             $table->foreign('customer_yes_member_id', 'fk_ord_yes_member_user')->references('id')->on('users')->restrictOnDelete();
         });
+        DB::table('orders')->where('status', 'confirmed')->update(['predates_customer_yes' => true]);
         DB::statement('ALTER TABLE orders ADD CONSTRAINT ck_ord_confirmed_yes CHECK ('.self::YES_CHECK.')');
     }
 
@@ -257,7 +262,7 @@ return new class extends Migration
             $table->dropUnique('uq_ord_quote');
             $table->dropColumn([
                 'quote_id', 'customer_yes_source', 'customer_yes_message_id', 'customer_yes_note', 'customer_yes_member_id',
-                'advance_rule', 'advance_amount',
+                'advance_rule', 'advance_amount', 'predates_customer_yes',
             ]);
         });
         Schema::dropIfExists('order_quotes');

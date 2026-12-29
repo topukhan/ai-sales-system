@@ -26,6 +26,7 @@ final class OrderApproval
         private readonly OrderRefusals $refusals,
         private readonly OrderMessages $messages,
         private readonly DeliveryCheck $check,
+        private readonly ReplaceableOrders $replaceable,
     ) {}
 
     /** @param  ?string  $toldNote  How and that the customer was told the total, when no message can be sent. */
@@ -45,6 +46,7 @@ final class OrderApproval
                 'advance_amount' => $asked,
                 'advance_at_approval' => OrderAdvance::state($asked, $received), 'advance_received_at_approval' => $received,
             ]);
+            $this->replaceable->unload($chat, (int) $order->id);
             $this->record($order, $actor);
             $this->messages->approved($chat, $order, $actor);
 

@@ -79,7 +79,7 @@ final class SetOrderDetail implements Tool
             return ToolResult::refused('invalid_phone');
         }
 
-        return ToolResult::ok('draft_saved', ['missing' => TurnOrder::missing($draft)]
+        return ToolResult::ok('draft_saved', TurnOrder::saved($chat, $draft)
             + ($field === 'area' ? ['area_is_listed' => $draft->delivery_zone_id !== null] : []));
     }
 

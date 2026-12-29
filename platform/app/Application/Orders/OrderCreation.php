@@ -30,6 +30,7 @@ final class OrderCreation
         private readonly Outbox $outbox,
         private readonly Handoffs $handoffs,
         private readonly ReplaceableOrders $orders,
+        private readonly PaymentClaims $claims,
     ) {}
 
     /** @param  ?Order  $replaced  Locked, and found replaceable. It is cancelled together with the new order. */
@@ -60,6 +61,7 @@ final class OrderCreation
         if ($replaced !== null) {
             $this->orders->cancel($replaced, ReplaceableOrders::REPLACED, $yes->memberId);
         }
+        $this->claims->attachTo($chat, $order);
         $quote->close(OrderQuote::ACCEPTED);
         $this->drafts->clear($draft);
         $this->record($order, $yes);
@@ -75,10 +77,14 @@ final class OrderCreation
             $this->handoffs->answered($chat);
         }
         $language = ServerTexts::languageOf((int) $chat->tenant_id, (int) $chat->id);
-        $this->outbox->add($chat, MessageOrigin::System, OrderTexts::get(OrderTexts::ORDER_RECEIVED, $language, [':order' => (string) $order->id]), [
+        // A member's own act goes out also with automatic replies off. It answers nothing the customer wrote.
+        [$origin, $columns, $metadata] = $yes->isByMember()
+            ? [MessageOrigin::Member, ['read_through_message_id' => 0], ['sent_by_user_id' => $yes->memberId]]
+            : [MessageOrigin::System, [], []];
+        $this->outbox->add($chat, $origin, OrderTexts::get(OrderTexts::ORDER_RECEIVED, $language, [':order' => (string) $order->id]), $columns + [
             'order_id' => $order->id,
             'client_message_id' => "order_received:{$order->id}",
-            'metadata' => ['kind' => 'order_received'],
+            'metadata' => ['kind' => 'order_received'] + $metadata,
         ]);
     }
 

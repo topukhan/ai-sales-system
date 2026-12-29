@@ -44,7 +44,9 @@ final class PaymentClaimController extends Controller
         $actor = $this->actor(Permission::ManageInbox);
         $data = $request->validate(['message_id' => ['required', 'integer', 'min:1']]);
 
-        return $this->answer(fn (): OrderPaymentSubmission => $this->actions->mark($actor, (int) $data['message_id']), 201);
+        $mayRestore = Gate::allows(Permission::VerifyPayment->value, [$actor->shopId]);
+
+        return $this->answer(fn (): OrderPaymentSubmission => $this->actions->mark($actor, (int) $data['message_id'], $mayRestore), 201);
     }
 
     public function link(Request $request, int $shop, int $claim): JsonResponse

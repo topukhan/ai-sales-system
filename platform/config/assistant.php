@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Application\Ai\Tools\AcceptQuote;
 use App\Application\Ai\Tools\AskMerchant;
 use App\Application\Ai\Tools\CancelPendingOrder;
+use App\Application\Ai\Tools\DropOrderChange;
 use App\Application\Ai\Tools\GetProductDetails;
 use App\Application\Ai\Tools\QuoteOrder;
 use App\Application\Ai\Tools\RequestHumanHandoff;
@@ -27,7 +28,7 @@ return [
         'sales' => ['tools' => [
             SearchCatalog::class, GetProductDetails::class, AskMerchant::class, RequestHumanHandoff::class,
             SetOrderItem::class, SetOrderDetail::class, QuoteOrder::class, AcceptQuote::class,
-            StartOrderChange::class, CancelPendingOrder::class, SubmitPaymentProof::class,
+            StartOrderChange::class, DropOrderChange::class, CancelPendingOrder::class, SubmitPaymentProof::class,
         ]],
     ],
 

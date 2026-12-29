@@ -60,6 +60,7 @@ final class CancelQuestions
 
         return $delivery !== null && $delivery->state->isSent() && $delivery->sent_at_ms !== null && $turn->isNotEmpty()
             && $turn->min('sent_at_ms') > $delivery->sent_at_ms
+            && $turn->contains(static fn (Message $message): bool => trim((string) $message->body) !== '')
             && ! $turn->contains(static fn (Message $message): bool => ChangeWords::stopsCancel((string) $message->body, (int) $order->id));
     }
 }

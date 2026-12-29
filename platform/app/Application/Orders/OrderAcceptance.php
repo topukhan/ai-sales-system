@@ -73,7 +73,9 @@ final class OrderAcceptance
             }
 
             return $this->byCustomer($chat, (int) $quote->id, CustomerYes::written((int) (clone $turn)->max('id')), [
-                'earliest' => (int) $turn->min('sent_at_ms'),
+                'earliest' => (int) (clone $turn)->min('sent_at_ms'),
+                // A voice message or a picture alone says nothing.
+                'wordless' => ! (clone $turn)->pluck('body')->contains(static fn (?string $body): bool => trim((string) $body) !== ''),
             ], $sends);
         }, readsPrices: true);
     }
@@ -91,7 +93,7 @@ final class OrderAcceptance
     /**
      * For a yes to the AI. When the yes itself does not count, the quote that does is sent.
      *
-     * @param  array{earliest?: int}  $written  For a typed yes: the time of the first message of the turn.
+     * @param  array{earliest?: int, wordless?: bool}  $written  For a typed yes: what the turn holds.
      */
     private function byCustomer(Conversation $chat, int $quoteId, CustomerYes $yes, array $written, bool $sends = true): Acceptance
     {
@@ -109,7 +111,7 @@ final class OrderAcceptance
         return $result;
     }
 
-    /** @param  array{earliest?: int}  $written */
+    /** @param  array{earliest?: int, wordless?: bool}  $written */
     private function accept(Conversation $chat, int $quoteId, CustomerYes $yes, array $written = [], ?string $blocked = null): Acceptance
     {
         $quote = OrderQuote::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)->find($quoteId);
@@ -125,7 +127,8 @@ final class OrderAcceptance
         }
         $draft = $this->drafts->of($chat);
         // The order it would replace is read first: a person gets the chat, whatever else changed.
-        $replaced = $draft->replaces_order_id === null ? null : $this->replaceable->lock($chat, $draft->replaces_order_id);
+        $replacedId = $draft->replaces_order_id ?? $this->replacedBy($chat, $quote);
+        $replaced = $replacedId === null ? null : $this->replaceable->lock($chat, $replacedId);
         $conflict = $replaced === null ? null : $this->replaceable->blockedBy($replaced);
         if ($conflict !== null) {
             return Acceptance::refused($conflict);
@@ -144,6 +147,7 @@ final class OrderAcceptance
         $refusal = match (true) {
             ! $isCurrent => 'old_quote',
             isset($written['earliest']) && ! $this->wasSentBefore($quote, $written['earliest']) => 'quote_not_sent',
+            ($written['wordless'] ?? false) => 'no_words',
             $quote->facts != $facts => 'facts_changed',
             default => null,
         };
@@ -152,6 +156,14 @@ final class OrderAcceptance
             ? Acceptance::ordered($this->order($this->creation->create($chat, $draft, $quote, $yes, $replaced)->id))
             : Acceptance::refused($refusal, $this->quotes->current($chat, $draft, $facts, $yes->isByMember()
                 ? ['member_user_id' => $yes->memberId] : ['turn_message_id' => $yes->messageId]));
+    }
+
+    /** The draft may have let go of the order that the open quote of the chat names, when that order left pending. */
+    private function replacedBy(Conversation $chat, OrderQuote $quote): ?int
+    {
+        $isOpen = $quote->result === OrderQuote::OPEN && (int) $this->quotes->newest($chat)?->id === (int) $quote->id;
+
+        return $isOpen ? ($quote->facts['replaces_order_id'] ?? null) : null;
     }
 
     /** The channel took the quote, and everything of the turn was written after it. */

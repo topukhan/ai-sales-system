@@ -75,6 +75,6 @@ final class SetOrderItem implements Tool
         $items = array_map(static fn (int $id, int $pieces): array => ['product_id' => $id, 'quantity' => $pieces], array_keys($quantities), $quantities);
         $draft = $this->drafts->change($chat, ['items' => $items]);
 
-        return ToolResult::ok('draft_saved', ['missing' => TurnOrder::missing($draft)], $unpriced);
+        return ToolResult::ok('draft_saved', TurnOrder::saved($chat, $draft), $unpriced);
     }
 }

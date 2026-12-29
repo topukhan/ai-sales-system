@@ -46,6 +46,24 @@ class MigrationCycleTest extends CommandLineTestCase
         $this->assertSame(self::SHARED_TABLES, $this->database->tables());
     }
 
+    public function test_an_order_confirmed_before_the_customers_yes_was_kept_stays_valid(): void
+    {
+        $this->assertSucceeded($this->database->artisan(false, ['migrate', '--force']));
+        $this->assertSucceeded($this->database->artisan(false, ['migrate:rollback', '--step=1', '--force']));
+        $this->database->execute('SET FOREIGN_KEY_CHECKS=0');
+        $this->database->execute('INSERT INTO orders (tenant_id, shop_id, conversation_id, idempotency_key, status, subtotal, grand_total, due_amount,'
+            ." payment_method, customer_name, normalized_phone, delivery_address) VALUES (1, 1, 1, 'old', 'confirmed', 100, 100, 100, 'cod', 'Old', '+8801711000000', 'Dhaka')");
+
+        $this->assertSucceeded($this->database->artisan(false, ['migrate', '--force']));
+
+        $row = $this->database->select('SELECT status, customer_yes_source, customer_confirmed_at, quote_id FROM orders')[0];
+        $this->assertSame(['confirmed', null, null, null], array_values($row));
+        // Only rows from before are excused: a new confirmed order still needs the customer's yes.
+        $this->expectExceptionMessage('ck_ord_confirmed_yes');
+        $this->database->execute('INSERT INTO orders (tenant_id, shop_id, conversation_id, idempotency_key, status, subtotal, delivery_charge, cod_fee, grand_total,'
+            ." due_amount, payment_method, customer_name, normalized_phone, delivery_address) VALUES (1, 1, 1, 'new', 'confirmed', 100, 0, 0, 100, 100, 'cod', 'New', '+8801711000001', 'Dhaka')");
+    }
+
     /** The guard recognises a version by fixed names. This fails when a migration adds or drops a table without updating them. */
     public function test_guard_tables_are_exactly_the_tables_only_one_version_has(): void
     {

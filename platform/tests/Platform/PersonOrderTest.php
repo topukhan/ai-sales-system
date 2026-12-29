@@ -69,8 +69,7 @@ class PersonOrderTest extends MessagingTestCase
 
         $texts = array_slice($this->meta->texts(), $sent);
         match ($start) {
-            // Nothing leaves on its own with replies off, and nothing at all after 24 hours.
-            'off' => $this->assertCount(1, $texts),
+            // It is the member's message, so it goes out with replies off too. Nothing goes after 24 hours.
             'late' => $this->assertSame([], $texts),
             default => $this->assertSame([2, true], [count($texts), str_contains($texts[1], "Order number #{$order->json('id')}.")]),
         };
