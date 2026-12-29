@@ -4,9 +4,9 @@
 
 - **Last updated:** 2026-12-28
 - **Current milestone:** v2 rebuild plan, nodes R0–R8 ([ROADMAP](docs/project/ROADMAP.md))
-- **Current phase:** **R2 — Messenger in and out**, built, waiting for the Reviewer. See [R2_REPORT.md](docs/project/R2_REPORT.md).
+- **Current phase:** **R2 — Messenger in and out**, conditionally approved on 2026-12-29, corrections applied, merge to `v2` asked for. See [R2_REPORT.md](docs/project/R2_REPORT.md). **R3** is authorized in isolation: [R3_PLAN.md](docs/project/R3_PLAN.md) on `r3/ai-catalog`.
 - **Active branch:** `r2/messenger-delivery`. `v2` holds approved R0 and R1. `main` is untouched at `c5cfc0a`.
-- **Last verified commit:** `8ce8960`
+- **Last verified commit:** `74821a6`
 - **UI changes:** Yes, a minimal merchant setup page and inbox. **Production changes:** No
 
 ## Completed Work
@@ -24,7 +24,7 @@
 - Decided by Topu on 2026-12-29: the order of the nodes stays. Screens built until then only have to work; all of them are redesigned in R8 (AC-R8-05, 06), with no compromise on UI or architecture. New screens stay separate from server logic, so that the redesign changes no rules.
 
 ## Blockers
-- Release: AC-R3-06 and AC-R4-10 are release blockers. AC-R1-05 stays outstanding until both pass.
+- Release: AC-R3-06 and AC-R4-10 are release blockers. AC-R2-36 blocks the first real merchant. AC-R1-05 stays outstanding until both pass.
 - Merge to `main`, deploy and cutover: not authorized. Topu's explicit approval is required.
 
 ## Known Risks
@@ -39,10 +39,10 @@
 - **Runtime:** `test-sales` runs v2 at `bfb4453` for a test since 2026-12-28 (installed by Muse, `AUTO_REPLY=off`). `sales` untouched. v1 of `test-sales` is kept for the way back.
 
 ## Verification Evidence
-- At `8ce8960`: v2 526/526 on MySQL 8.4 and MariaDB 10.11; v1 166/166; inbox and setup in Chromium at 360 px and 1280 px.
-- R2 criteria: all 35 have passing tests; AC-R2-11 and AC-R2-35 depend on a choice of the Reviewer. AC-R1-05 partly.
-- **Independent review:** R1 approved with conditions. R2 not reviewed yet.
+- At `74821a6`: v2 527/527 on MySQL 8.4 and MariaDB 10.11; v1 166/166; inbox and setup in Chromium at 360 px and 1280 px.
+- R2 criteria: AC-R2-01 to 35 have passing tests. AC-R2-36 (guided Meta login) is not built and blocks the first real merchant. AC-R1-05 partly.
+- **Independent review:** R1 approved with conditions. R2 approved with conditions, second look pending.
 
 ## Next Action
-1. Reviewer approves or corrects R2 and settles its four choices.
+1. Reviewer confirms R2 and its merge to `v2`. Meanwhile R3 is built on `r3/ai-catalog`.
 2. Topu's test with a real page; what it shows is fixed in R2.

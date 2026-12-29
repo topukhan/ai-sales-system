@@ -1,15 +1,15 @@
 # R2 Report — Messenger In and Out
 
-Code: branch `r2/messenger-delivery`, commits `00679aa` (B1), `d53e5c8` (B2), `8ce8960` (B3), and `07d7a15` (type check). Plan: [R2_PLAN.md](R2_PLAN.md).
-The commit message of `8ce8960` says "unfinished". It was saved while the last checks ran; its code is complete, and the results below are for exactly that commit.
+Code: branch `r2/messenger-delivery`, commits `00679aa` (B1), `d53e5c8` (B2), `8ce8960` (B3), `74821a6` (decision on AC-R2-35), and `07d7a15` (type check). Plan: [R2_PLAN.md](R2_PLAN.md).
+The commit message of `8ce8960` says "unfinished". It was saved while the last checks ran; its code is complete.
 
 A fixed reply stands in for the AI. No order, catalog or AI answer was built. Not merged to `v2` or `main`. `bfb4453` (B1 and B2, without B3) runs on `test-sales` for Topu's test.
 
-## Results at `8ce8960`
+## Results at `74821a6`
 
 | Suite | MySQL 8.4 | MariaDB 10.11 |
 |---|---|---|
-| v2 (`phpunit.platform.xml`) | 526/526 | 526/526 |
+| v2 (`phpunit.platform.xml`) | 527/527 | 527/527 |
 | v1 (`phpunit.xml`, SQLite) | 166/166 | — |
 
 Strict TypeScript, code style of the R2 files, `validate.py` and `test_validator.py` pass. The inbox and setup page were opened in Chromium at 360 px and 1280 px. B2 also ran on PHP 8.4 with MariaDB 11.8, the versions of the server: 408 of 426 application tests passed; the other 18 need Redis or npm, which were missing there.
@@ -18,7 +18,7 @@ Strict TypeScript, code style of the R2 files, `validate.py` and `test_validator
 
 ## Criteria
 
-33 pass. AC-R2-11 and AC-R2-35 depend on choices 1 and 2 below. The last column names what only a real page can confirm.
+AC-R2-01 to 35 pass. AC-R2-36 was added by the Reviewer, is not built, and does not block R2. The last column names what only a real page can confirm.
 
 | ID | Result | Main test (`platform/tests/Platform/`) | Open with the real Meta |
 |---|---|---|---|
@@ -32,7 +32,7 @@ Strict TypeScript, code style of the R2 files, `validate.py` and `test_validator
 | AC-R2-08 | Pass | `MessageRecoveryTest::a_reply_that_kills_every_worker…` | |
 | AC-R2-09 | Pass | `SendingTest::a_chat_after_a_closed_one…` | |
 | AC-R2-10 | Pass | `SameMomentMessageTest::two_first_messages…` | |
-| AC-R2-11 | **Choice 1** | `HandoffMessagesTest::a_chat_that_the_ai_hands_over…` | Real send |
+| AC-R2-11 | Pass | `HandoffMessagesTest::a_chat_that_the_ai_hands_over…` | Real send |
 | AC-R2-12 | Pass | `HandoffRecoveryTest::the_scheduler_alone_starts_the_apology…` | Real send |
 | AC-R2-13 | Pass | `SameMomentHandoffTest::no_apology_follows…` | |
 | AC-R2-14 | Pass | `SameMomentHandoffTest::two_schedulers_at_once…` | |
@@ -56,15 +56,18 @@ Strict TypeScript, code style of the R2 files, `validate.py` and `test_validator
 | AC-R2-32 | Pass | `PageConnectionTest`, `SameMomentSendingTest::two_businesses…` | `debug_token`, `subscribed_apps` |
 | AC-R2-33 | Pass | `FreedChatsTest` | |
 | AC-R2-34 | Pass | `TypeCheckTest`, and a CI step | |
-| AC-R2-35 | **Choice 2** | `MessageRecoveryTest::with_automatic_replies_off…` | |
+| AC-R2-35 | Pass | `MessageRecoveryTest::with_automatic_replies_off…`, `HandoffMessagesTest::with_automatic_replies_off…` | |
+| AC-R2-36 | **Not built** | | Everything |
 
 Same-moment tests use two PHP processes. Protections were removed one at a time (32 in B3) to see the tests fail. One in B3 survives: the "already done" mark of an apology, because the claim of the sweep and the unique key protect as well. The retry after a database deadlock has no test of its own.
 
-## Choices for the Reviewer
-1. **Notice when a member takes over (AC-R2-11).** The criterion says every handover. Built: only when the AI hands over, because a member who takes over is about to write. Recommended: keep it and change the criterion. One condition to change otherwise.
-2. **Apology while automatic replies are off (AC-R2-35).** Built: a shop that set a time limit still gets its one apology, because the limit is the merchant's own switch and the text is not an answer. The words "no automatic answer" can be read more strictly. If so, one condition changes.
-3. **An unknown result is never repeated**, also for the apology. A person sees it in the inbox.
-4. **"Connect with Facebook" is missing from the plan** (found after a question from Topu on 2026-12-29). One Meta app serves all merchants, so its ID, secret and verify token are set once per server, and each page has its own token, stored encrypted per channel. But a merchant has to paste that token by hand today, and can make one for our app only with a role in it. That is enough for a test and not for real merchants. INTENT asks for guided authorization where the platform supports it. Recommended: a new criterion for a connect button that fetches the token itself, required before the first real merchant, together with Meta's App Review. The Reviewer decides in which node.
+## Decisions of the Reviewer, 2026-12-29
+R2 is conditionally approved, R3 may start in isolation. The merge waits for these points and a second look.
+
+1. **AC-R2-11:** a notice only when the AI hands over. Built that way; the criterion now says it.
+2. **AC-R2-35:** no apology while automatic replies are off, also when the shop set a time limit. Changed in the code. The same now holds for the notice, which could otherwise still wait at the moment of switching off. The merchant sees "Not sent: automatic replies were switched off".
+3. **An unknown result is never repeated**, also for the apology.
+4. **Pasting a page token is for tests only.** AC-R2-36 (guided Meta login, App Review, life of a token) blocks the first real merchant. One Meta app serves all merchants: its ID, secret and verify token are set once per server, each page has its own token, stored encrypted per channel.
 
 ## Choices for Topu
 1. Wording of the two fixed texts in Bangla, Banglish and English (`HandoffMessages.php`).
@@ -74,7 +77,7 @@ Same-moment tests use two PHP processes. Protections were removed one at a time 
 ## Known gaps
 | Gap | Where it is settled |
 |---|---|
-| Merchants cannot connect a page without a role in our Meta app | Choice 4 |
+| Merchants cannot connect a page without a role in our Meta app | AC-R2-36, before the first real merchant |
 | Real Meta never tried | Topu's test on `test-sales`, then AC-R8-02 |
 | A reply longer than 2000 characters is refused by Meta | R3, with the AI |
 | If Meta cannot be reached while a token is entered again, a working page is off until the next check | Open |

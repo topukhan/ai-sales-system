@@ -61,7 +61,8 @@ In M2 a queue failure lost the customer's message, because the retry was treated
 - Neither case switches the chat to `HUMAN`, because one expired token would lock every chat.
 
 ### 5. Handoff messages
-- A handoff sends one notice, with unique key `handoff_ack:{conversation}:{episode}`.
+- A handoff by the AI sends one notice, with unique key `handoff_ack:{conversation}:{episode}`. A member who takes a chat over is not announced (Reviewer, 2026-12-29).
+- While automatic replies are off on the server, neither notice nor apology is sent, whatever time limit the shop has set (Reviewer, 2026-12-29).
 - The sweeper finds due handoff timeouts every minute and sends the P03 apology by the same path. `apology_sent_at` is set only when the delivery is `SENT`; the unique key prevents a second one before that. If a person has replied or the handoff is resolved, the apology is skipped at send time.
 
 ### 6. The worker and scheduler must be visible

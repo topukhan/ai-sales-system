@@ -16,6 +16,7 @@ Topu's decisions Q1–Q8. Nothing automatic reaches a customer unless switched o
 | `00679aa` | B1: encrypted events, jobs by ID, sweep every minute, one reply per turn, erasure |
 | `d53e5c8` | B2: outbox, Messenger sending, echoes and reports, 24-hour window, page ownership |
 | `8ce8960` | B3: handoff notice and apology, heartbeats, rights read again under the lock, freed chats, inbox |
+| `74821a6` | Reviewer's decision: nothing automatic leaves while automatic replies are off |
 
 ## 5. Affected Modules
 Messaging and Deliveries (new), Conversations, Channels, Setup, Tenancy (freed chats), Audit, Infrastructure/Meta (new), migrations, CI. Orders and payments: not changed.
@@ -34,14 +35,14 @@ Public entry points, real processes that are killed at each step, two processes 
 
 ## 10. Implementation Evidence
 - **Implemented / tests written:** yes, all 35 criteria.
-- **Tests executed and passed:** v2 526/526 on MySQL 8.4 and MariaDB 10.11, v1 166/166, `validate.py`, `test_validator.py`.
-- **Tests failed:** none. **Depends on a choice:** AC-R2-11, AC-R2-35.
+- **Tests executed and passed:** v2 527/527 on MySQL 8.4 and MariaDB 10.11, v1 166/166, `validate.py`, `test_validator.py`.
+- **Tests failed:** none.
 - **Not tested:** real Meta, Gemini, WhatsApp, SMTP. B3 on PHP 8.4 and MariaDB 11.8.
-- **Independently reviewed:** No. **Deployed:** No. `bfb4453` (B1, B2) is installed for a test on `test-sales`.
+- **Independently reviewed:** conditionally approved on 2026-12-29; the four decisions are applied, a second look is asked for. **Deployed:** No. `bfb4453` (B1, B2) is installed for a test on `test-sales`.
 
 ## 11. Open Questions
-The four choices for the Reviewer in the [R2 report](docs/project/R2_REPORT.md).
+None. The four decisions of the Reviewer are in the [R2 report](docs/project/R2_REPORT.md).
 
 ## 12. Required Approvals
-- **Reviewer:** R2, merging it to `v2`, and permission to start R3.
-- **Topu:** the three choices in the report, none blocks the review. Merge to `main` and deploy stay unauthorized.
+- **Reviewer:** R2 after the corrections, and merging `r2/messenger-delivery` to `v2` (not to `main`).
+- **Topu:** the choices in the report, none blocks the review. Merge to `main` and deploy stay unauthorized.

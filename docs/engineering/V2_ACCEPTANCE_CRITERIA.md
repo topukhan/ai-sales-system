@@ -49,7 +49,7 @@ A fixed reply stands in for the AI.
 | AC-R2-08 | E | The reply step fails on every attempt | The merchant sees the chat waiting, with the reason | F5 |
 | AC-R2-09 | N | Customer writes after the chat was closed | A new conversation starts and gets a reply; the old one stays closed | F3 |
 | AC-R2-10 | C | Two first messages from a new customer at the same moment | One identity, one conversation | F3 |
-| AC-R2-11 | N | A chat is handed to a person | The customer receives exactly one notice | F7 |
+| AC-R2-11 | N | The AI hands a chat to a person | The customer receives exactly one notice. A member who takes a chat over is not announced | F7; Reviewer, R2 |
 | AC-R2-12 | N | Nobody answers within the set time, and **only the real scheduler runs** | The customer receives one apology; the chat stays `HUMAN` | F6 |
 | AC-R2-13 | C | A person replies at the same moment the timeout fires | No apology is sent after the reply; never two apologies | F6 |
 | AC-R2-14 | C | Two schedulers run at once | One apology, one send per delivery | F6 |
@@ -73,7 +73,8 @@ A fixed reply stands in for the AI.
 | AC-R2-32 | N | A merchant connects a page or number they do not control | Refused. Meta confirms control before any message is received for it | R1 finding |
 | AC-R2-33 | N | A member is removed or moved, and their chats become unassigned | Each freed chat has an audit row and shows as unassigned; it can be given only to someone who can open that shop | Reviewer, R1 |
 | AC-R2-34 | N | A type error is added to the merchant screen | CI fails | Reviewer, R1 |
-| AC-R2-35 | N | No automatic replies are switched on for the server | No automatic answer reaches a customer; chats wait for a person | R2 finding |
+| AC-R2-35 | N | No automatic replies are switched on for the server | Nothing automatic reaches a customer, also no notice and no apology of a shop with a time limit; chats wait for a person | R2 finding; Reviewer, R2 |
+| AC-R2-36 | N | A merchant without any role in our Meta app connects a page | They do it alone with a guided Meta login, without copying a token. Meta's App Review is passed. A token that expires, is revoked or belongs to a removed page is noticed, shown, and renewed the same way. **Blocks the first real merchant, not R2.** Until then a pasted token is for tests only | Topu's question; Reviewer, R2 |
 
 ## R3 — AI catalog, CSV, providers and tools
 
