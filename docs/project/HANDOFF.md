@@ -333,3 +333,8 @@ pending guarded. Tests 164/164. Parent: deploy, retest live 4th.
 - **Not done:** B4 (real model), R3 report, R3 review. No real Gemini, Meta or WhatsApp was used.
 - **Waiting for others:** the Reviewer on merging R2 (`e9f5e0d`) into `v2`; Topu on the fixed customer texts and on keeping audit logs for 90 days.
 - **Continue here:** `docs/project/R3_PLAN.md`: "to be confirmed" under B3, then B4. Migrations changed, so a v2 database made earlier must be made new.
+
+## 2026-12-29: R2 merged into v2, R3/B4 run
+- `v2` fast-forwarded to `e9f5e0d`. `main` untouched.
+- B4 run at Topu's instruction: [R3_B4_RESULTS.md](R3_B4_RESULTS.md). The Reviewer's authorization is asked for.
+- Next: Reviewer's answer, then the R3 report. Nothing deployed.
