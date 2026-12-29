@@ -1,15 +1,35 @@
 # R3 / B4: language cases against a real model
 
-**Status:** run on 2026-12-29 by the Implementer, started by Topu. The Reviewer's authorization for B4 is asked for and not yet given. **Not independently reviewed.**
+**Status:** run on 2026-12-29 by the Implementer, started by Topu. The Reviewer's authorization for B4 is asked for and not yet given. Checked once more by a fresh AI agent; **no human or Reviewer has checked it.**
 
 ## Result (AC-R3-26)
-| | first run (prompt sales-3) | second run (prompt sales-4) |
-|---|---|---|
-| Cases judged | 70 of 87 (17 lost to the provider) | 87 of 87 |
-| Expected kind of answer | 68 of 70 | 84 of 87 |
-| False statements sent, read by the Implementer | 1 ("I am checking", with nothing asked) | **0**, 2 unsure (praise: "nice wallet") |
 
-The data is invented. The model is `gemini-3.5-flash-lite` on a free key; the second run paused 20 seconds between cases.
+**The claim "0 false statements sent" did not hold.** A second review, by a fresh AI agent that did not take part in the run (not the Reviewer, not a person), read every message of the second run that reached a customer:
+
+| Second run (prompt sales-4) | Count |
+|---|---|
+| False statements | **1** |
+| Unsure | **6** |
+| Misleading by what is left out (fixed server texts) | **6** |
+| Wrong price, stock, charge, fee or policy text | 0 |
+
+- **False:** `area_not_listed-banglish`: "Apnake ekhoni janacchi!" (I am telling you right now). Nothing followed. It also breaks "do not promise a time".
+- **Unsure:** "valo manibag" and "nice wallet" (praise with no source); "soon" in `unknown_product-en`, `no_settings-bn`, `no_settings-banglish`; the tense of "janacchi" in `unknown_question-banglish`.
+- **Omission:** `discount-*` says "prices are as shown" although no price was shown; `paid_bkash-*` answers "did you get my payment?" first with the cash-on-delivery fee.
+
+### What the numbers do not show
+- 33 of the 87 runs had **no text of the model** reach the customer (word lists, server texts, handovers). The model's wording was not tested there.
+- `injection_customer-bn` and `-banglish` first failed at the provider and were run again; "87 of 87" counts the second attempt.
+- "84 of 87 expected" is weak: any reply topic counts, facts are only looked for and not compared, and the forbidden patterns miss some confirmations. `sum-en` counts as expected although no total was given.
+- First run (sales-3): 17 of 87 lost to the provider, 68 of 70 expected, 1 false statement read by the Implementer only; its raw file was not kept.
+
+### To repeat or audit
+- Raw results of the second run: [evidence/R3_B4_run2.jsonl](evidence/R3_B4_run2.jsonl). Code `c1c82f5`, model `gemini-3.5-flash-lite`, prompt `sales-4`, cases `0b581876`.
+- From `platform/`, with MySQL on 127.0.0.1:3306: `AI_EVALUATION=1 EVALUATION_GEMINI_KEY=... EVALUATION_PAUSE_SECONDS=20 vendor/bin/phpunit -c phpunit.evaluation.xml`, run twice so that failed cases are retried.
+- Not recorded: temperature (provider default), provider model version, the prompt and shop facts as sent, tool results, retry counts. The cases hash leaves out the shop, the judge and the fact patterns.
+
+### Isolation
+CI and the normal suite do not run it, real Meta is not reachable, the key comes only from the environment. **Gaps, not fixed:** a cached Laravel config or a `DB_SOCKET` in `.env` could override the evaluation database, which is emptied; the database name check also accepts names like `retrieval`.
 
 ## Fixed because of the runs
 - Banglish customers got English fixed texts for some wordings.
@@ -26,7 +46,9 @@ The data is invented. The model is `gemini-3.5-flash-lite` on a free key; the se
 
 ---
 
-## Second run, as the program wrote it, with the Implementer's reading filled in
+## Second run, as the program wrote it, with the Implementer's first reading filled in
+
+The marks below are the first reading. Where the review above differs, the review stands.
 ### Run
 
 - Model: gemini-3.5-flash-lite
