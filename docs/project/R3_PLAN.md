@@ -67,13 +67,25 @@ B4 needs a Gemini key. It runs by hand, never in CI, and records model, prompt v
 - `tool_calls` stores no search words. A later "asked but not found" report has to read the message in the chat.
 - A price of 0 is told to the AI as "price not set".
 
-**B3, decided before building**
+**B3**
 - **Numbers:** a number beside taka, `৳`, Tk or BDT must come from a tool result or the shop's facts. Any other number may also come from the customer. This is stricter than ADR 0010 §4, because "will you give it for 1 taka?" must not make 1 taka an allowed price. A sum the AI worked out itself is refused too; totals come with R4's quote.
 - **After two refused texts** the question goes to the merchant, like an unknown question. The customer is told so. The chat is not locked.
 - **Topics:** refund: the merchant's words. Payment and discount: fixed text of the server. Order status: to a person, until R4. Delivery and products: AI text, checked.
 - **Unknown question:** the notice is added once per open question. The merchant's answer is no takeover: the chat stays with the AI, and a reply being prepared for another question is not thrown away.
 - **Outage:** the notice goes after the second failed attempt, about a minute, or at once when waiting cannot help. Attempts go on as in R2. A turn that succeeds ends the outage.
 - **Length:** the AI is asked for at most 1,000 characters. A text Messenger would refuse (over 2,000) is refused by us.
+
+Safer option taken while building, **to be confirmed by the Reviewer or Topu:**
+1. The outage notice says the message "will be answered later". After the last automatic attempt (five) only a new message of the customer or "Try again" in the inbox starts another.
+2. An answer to a question from before a takeover is saved and not sent, also when the chat is back with the AI.
+3. "I have paid" reaches the merchant only if the model passes it on. The server does not enforce it before R4.
+4. A question about an exchange or another size gets the refund policy, or a person when there is none.
+5. After two refused texts the customer's own words are the question to the merchant.
+6. The merchant's answer is a fact for the AI in that chat, its numbers included. It is not checked.
+7. When cash on delivery is not set or not offered, or its fee is not set, the merchant is asked too.
+8. A message that joins a refund question with another question gets only the policy text. Two separate messages both get their answer.
+
+All fixed texts for customers are in `platform/app/Application/Conversations/ServerTexts.php`. Topu has not approved them yet.
 
 ## What Google's documentation says
 Read through search results on 2026-12-29. **Not tried with a real key.**
@@ -84,7 +96,8 @@ Read through search results on 2026-12-29. **Not tried with a real key.**
 | Tool calls carry a signature that must be sent back, otherwise the answer is 400 | [Thought signatures](https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures) |
 
 ## Limits that remain
-- A true number beside the wrong product, or an amount in words, can pass the checks (ADR 0010 §4). B4 measures it.
+- A true number beside the wrong product or area can pass the checks (ADR 0010 §4). So can an invented feature without a number, a claim in words outside the lists, and free delivery without its condition. B4 measures it.
+- The word lists also raise false alarms towards a person or the merchant, for example "please call" or "not delivered yet". How often is unknown until real chats are seen.
 - Sizes and colours are separate products, each with its own code. Real variants are not in the first release's criteria.
 - The AI does not look at pictures. It asks for the name of the product.
 

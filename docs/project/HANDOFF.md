@@ -327,3 +327,9 @@ pending guarded. Tests 164/164. Parent: deploy, retest live 4th.
 2026-12-29: R2 built on `r2/messenger-delivery` in three batches (`00679aa`, `d53e5c8`, `8ce8960`). Executed and passed: v2 526/526 on MySQL 8.4 and MariaDB 10.11, v1 166/166. All 35 criteria have passing tests; AC-R2-11 and AC-R2-35 depend on a choice of the Reviewer. Not tested: real Meta/Gemini/WhatsApp/SMTP. Not independently reviewed. `bfb4453` (without B3) installed on `test-sales` for Topu's test; a later commit needs a new database there. Topu: the UI is redesigned fully in R8 (AC-R8-05, 06). Next: Reviewer approves R2, then R3. Deployed: No.
 
 2026-12-29: Reviewer approved R2 with conditions and authorized R3 in isolation. Applied in `74821a6`: nothing automatic, also no notice or apology, leaves while automatic replies are off. AC-R2-11 and 35 reworded, AC-R2-36 (guided Meta login, App Review, life of a token) added as a blocker for the first real merchant. Passed: v2 527/527 on both databases, v1 166/166. Next: Reviewer confirms R2 and the merge to `v2`; R3 on `r3/ai-catalog`. Deployed: No.
+
+## 2026-12-29: R3, B1 to B3 built, paused by Topu
+- Branch `r3/ai-catalog`: B1 `23d9970`, B2 `4c2ae40`, B3 `53ce054`. Nothing merged, nothing deployed. `test-sales` stays at `bfb4453`.
+- **Not done:** B4 (real model), R3 report, R3 review. No real Gemini, Meta or WhatsApp was used.
+- **Waiting for others:** the Reviewer on merging R2 (`e9f5e0d`) into `v2`; Topu on the fixed customer texts and on keeping audit logs for 90 days.
+- **Continue here:** `docs/project/R3_PLAN.md`: "to be confirmed" under B3, then B4. Migrations changed, so a v2 database made earlier must be made new.
