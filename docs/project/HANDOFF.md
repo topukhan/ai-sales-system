@@ -348,7 +348,7 @@ Branch `r4/chat-orders`, code `731d79b`. Evidence, open points and choices to co
 ## 2026-12-30: R4 conditionally approved, conditions open
 - Reviewer: conditional approval of `731d79b`. Conditions: real-model ordering validation (no real orders, outputs recorded), independent review of the seven fixes, the owner's ten choices.
 - Topu accepted the choices. Website chats: the customer must confirm before a total counts as seen (not in `731d79b`).
-- Second review: three of the seven fixes partial; being fixed.
+- Second review: three of the seven fixes partial; fixed in `c4801ae`, not reviewed again.
 - Ordering run 1 (`gemini-3.5-flash-lite`): 15 of 27 judged, 12 expected, 3 not; 12 stopped by the provider's limit. [evidence/R4_ordering_run1.jsonl](evidence/R4_ordering_run1.jsonl). Complete it later.
 - Stale documents updated. INTENT.md not edited (needs the owner's approval).
 - Nothing merged, nothing deployed, no real page. AC-R2-36 open.
