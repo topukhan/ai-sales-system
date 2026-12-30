@@ -27,6 +27,9 @@ class DraftStageTest extends MessagingTestCase
         $this->draft(['phone' => '', 'delivery_address' => ''], $chat)->assertOk()->assertJsonPath('stage', 'collecting_details');
         $this->assertSame(['collecting_details', ['phone', 'delivery_address']], [$facts()['order_stage'], $facts()['still_missing']]);
 
+        // Whatever anyone says, the server makes no quote while something is missing.
+        $this->quote(false, $chat)->assertUnprocessable();
+
         $this->draft([], $chat)->assertOk()->assertJsonPath('stage', 'ready_for_summary');
         $this->assertArrayNotHasKey('still_missing', $facts());
 
@@ -40,6 +43,10 @@ class DraftStageTest extends MessagingTestCase
 
         // A new product starts over, although an order exists.
         $this->draft([], $chat)->assertOk()->assertJsonPath('stage', 'ready_for_summary');
+
+        // Taken out again without a new order: the earlier order does not make this one "ordered".
+        $this->quote(false, $chat)->assertCreated();
+        $this->draft(['items' => []], $chat)->assertOk()->assertJsonPath('stage', 'collecting_details');
     }
 
     private function customerWrote(string $text): Conversation

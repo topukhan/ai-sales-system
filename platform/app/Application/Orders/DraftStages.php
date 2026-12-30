@@ -19,8 +19,10 @@ final class DraftStages
         if ($quote?->result === OrderQuote::OPEN && $quote->draft_version === $draft->version) {
             return DraftStage::AwaitingYes;
         }
-        // Name, phone and address stay after an order; the products do not.
-        if (($draft->items ?? []) === [] && Order::query()->where($chat)->where('status', '!=', 'cancelled')->exists()) {
+        // Only the order made from the newest quote, which takes the customer's yes, counts. An order further back
+        // says nothing about what is being put together now. Name, phone and address stay after it; products do not.
+        if (($draft->items ?? []) === [] && $quote?->result === OrderQuote::ACCEPTED
+            && Order::query()->where($chat)->where('quote_id', $quote->id)->where('status', '!=', 'cancelled')->exists()) {
             return DraftStage::Ordered;
         }
 
