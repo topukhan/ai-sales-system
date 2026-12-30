@@ -93,7 +93,7 @@ Allowed addresses go into the existing `channels.config_json`. No widget table.
 ## 4. WhatsApp (R6)
 
 ### 4.1 Meta's rules
-Read on developers.facebook.com on 2026-12-30, through a tool that summarises pages. **Read each again at the start of its batch.**
+Read on developers.facebook.com on 2026-12-30, through a tool that summarises pages. **Read each again at the start of its batch.** Everything in the table and under "Not confirmed" is an assumption until then; no batch is accepted on an unchecked one.
 
 | Rule | Effect here |
 |---|---|
@@ -145,6 +145,11 @@ Tests first. 3–5 files each without tests; W4 has 6 small ones. Each batch: fu
 
 W6 may move before W5. **R5 ends here:** report, review, owner's test on a real page. It is complete without any A batch.
 
+**W1 passes only when:**
+1. With `source_unavailable` and `handoff_requested` in one round, in either order, the chat goes to a person and no quote is sent or left open to send.
+2. A summary whose delivery is `unknown` is not sent again by any automatic path (next turn, `quoteOrder`, unpriced product, retried turn); the merchant sees it and one manual resend works.
+3. Each of the two has a test that fails without its change; R4's tests stay green unchanged.
+
 ### WhatsApp
 | Batch | Files | Tests | Meets |
 |---|---|---|---|
@@ -182,15 +187,15 @@ Outside this plan, still open: AC-R3-06, AC-R4-10 and AC-R2-36 as release questi
 
 **No WhatsApp Business yet?** That blocks nothing now. The app on a phone is not needed. The account is made at Meta together with the app, and its test number is enough to begin.
 
-## 7. Open decisions for Topu
-1. **WhatsApp after 24 hours:** may we start without templates? Then nobody can write to a customer after a day of silence; you phone them. *Recommended: yes, start without.*
-2. **WhatsApp costs:** beyond 1,000 replies a month Meta charges the number's owner. Should each merchant pay Meta directly, with their own account? *Recommended: yes. It fits "merchants own their channels".*
-3. **WhatsApp number:** a new SIM only for this, or a number already in use? *Recommended: a new one.*
-4. **Pictures in the website chat:** may customers send them, for example a payment screenshot? *Recommended: not in the first version. They type the transaction number.*
-5. **How long a website visitor keeps their chat** in the same browser. *Recommended: 30 days.* On a shared computer the next person can see it, so the widget gets "End chat".
-6. **Website customer away:** a reply waits until they open the site again. The AI asks for the phone number when ordering. Is that enough at first? *Recommended: yes, no email or SMS.*
+## 7. Owner decisions (Topu, 2026-12-30: all as recommended)
+1. WhatsApp starts without templates; after 24 hours a person phones the customer (A6 is not built for now).
+2. Each merchant pays Meta directly, with their own account.
+3. WhatsApp uses a separate number that is not on WhatsApp (an unused SIM is enough; it need not be new).
+4. No picture upload in the website chat in the first version; the customer types the transaction number.
+5. A website visitor keeps the chat for 30 days; the widget has "End chat".
+6. A reply waits until the visitor opens the site again; no email or SMS.
 
-**For the Reviewer:** the amendment of ADR 0011 (§4.3); an `unknown` summary is not repeated automatically, so that customer may wait for a person.
+**For the Reviewer:** the amendment of ADR 0011 (§4.3, written in the ADR as proposed); an `unknown` summary is never resent automatically.
 
 ## 8. Risks
 | Risk | Answer |
