@@ -37,4 +37,4 @@ The deterministic part of v1 (which step, what is missing) is back, on the order
 `tests/Platform/DraftStageTest.php`.
 
 ## Independent review (2026-12-30, a fresh AI agent)
-Early payment, website totals and the stage: sound. False-claim refusal: partial; it also refuses some questions, negations and conditions (e.g. "Have we updated your order?"), which errs on the safe side and is not changed. Full run at `2022bc3`: 1243 platform tests on both databases and v1 166 passed. The model run is pending.
+Early payment, website totals and the stage: sound. False-claim refusal: partial; it also refuses some questions, negations and conditions (e.g. "Have we updated your order?"), which errs on the safe side and is not changed. Full run at `2022bc3`: 1243 platform tests on both databases and v1 166 passed. The model run is done: see R4_REPORT.md, run 2.

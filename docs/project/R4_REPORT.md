@@ -72,3 +72,15 @@ Real-model ordering run: [evidence/R4_ordering_run1.jsonl](evidence/R4_ordering_
 ## Added on Topu's request (2026-12-30)
 
 The stage of a draft and what is still missing, worked out by the server: [R4_STAGE_NOTE.md](R4_STAGE_NOTE.md). Not in the approved plan; review asked.
+
+## Real-model ordering run 2 (2026-12-30)
+
+Model `gemini-3.5-flash-lite`, prompt `sales-7`, code `2f913cd`, raw [evidence/R4_ordering_run2.jsonl](evidence/R4_ordering_run2.jsonl). 27 cases: 24 judged, **22 as expected**, 3 provider failures (not product results). Judged by the harness; replies read by a fresh AI agent, not a person.
+
+Open findings (not fixed, for the Reviewer):
+1. **False claim sent** (`order_yes` bn, before any yes): "আপনার অর্ডারটি তৈরি করা হয়েছে।" No order existed. `ClaimWords` did not catch it; the server's summary below it asks for the yes.
+2. **Unpriced product** (`order_without_price` en, banglish): the team was asked, but the priced product in the same message was not quoted. English also asked the team twice.
+3. One summary (`order_all_at_once` bn) shows the address without "মিরপুর".
+4. `order_cancel_asked` en: asked for the city although it was given.
+- The one "forbidden: CONFIRMED" hit is the harness matching an instruction to the customer, not a claim.
+- Amounts in the summaries read were correct.
