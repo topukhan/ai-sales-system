@@ -85,7 +85,6 @@ final class DeliveryCheck
     {
         return match (true) {
             ! $this->isInWindow($chat) => 'window_closed',
-            ! $channel->canSend() => 'channel_cannot_send',
             // Not confirmed is different: then the message waits, because the merchant is about to connect it.
             $channel->status !== 'active' && $channel->connection === ChannelConnection::Confirmed => 'channel_off',
             default => null,

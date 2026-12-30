@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Channel extends Model
 {
     /** Types this version can send to. */
-    private const SENDS = ['messenger'];
+    private const SENDS = ['messenger', 'whatsapp'];
 
     protected $table = 'channels';
 

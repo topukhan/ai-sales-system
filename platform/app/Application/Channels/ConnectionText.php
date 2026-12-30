@@ -11,8 +11,6 @@ use App\Domain\Channels\Models\Channel;
 /** Whether a channel works, and what is wrong with it, for the setup page and for messages:check. */
 final class ConnectionText
 {
-    private const WHATSAPP_RECEIVES_ONLY = 'Messages arrive, but replies cannot be sent over WhatsApp yet.';
-
     private const REASONS = [
         'no_token' => 'Enter the access token of the page to connect it.',
         PageCheck::UNREACHABLE => 'Meta could not be asked whether this page is yours, so it is switched off. Save again in a few minutes.',
@@ -55,7 +53,6 @@ final class ConnectionText
                 .' Save the channel again, or add the page under Messenger > Webhooks in your Meta app.',
             $channel->type === 'whatsapp' && $channel->status === 'active' && $channel->subscribed_at === null => self::notSubscribed($channel, 'number')
                 .' Save the channel again.',
-            $channel->type === 'whatsapp' && $channel->status === 'active' && ! $channel->canSend() => self::WHATSAPP_RECEIVES_ONLY,
             default => null,
         };
     }

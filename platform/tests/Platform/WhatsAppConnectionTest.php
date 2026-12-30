@@ -165,8 +165,7 @@ class WhatsAppConnectionTest extends ShopSetupTestCase
 
         $this->knowsNumber();
         $saved = $this->patchJson("{$this->shop}/channels/{$answer->json('id')}", ['name' => 'WA'])->assertOk();
-        // Sending does not exist yet, and the merchant is told.
-        $this->assertStringContainsString('cannot be sent over WhatsApp yet', $saved->json('problem'));
+        $this->assertNull($saved->json('problem'));
     }
 
     public function test_the_token_is_stored_encrypted_and_never_shown_or_logged(): void

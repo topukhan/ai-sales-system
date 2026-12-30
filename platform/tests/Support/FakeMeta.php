@@ -82,7 +82,13 @@ final class FakeMeta
     /** @return list<string> The text of every message we were asked to send, whatever the answer was. */
     public function texts(): array
     {
-        return array_map(static fn (array $request): string => $request['body']['message']['text'], $this->requests('/messages'));
+        return array_map(static fn (array $request): string => self::textOf($request['body']), $this->requests('/messages'));
+    }
+
+    /** @param  array<string, mixed>  $body  Of a message to Messenger or to WhatsApp. */
+    public static function textOf(array $body): string
+    {
+        return $body['message']['text'] ?? $body['text']['body'] ?? $body['interactive']['body']['text'];
     }
 
     /** Waits for something that another process does. */

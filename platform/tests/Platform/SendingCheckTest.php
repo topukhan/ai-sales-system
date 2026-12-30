@@ -99,18 +99,6 @@ class SendingCheckTest extends MessagingTestCase
         $this->assertSame([['skipped'], ['ai', 'waiting_merchant', 'auto_reply_off']], [$this->states(), $this->summary()]);
     }
 
-    public function test_a_channel_that_cannot_send_says_so(): void
-    {
-        $this->a['channel']->update(['type' => 'whatsapp']);
-        $payload = ['entry' => [['changes' => [['value' => ['metadata' => ['phone_number_id' => $this->page], 'messages' => [
-            ['id' => 'wamid.1', 'from' => '8801', 'timestamp' => (string) now()->timestamp, 'type' => 'text', 'text' => ['body' => 'Hello']],
-        ]]]]]]];
-        $this->webhook('whatsapp', $payload)->assertOk();
-        $this->timePasses();
-
-        $this->assertSame([[null, 'Not sent: this channel cannot send yet'], 'channel_cannot_send', []], [$this->labels(), $this->summary()[2], $this->meta->requests()]);
-    }
-
     public function test_a_retry_stops_when_the_page_is_switched_off(): void
     {
         $this->replyWaits();

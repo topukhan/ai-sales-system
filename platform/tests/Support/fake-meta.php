@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Tests\Support\FakeMeta;
+
 /*
  * A small HTTP server that behaves like the parts of Meta we use, and writes down every request. Used by FakeMeta.
  * Argument 1: its folder. It writes `port` and `requests`, and reads `pages`, `plan` and `released`.
@@ -10,6 +12,8 @@ declare(strict_types=1);
  * hold and a refusal with `hold` are answered once the file `released` exists.
  * It takes the message unless `do` is refuse. Without a plan it accepts.
  */
+
+require __DIR__.'/../../vendor/autoload.php';
 
 $folder = $argv[1];
 $server = stream_socket_server('tcp://127.0.0.1:0');
@@ -46,7 +50,8 @@ $answer = static function (array $request) use ($folder, $read, $respond, $error
     if (isset($page['secret']) && ($request['query']['appsecret_proof'] ?? '') !== hash_hmac('sha256', $request['token'], $page['secret'])) {
         return ['answer' => $error(400, 100, null, 'Invalid appsecret_proof')];
     }
-    if (isset($page['account'])) {
+    $isNumber = isset($page['account']) && in_array(strstr($request['path'], '/messages', true), $page['numbers'], true);
+    if (isset($page['account']) && ! $isNumber) {
         if ($request['path'] === "{$page['account']}/subscribed_apps") {
             return ['answer' => $page['can_subscribe'] ? $respond(200, ['success' => true]) : $error(403, 200)];
         }
@@ -59,10 +64,10 @@ $answer = static function (array $request) use ($folder, $read, $respond, $error
 
         return ['answer' => $respond(200, ['data' => $numbers] + ($to < count($page['numbers']) ? ['paging' => ['cursors' => ['after' => (string) $to], 'next' => 'more']] : []))];
     }
-    if ($request['path'] === 'me') {
+    if (! $isNumber && $request['path'] === 'me') {
         return ['answer' => $respond(200, ['id' => $page['page']])];
     }
-    if ($request['path'] !== "{$page['page']}/messages" && $request['path'] !== "{$page['page']}/subscribed_apps") {
+    if (! $isNumber && $request['path'] !== "{$page['page']}/messages" && $request['path'] !== "{$page['page']}/subscribed_apps") {
         return ['answer' => $error(400, 100, 33)];
     }
     if (str_ends_with($request['path'], '/subscribed_apps')) {
@@ -72,7 +77,9 @@ $answer = static function (array $request) use ($folder, $read, $respond, $error
     $plan = $read('plan');
     $step = array_shift($plan) ?? ['do' => 'accept'];
     file_put_contents("{$folder}/plan", json_encode($plan));
-    $accepted = $respond(200, ['recipient_id' => $request['body']['recipient']['id'], 'message_id' => $request['message_id']]);
+    $accepted = $respond(200, $isNumber
+        ? ['messaging_product' => 'whatsapp', 'messages' => [['id' => $request['message_id']]]]
+        : ['recipient_id' => $request['body']['recipient']['id'], 'message_id' => $request['message_id']]);
 
     return match ($step['do']) {
         'accept' => ['answer' => $accepted],
@@ -80,7 +87,7 @@ $answer = static function (array $request) use ($folder, $read, $respond, $error
         'hold' => ['answer' => $accepted, 'hold' => true],
         'hang' => [],
         'close' => ['dead' => true],
-        'refuse' => ['answer' => $error($step['status'], $step['code'], $step['subcode'], 'Refused: '.$request['body']['message']['text']), 'hold' => $step['hold'] ?? false],
+        'refuse' => ['answer' => $error($step['status'], $step['code'], $step['subcode'], 'Refused: '.FakeMeta::textOf($request['body'])), 'hold' => $step['hold'] ?? false],
         'say' => ['answer' => $respond($step['status'], $step['body'])],
     };
 };

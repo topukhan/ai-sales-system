@@ -6,8 +6,8 @@ namespace App\Application\Deliveries;
 
 use App\Application\Conversations\ChatLock;
 use App\Application\Messaging\WorkFailed;
-use App\Domain\Channels\Contracts\ChannelSender;
 use App\Domain\Channels\Enums\ChannelConnection;
+use App\Domain\Channels\Sending\ChannelSenders;
 use App\Domain\Channels\Sending\OutgoingMessage;
 use App\Domain\Channels\Sending\SendOutcome;
 use App\Domain\Conversations\Enums\DeliveryState;
@@ -29,7 +29,7 @@ final class DeliverySender
         private readonly DeliveryResults $results,
         private readonly DeliveryQueue $queue,
         private readonly ChannelHealth $health,
-        private readonly ChannelSender $channel,
+        private readonly ChannelSenders $senders,
     ) {}
 
     public function sendNext(int $conversationId): void
@@ -39,7 +39,7 @@ final class DeliverySender
             return;
         }
 
-        $result = $this->channel->send($message);
+        $result = $this->senders->for($delivery->channel->type)->send($message);
 
         if ($result->outcome === SendOutcome::NeedsReconnect) {
             $this->health->tokenRefused($delivery->channel, $result->code);

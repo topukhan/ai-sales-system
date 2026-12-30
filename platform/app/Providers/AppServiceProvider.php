@@ -15,6 +15,7 @@ use App\Domain\Catalog\Contracts\ProductSourceResolver;
 use App\Domain\Channels\Contracts\ChannelSender;
 use App\Domain\Channels\Contracts\NumberAccess;
 use App\Domain\Channels\Contracts\PageAccess;
+use App\Domain\Channels\Sending\ChannelSenders;
 use App\Domain\Channels\Web\WebsiteAddress;
 use App\Domain\Conversations\Contracts\TurnResponder;
 use App\Domain\Tenancy\Authorization\RoleScopeAuthorizer;
@@ -26,6 +27,7 @@ use App\Infrastructure\Catalog\ProductSourceAdapterResolver;
 use App\Infrastructure\Meta\MessengerSender;
 use App\Infrastructure\Meta\MetaPages;
 use App\Infrastructure\Meta\WhatsAppNumbers;
+use App\Infrastructure\Meta\WhatsAppSender;
 use App\Messenger\GraphMessengerClient;
 use App\Messenger\MessengerClient;
 use App\Models\User;
@@ -52,6 +54,10 @@ class AppServiceProvider extends ServiceProvider
             AutoReply::Ai => $app->make(SalesTurnResponder::class),
         });
         $this->app->bind(ChannelSender::class, MessengerSender::class);
+        $this->app->bind(ChannelSenders::class, fn ($app) => new ChannelSenders([
+            'messenger' => $app->make(ChannelSender::class),
+            'whatsapp' => $app->make(WhatsAppSender::class),
+        ]));
         $this->app->bind(PageAccess::class, MetaPages::class);
         $this->app->bind(NumberAccess::class, WhatsAppNumbers::class);
         $this->app->bind(WebsiteAddress::class, fn ($app) => new WebsiteAddress($app->environment('local', 'testing')));
