@@ -1,5 +1,7 @@
 # AI Sales System 🤖
 
+> **Two versions.** `main` holds v1; this page describes its Python prototype. v2, a multi-tenant Laravel platform, is being built in [platform/](platform/README.md) and is **not released**. State: [CURRENT_STATE.md](CURRENT_STATE.md).
+
 A configurable, channel-agnostic AI sales agent. One core, any channel —
 Messenger, website chat, or WhatsApp plug in through adapters; the product
 catalog plugs in the same way and is normalized to one internal format.

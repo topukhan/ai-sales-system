@@ -1,5 +1,8 @@
 # Messenger Adapter
 
+> **Historical (v1/M2).** v2 sends and receives differently. Current: [ADR 0010](../decisions/0010-sales-turn-tools-and-order-authority.md), [ADR 0011](../decisions/0011-reliable-inbound-and-outbound-messages.md), [R4_PLAN](../project/R4_PLAN.md).
+
+
 Status: IMPLEMENTED + TESTED locally 2026-12-25 (not deployed, no real
 secrets, Graph send faked in tests). WhatsApp later reuses the same contract
 (AGENTS.md rule 4: channels are adapters over one shared sales domain, never

@@ -1,5 +1,8 @@
 # Meta App Review readiness
 
+> **v1 only.** Written for the v1 app. It does not describe v2; see AC-R2-36 for v2.
+
+
 Last updated: 2026-12-25 (Asia/Dhaka)
 
 ## Purpose

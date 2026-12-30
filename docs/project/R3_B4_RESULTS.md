@@ -1,6 +1,6 @@
 # R3 / B4: language cases against a real model
 
-**Status:** run on 2026-12-29 by the Implementer, started by Topu. The Reviewer's authorization for B4 is asked for and not yet given. Checked once more by a fresh AI agent; **no human or Reviewer has checked it.**
+**Status:** **B4 accepted by the Reviewer on 2026-12-29** (run 3). R3 is not merged. Runs were started by Topu; readings were by a fresh AI agent, **no human has checked them.**
 
 ## Verdict
 

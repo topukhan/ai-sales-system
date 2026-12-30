@@ -1,5 +1,8 @@
 # Secrets and tenancy
 
+> **Historical (v1/M2).** In v2 there is no platform AI key: every shop saves its own. Current: [ADR 0010](../decisions/0010-sales-turn-tools-and-order-authority.md), [ADR 0011](../decisions/0011-reliable-inbound-and-outbound-messages.md), [R4_PLAN](../project/R4_PLAN.md).
+
+
 Rule: a secret belongs to whoever owns it. Platform secrets live in server
 env; merchant secrets live in the database, encrypted, entered by the
 merchant in their own dashboard. Merchants never touch env.

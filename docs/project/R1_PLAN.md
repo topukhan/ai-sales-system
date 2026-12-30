@@ -1,6 +1,6 @@
 # R1 Plan — Foundation and Setup
 
-- **Date:** 2026-12-28. **Status:** in progress. Reviewer authorized R1 on 2026-12-28 (foundation only).
+- **Date:** 2026-12-28. **Status:** done; approved by the Reviewer with conditions on 2026-12-28 ([report](R1_REPORT.md)), in `v2`. AC-R1-05 stays outstanding.
 - **Done when:** `AC-R1-01` to `AC-R1-14` in [V2_ACCEPTANCE_CRITERIA.md](../engineering/V2_ACCEPTANCE_CRITERIA.md) each have a named passing test on MySQL 8.4 and MariaDB 10.11.
 - **Out of scope:** message sending, AI behaviour, order behaviour, deploy. Existing code for these is renamed, not improved. Channel credentials are only stored.
 

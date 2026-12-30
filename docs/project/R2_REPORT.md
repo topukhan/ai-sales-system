@@ -1,5 +1,8 @@
 # R2 Report — Messenger In and Out
 
+**Status (2026-12-30):** approved by the Reviewer with conditions; in `v2` (`e9f5e0d`). Not in `main`. AC-R2-36 is open. The text below is the report as written.
+
+
 Code: branch `r2/messenger-delivery`, commits `00679aa` (B1), `d53e5c8` (B2), `8ce8960` (B3), `74821a6` (decision on AC-R2-35), and `07d7a15` (type check). Plan: [R2_PLAN.md](R2_PLAN.md).
 The commit message of `8ce8960` says "unfinished". It was saved while the last checks ran; its code is complete.
 

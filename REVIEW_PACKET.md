@@ -1,52 +1,42 @@
-# Review Packet — R2: Messenger in and out
+# Review Packet — R4: orders and payments in chat
 
 ## 1. Objective
-A Messenger message is never lost, gets one answer, and the merchant sees what happened to it, also when the queue, the database, a worker or Meta fails.
+A customer orders by chat, the server states every amount, a person approves.
 
 ## 2. Business Context
-Topu's decisions Q1–Q8. Nothing automatic reaches a customer unless switched on. Topu tests B1 and B2 on `test-sales` with a real page.
+Topu's order decisions ([R4_PLAN §8](docs/project/R4_PLAN.md)). Topu accepted the ten choices of the [report](docs/project/R4_REPORT.md); in website chats the customer must confirm before a total counts as seen.
 
 ## 3. Requirements
-`AC-R2-01` to `AC-R2-35` in [V2_ACCEPTANCE_CRITERIA.md](docs/engineering/V2_ACCEPTANCE_CRITERIA.md), [ADR 0011](docs/decisions/0011-reliable-inbound-and-outbound-messages.md), [R2 plan](docs/project/R2_PLAN.md).
+`AC-R4-01` to `AC-R4-31` in [V2_ACCEPTANCE_CRITERIA.md](docs/engineering/V2_ACCEPTANCE_CRITERIA.md), [R4_PLAN.md](docs/project/R4_PLAN.md), [ADR 0009](docs/decisions/0009-orders-identity-payments-and-external-sync.md), [ADR 0010](docs/decisions/0010-sales-turn-tools-and-order-authority.md).
 
 ## 4. Proposed Changes
-| Commit | Content |
-|---|---|
-| `07d7a15` | Strict TypeScript check required in CI |
-| `00679aa` | B1: encrypted events, jobs by ID, sweep every minute, one reply per turn, erasure |
-| `d53e5c8` | B2: outbox, Messenger sending, echoes and reports, 24-hour window, page ownership |
-| `8ce8960` | B3: handoff notice and apology, heartbeats, rights read again under the lock, freed chats, inbox |
-| `74821a6` | Reviewer's decision: nothing automatic leaves while automatic replies are off |
+Branch `r4/chat-orders`, code `c4801ae`, batches B1–B9 and the fixes listed in [R4_REPORT.md](docs/project/R4_REPORT.md).
 
 ## 5. Affected Modules
-Messaging and Deliveries (new), Conversations, Channels, Setup, Tenancy (freed chats), Audit, Infrastructure/Meta (new), migrations, CI. Orders and payments: not changed.
+Orders, AI tools and replies, Conversations, merchant routes and screens, one new migration (`2026_12_29_000004`).
 
 ## 6. Architectural Implications
-The database is the record, the queue only makes it faster. One `Outbox` creates every message that leaves. Lock order: tenant, identity, chat, delivery.
+The AI proposes, order services execute, the server writes every amount. No change in the turn or tool core (AC-R4-31).
 
 ## 7. Risks
-High-risk area (customer messages, tokens), so independent review is required. The largest risk: Meta behaves differently from the stand-in. Unknown answers are shown and never repeated.
+High (orders and payments). Meta's quick replies and picture hosts are assumptions. A model can take or miss a yes.
 
 ## 8. Research References
-Meta's documentation, listed in the [R2 plan](docs/project/R2_PLAN.md). Read through search results only.
+R4_PLAN §10: Meta's rules are known only from search results.
 
 ## 9. Test Strategy
-Public entry points, real processes that are killed at each step, two processes for same-moment cases, and protections removed to see the tests fail.
+Public entry points, same-moment tests with two processes, stand-ins for Meta and Gemini, an opt-in real-model run.
 
 ## 10. Implementation Evidence
-- **Implemented / tests written:** yes, all 35 criteria.
-- **Tests executed and passed:** v2 527/527 on MySQL 8.4 and MariaDB 10.11, v1 166/166, `validate.py`, `test_validator.py`.
-- **Tests failed:** none.
-- **Not tested:** real Meta, Gemini, WhatsApp, SMTP. B3 on PHP 8.4 and MariaDB 11.8.
-- **Independently reviewed:** conditionally approved on 2026-12-29; the four decisions are applied, a second look is asked for. **Deployed:** No. `bfb4453` (B1, B2) is installed for a test on `test-sales`.
+- **Implemented / tests written:** yes.
+- **Tests executed and passed:** platform 1242 on MySQL 8.4 and MariaDB 10.11, v1 166/166, type check (at `c4801ae`).
+- **Real model:** 15 of 27 ordering cases judged (12 expected, 3 not), 12 stopped by the provider's limit. [Raw results](docs/project/evidence/R4_ordering_run1.jsonl).
+- **Not tested:** real Facebook page, WhatsApp, `npm run build` locally.
+- **Independently reviewed:** by fresh AI agents, not a person. The second review found three of the seven fixes partial; fixed in `c4801ae`, not reviewed again. **Deployed:** No.
 
 ## 11. Open Questions
-None. The four decisions of the Reviewer are in the [R2 report](docs/project/R2_REPORT.md).
+The Reviewer's conditions: complete the ordering run; independent review of the seven fixes after the corrections.
 
 ## 12. Required Approvals
-- **Reviewer:** R2 after the corrections, and merging `r2/messenger-delivery` to `v2` (not to `main`).
-- **Topu:** the choices in the report, none blocks the review. Merge to `main` and deploy stay unauthorized.
-
-## R4 built, waiting for review (2026-12-30)
-
-Branch `r4/chat-orders`, code `731d79b`. Evidence, open points and choices to confirm: [R4_REPORT.md](docs/project/R4_REPORT.md). Next: Reviewer verdict, then a real-page test on `test-sales`. No merge or production without authorization.
+- **Reviewer:** conditionally approved; confirms the conditions.
+- **Topu:** merge to `v2` or `main` and any deploy are not authorized.

@@ -1,5 +1,8 @@
 # Context Engineering — conversation & order state
 
+> **Historical (v1/M2).** v2 has no conversation modes or order slots. Current: [ADR 0010](../decisions/0010-sales-turn-tools-and-order-authority.md), [ADR 0011](../decisions/0011-reliable-inbound-and-outbound-messages.md), [R4_PLAN](../project/R4_PLAN.md).
+
+
 Revised reviewer spec, 2026-12-26. This document is the contract for
 conversation context. Code that disagrees with it is a bug; change the
 document first, with reviewer discussion, then change the code.

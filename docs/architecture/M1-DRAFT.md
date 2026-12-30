@@ -1,4 +1,7 @@
 # M1 Architecture Draft (for Topu decision, 2026-12-25)
+
+> **Historical (v1/M2).** A draft from before the build. Current: [ADR 0010](../decisions/0010-sales-turn-tools-and-order-authority.md), [ADR 0011](../decisions/0011-reliable-inbound-and-outbound-messages.md), [R4_PLAN](../project/R4_PLAN.md).
+
 Status: DRAFT. No stack selected, no product code started.
 
 ## Recommendation (Muse reasoning)

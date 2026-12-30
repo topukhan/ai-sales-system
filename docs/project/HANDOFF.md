@@ -344,3 +344,11 @@ pending guarded. Tests 164/164. Parent: deploy, retest live 4th.
 ## R4 built, waiting for review (2026-12-30)
 
 Branch `r4/chat-orders`, code `731d79b`. Evidence, open points and choices to confirm: [R4_REPORT.md](R4_REPORT.md). Next: Reviewer verdict, then a real-page test on `test-sales`. No merge or production without authorization.
+
+## 2026-12-30: R4 conditionally approved, conditions open
+- Reviewer: conditional approval of `731d79b`. Conditions: real-model ordering validation (no real orders, outputs recorded), independent review of the seven fixes, the owner's ten choices.
+- Topu accepted the choices. Website chats: the customer must confirm before a total counts as seen (not in `731d79b`).
+- Second review: three of the seven fixes partial; being fixed.
+- Ordering run 1 (`gemini-3.5-flash-lite`): 15 of 27 judged, 12 expected, 3 not; 12 stopped by the provider's limit. [evidence/R4_ordering_run1.jsonl](evidence/R4_ordering_run1.jsonl). Complete it later.
+- Stale documents updated. INTENT.md not edited (needs the owner's approval).
+- Nothing merged, nothing deployed, no real page. AC-R2-36 open.

@@ -3,7 +3,7 @@
 - **Milestone:** `M1 — Domain & Architecture Foundation` (**Batch B5 — Channel Integration & Shared Core Flows**)
 - **Accepted Foundations (Kept Intact):** [ADR 0006](../decisions/0006-tenancy-hierarchy-and-scoped-access.md), [ADR 0007](../decisions/0007-conversation-handoff-and-ai-safeguards.md), [ADR 0008](../decisions/0008-policy-grounding-and-ai-tool-boundaries.md), [ADR 0009](../decisions/0009-orders-identity-payments-and-external-sync.md)
 
-> **Amended 2026-12-28.** The conversation turn, order creation and sending follow [ADR 0010](../decisions/0010-sales-turn-tools-and-order-authority.md) and [ADR 0011](../decisions/0011-reliable-inbound-and-outbound-messages.md). Flows A and B below are updated; the diagram shows the M2 shape and is replaced when R2 and R3 are built.
+> **Updated 2026-12-30.** Turn, orders and sending follow [ADR 0010](../decisions/0010-sales-turn-tools-and-order-authority.md), [ADR 0011](../decisions/0011-reliable-inbound-and-outbound-messages.md) and [R4_PLAN](../project/R4_PLAN.md). Messenger is built in v2; the website widget (R5) and WhatsApp sending (R6) are not. The table below is the M1 design for all three channels.
 
 ## 1. Thin Channel Adapters -> One Shared Sales Core
 Website Widget, Facebook Messenger, and WhatsApp Business Cloud API **contain zero sales, pricing, policy, handoff, or order rules**. Each adapter handles only auth/signature verification, server-side `(tenant_id, shop_id, channel_id)` resolution, idempotency extraction, DTO normalization (`InboundChannelMessageDTO`), and outbound transport delivery (`OutboundChannelAdapter`).
@@ -20,37 +20,30 @@ Website Widget, Facebook Messenger, and WhatsApp Business Cloud API **contain ze
 
 ```mermaid
 sequenceDiagram
-    participant CH as Channel Adapter (Web / Messenger / WA)
-    participant ING as Queued Ingestion + Dedup
-    participant ORCH as SalesConversationOrchestrator
-    participant AI as AiGatewayContract (Worker)
-    participant DB as MySQL 8.x (lockForUpdate)
+    participant CH as Messenger
+    participant ING as Webhook + record
+    participant T as Turn (queued job)
+    participant AI as Merchant's AI
+    participant DB as Database
+    participant OUT as Outbox
 
-    CH->>ING: Verify auth/HMAC -> resolve (tenant,shop,channel)
-    ING->>DB: Tx insert webhook_events/message (unique dedup key)
-    ING-->>CH: Fast 200 / 202 (zero sync LLM or Graph I/O)
-    ING->>ORCH: Dispatch TenantAwareJob (JobTenantContext + finally clear)
-    ORCH->>DB: Check handling_mode (ADR 0007)
-    alt handling_mode == HUMAN
-        ORCH->>DB: Audit ai.reply_blocked_human (0 AI calls)
-    else handling_mode == AI
-        ORCH->>AI: Grounded Policy/Catalog snapshot + allowlisted tools (ADR 0008)
-        AI-->>ORCH: Validated reply / draft / handoff proposal
-        ORCH->>DB: lockForUpdate recheck (handling_mode==AI & !=CLOSED)
-        alt Takeover or Closed occurred in flight
-            ORCH->>DB: Mark SKIPPED_HUMAN_TAKEOVER/CLOSED + audit (0 send)
-        else Still AI & Open
-            ORCH->>DB: Persist assistant reply
-            ORCH->>CH: Queue OutboundChannelAdapter send (24h window guard)
-        end
-    end
+    CH->>ING: Signed webhook
+    ING->>DB: Store event once, encrypted
+    ING-->>CH: Fast answer
+    ING->>T: Queue (a sweep every minute catches what is lost)
+    T->>AI: Chat, shop facts, allowed tools (only while the chat is with the AI)
+    AI-->>T: Tool calls and reply
+    T->>DB: Check the chat again under lock
+    T->>OUT: Server-written or checked reply
+    OUT->>CH: Send; an unclear result is never repeated by itself
 ```
 
-### Flow A — Order, Payment Proof & Cancel-Only (`ADR 0009`)
-1. Customer accepts the server's sent quote on any channel (ADR 0010 §3) -> `OrderService` revalidates availability (`D1`/`P06`) & `bcmath` totals, normalizes phone (`P05`), creates `Order(PENDING)` (duplicate tenant phone sets `duplicate_phone_warning=true`, never rejects), and links order timeline to conversation.
-2. Customer sends payment screenshot/trx ID -> `submitPaymentProof` creates `OrderPaymentSubmission(SUBMITTED)` (`P04`); `Order.status` stays `PENDING`, `advance_paid` unchanged.
-3. Authorized `Owner`/`Admin` verifies payment under `lockForUpdate` (`Staff` `403`) -> updates `advance_paid`/`due_amount`/`cod_collectible`; approval `PENDING -> CONFIRMED` is a separate step by a person and does not wait for payment (amended 2026-12-28).
-4. Cancel (`P07`) transitions to terminal `CANCELLED` (zero `DELETE` route, `405`), clears active conversation order slots, and sets post-cancel slot boundary.
+### Flow A — Order, Payment Claim & Cancel-Only (v2, R4)
+1. The customer's details go into the draft of the chat. The server writes the quote with Confirm and Change.
+2. A button or a typed yes: the server checks everything again and creates one `PENDING` order. A repeated phone only warns (`P05`).
+3. "I paid" or a picture is saved as a claim (`P04`). Only Owner or Admin records the amount that arrived.
+4. A person approves. Payment is not a condition; an amount that is not set, or a total the customer did not get, is (R4_PLAN §3a).
+5. Cancel is terminal; orders are never deleted (`P07`).
 
 ### Flow B — Handoff & `P03` Timeout Scheduler (`ADR 0007`)
 1. One unknown question goes to the merchant and the AI continues (amended 2026-12-28). Missing/ambiguous refund policy (`P01`/`ADR 0008`), complaint, or human request transitions `AI -> HUMAN`, creates `HandoffEpisode(timeout_at)`, and surfaces D3 indicators in scoped inbox (`Owner`/`Admin`/`Staff` in-scope only).

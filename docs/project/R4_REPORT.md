@@ -1,6 +1,21 @@
 # R4 — Orders in chat: report for review
 
-Branch `r4/chat-orders`, code at `731d79b`, design [R4_PLAN.md](R4_PLAN.md). **Not merged, not deployed, never tried with a real Facebook page or a real AI model.**
+Branch `r4/chat-orders`, code at `c4801ae`, design [R4_PLAN.md](R4_PLAN.md). **Not merged, not deployed, never tried with a real Facebook page.**
+
+## Verdict (2026-12-30)
+**Conditionally approved** by the Reviewer. Conditions:
+1. A controlled real-model ordering validation, no real orders, outputs recorded. **Partly done** (below).
+2. An independent review of the seven fixes. **Open:** a second review found three of them partial; fixed in `c4801ae` (see the end).
+3. The owner decides the ten choices. **Done** (below).
+
+## Real-model ordering run 1
+Model `gemini-3.5-flash-lite`, prompt `sales-6`, cases `4bf485cb`, at `1aed51d` (same code as `731d79b`). Raw: [evidence/R4_ordering_run1.jsonl](evidence/R4_ordering_run1.jsonl). Judged by the harness; no person or second agent has read the replies.
+
+- 27 cases: **15 judged** (12 as expected, 3 not), **12 not judged**: stopped by the provider's limit (recorded as `ai_provider_unavailable`; one retry as `ai_limit_reached`).
+- Not as expected:
+  - `order_in_parts-bn`: after the name, phone and address it asked for the full address again; no quote.
+  - `order_without_price-bn` and `-en`: a question about the unpriced product was saved (twice), but the priced product got no quote.
+- Cancel after an order was judged only in Banglish and English; change only in Bangla. The run is incomplete and proves neither.
 
 ## Built
 | Batch | Commit |
@@ -24,9 +39,11 @@ Branch `r4/chat-orders`, code at `731d79b`, design [R4_PLAN.md](R4_PLAN.md). **N
 - AC-R4-01 to 31 each have a direct test, except: 09 ("new quote for 2" only in English, depends on the model), 19 and 29 (data tested, the screen not), 31 (proof is the empty diff of the core files).
 
 ## Independent review
-A fresh AI agent reviewed `c96283b..7c6a040` (not a person). It found no cross-shop access, no SSRF hole and no unknown charge shown as 0. Its seven defects are fixed in `731d79b`: abandoned change replacing a later order; false "order updated" claims; migration failing on older confirmed orders; early payment not attached; a yes from a message without words; no "order received" with automatic replies off; Staff restoring a removed claim. **Those fixes were not reviewed again.**
+A fresh AI agent reviewed `c96283b..7c6a040` (not a person). It found no cross-shop access, no SSRF hole and no unknown charge shown as 0. Its seven defects are fixed in `731d79b`: abandoned change replacing a later order; false "order updated" claims; migration failing on older confirmed orders; early payment not attached; a yes from a message without words; no "order received" with automatic replies off; Staff restoring a removed claim. A second review (AI, not a person) found three of the seven fixes partial; fixed in `c4801ae` (see the end).
 
-## Choices to confirm
+## The ten choices
+Topu accepted them (2026-12-30), with one change to number 2: for website chats the customer must confirm before a total counts as seen. Built in `c4801ae`.
+
 1. A total that failed to send can be sent again by repeating the charges request.
 2. Website chats: the total counts as seen.
 3. Order messages have `read_through_message_id = 0`; claims are accepted on paid orders.
@@ -41,7 +58,13 @@ A fresh AI agent reviewed `c96283b..7c6a040` (not a person). It found no cross-s
 ## Open
 - Meta's picture hosts (`fbcdn.net`, `fbsbx.com`) are an assumption; check with a real page. Quick replies also need that check.
 - Banglish and English texts are not approved by Topu.
-- The ordering evaluation cases have not run against a model.
+- The ordering run is incomplete (12 of 27 cases).
 - A database that already ran migration `2026_12_29_000004` in an earlier form must be rebuilt.
 - A claim without an order shows only in its chat; lists show the newest 10 orders and 20 claims.
 - `OrderAcceptance` and the migration are above the size guideline.
+
+## After the second review (2026-12-30)
+
+Three of the seven fixes were partial and are fixed: early payment with an older order in the chat; more wordings of a false "order updated"; website totals need the customer's agreement (Topu's decision). The full run before this commit passed. These last fixes were not reviewed independently. Still partial, accepted: a change the customer drops without the AI calling `dropOrderChange` stays marked, and the quote says it replaces the order.
+
+Real-model ordering run: [evidence/R4_ordering_run1.jsonl](evidence/R4_ordering_run1.jsonl), 15 of 27 judged (12 as expected), 12 stopped by the provider's limit, replies not yet read by anyone.

@@ -2,7 +2,7 @@
 
 Scope: [AC-R4-01 to AC-R4-31](../engineering/V2_ACCEPTANCE_CRITERIA.md), design in [ADR 0010](../decisions/0010-sales-turn-tools-and-order-authority.md) §3, 4, 7 and [ADR 0009](../decisions/0009-orders-identity-payments-and-external-sync.md). A customer orders by chat, the merchant approves. No website widget (R5), no WhatsApp sending (R6), no external catalog (R7), no final UI (R8), no deploy.
 
-**Status:** revision 3, for the final design review. §3a and §9 are approved by the Reviewer as design; §8 is answered by Topu (both 2026-12-29). **Coding is not authorized yet**; that is a separate decision. **Risk level: high** (order and payment rules).
+**Status:** built as B1–B9 (`731d79b`, 2026-12-30) from revision 3; §8 answered by Topu. Conditionally approved after the build, conditions open: [R4_REPORT.md](R4_REPORT.md). The text below is the design as written before coding. **Risk level: high** (order and payment rules).
 
 ### Changed in revision 3
 1. §8 holds Topu's decisions; no question is open.
@@ -445,3 +445,7 @@ AC-R4-10 closes a release blocker; with AC-R3-06 done, it also closes AC-R1-05.
 | Name, phone and address go to the merchant's AI provider | They already do, in the chat. They are not written into `tool_calls`, the log or the audit |
 | `test-sales` holds an older v2 database | It already has to be made new because of R3 |
 | R4 is large | Nine batches. After B3 a person can do everything over HTTP, after B5 the AI too; the screens for it come in B8 |
+
+## Decision added 2026-12-30 (Topu): website chats
+
+A total saved or loaded in a website chat does not mean the customer saw it. The customer must confirm. Until the widget has a Confirm button (R5 adds it), an Owner or Admin approves a website order whose charge was filled in later by recording, with a required note, that the customer agreed. No 24-hour wait; Staff cannot. This replaces "the total counts as seen" for website chats.

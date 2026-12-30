@@ -1,5 +1,8 @@
 # Queue & Async AI Reply — design (not implemented)
 
+> **Historical (v1/M2).** v2 answers from queued jobs. Current: [ADR 0010](../decisions/0010-sales-turn-tools-and-order-authority.md), [ADR 0011](../decisions/0011-reliable-inbound-and-outbound-messages.md), [R4_PLAN](../project/R4_PLAN.md).
+
+
 Status 2026-12-25: queue config exists (database driver default,
 `failed_jobs` database-uuids), but no job classes; AI reply is synchronous
 in the widget message request. Verified by code read + IndependentRetestTest

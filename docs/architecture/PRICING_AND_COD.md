@@ -1,5 +1,8 @@
 # Pricing and COD Design
 
+> **Historical (v1/M2).** In v2 an unknown charge is "not set" and there is no AI waiving. Current: [ADR 0010](../decisions/0010-sales-turn-tools-and-order-authority.md), [ADR 0011](../decisions/0011-reliable-inbound-and-outbound-messages.md), [R4_PLAN](../project/R4_PLAN.md).
+
+
 Owner decision (Topu + reviewer agreed, 2026-12-25). Implemented
 2026-12-25 (migration 000007, PricingController + zones, order amount
 snapshot, dashboard Pricing section; AvailabilityPricingTest). Partial

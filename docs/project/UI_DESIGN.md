@@ -1,5 +1,8 @@
 # UI Design — Merchant Dashboard & Auth
 
+> **v1 only.** This describes the v1 dashboard. The v2 screens are redesigned in R8.
+
+
 Reviewer spec for the current UI. Implemented in
 `platform/resources/css/app.css`, `platform/resources/js/components/Dashboard.vue`,
 `platform/resources/js/components/AuthForm.vue`. Section components (Inbox, Orders,

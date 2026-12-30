@@ -1,5 +1,16 @@
 # v2 Test on `test-sales` — Steps for the Server
 
+> **These steps install the R2 test only** (Messenger without AI answers or orders). They do not install R3 or R4.
+>
+> **R4 would additionally need:**
+> - A package built from the chosen R4 commit: the `v2-test-package` workflow runs only on `r2/messenger-delivery`.
+> - A new empty database (section D, `migrate:fresh`): R3 and R4 changed the tables.
+> - `AUTO_REPLY=ai`, each shop's own Gemini key saved on its setup page, and outbound HTTPS to Gemini. `AI_TURN_SECONDS` is in `.env.example`.
+> - For payment pictures: outbound HTTPS to `fbcdn.net` and `fbsbx.com` (an assumption to check), and writable `platform/storage`. Section D moves `platform` aside, so saved pictures do not come along.
+> - Payment accounts and charges set in the shop's setup.
+> - Topu's word before it is done. Not rehearsed.
+
+
 **Decided by Topu on 2026-12-28:** v2 is tested on `test-sales.topukhan.pro.bd` itself on 2026-12-29. No new subdomain and no DNS change. Topu may connect the existing Page after signing up. This replaces two conditions of the Reviewer (separate subdomain, separate test Page). The others stay: only after R2 batch B2, new empty database, own credentials, no real customers or payments, `main` and `sales` untouched, easy to undo. It is not the approval of R2, not a release and not a cutover.
 
 **How:** v2 gets its own folder, database and `.env`. Only nginx is switched. The v1 test installation in `ai-sales-staging` and its database `ai_sales_staging` stay complete, so going back is one file. **Never point v2 at v1's database and never copy v2 over v1's folder.** Only the commit named in Notion LATEST is installed. Never write a token, password or `.env` value into Notion, GitHub or a chat.
