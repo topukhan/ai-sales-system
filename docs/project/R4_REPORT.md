@@ -115,3 +115,7 @@ Recorded residuals, not blocking:
 - Whether a typed message means yes rests on the model and `stopsYes`.
 - The claim filter is a word list (accepted by the Reviewer).
 - Findings 3 and 4 of model run 2.
+
+## Closed
+
+The Reviewer closed R4 (PASS, residuals accepted) on 2026-12-30. Residual owners: [R5_INTEGRATION_PREP.md](R5_INTEGRATION_PREP.md).
