@@ -87,8 +87,8 @@ Load that makes the one-minute sweeper slow, a channel that offers its own idemp
 ## Proposed amendment (2026-12-30, for WhatsApp; not approved)
 WhatsApp answers a send with "accepted" and may report "failed" later. For a channel that does this:
 This is an exception to §3 "never moves a delivery backwards", for such a channel only:
-- `SENT` (accepted only) or `UNKNOWN` may become `FAILED_PERMANENT` on the channel's own "failed" report for that message.
-- After that report, a late `sent` does not undo the failure; `delivered` or `read` still wins, being proof.
+- `SENDING`, `SENT` (accepted only) or `UNKNOWN` may become `FAILED_PERMANENT` on the channel's own "failed" report for that message.
+- After that report, neither a late `sent` report nor the late answer to our own send request undoes the failure; `delivered` or `read` still wins, being proof.
 - `DELIVERED` and `READ` never go back.
 - The chat is marked waiting for the merchant (`delivery_failed`); nothing is resent automatically.
 - Messenger and website are unchanged.

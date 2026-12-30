@@ -136,7 +136,7 @@ Tests first. 3–5 files each without tests; W4 has 6 small ones. Each batch: fu
 ### Website
 | Batch | Files | Tests | Meets |
 |---|---|---|---|
-| **W1 R4 residuals** | `AssistantLoop`, `OrderQuotes`, `OrderReplies`, `TurnCommit` | Handoff and catalog outage in one round, in both orders: first shown to fail, then the handoff wins and no quote goes out. Unknown summary: not repeated by the next turn or `quoteOrder`; the merchant is told; a person can send it again | Residuals 2, 3 |
+| **W1 R4 residuals** | `AssistantLoop`, `OrderQuotes`, `OrderReplies`, one rule for the waiting reason used by `TurnCommit`, `AiOutage`, `ConversationTurns`, `Handoffs`, `QuestionAnswers` (two commits if above 5 files) | Handoff and catalog outage in one round, in both orders: first shown to fail, then the handoff wins and no quote goes out. Unknown summary: not repeated by the next turn or `quoteOrder`; the merchant is told; a person can send it again | Residuals 2, 3 |
 | **W2 Entrance** | migration, `WebsiteAddress` (origin rules), `ResolveWidget` (origin, channel, headers), `WidgetSessions`, routes with limits | v1's origin and abuse cases; wrong origin, off, expired and foreign token: nothing written; one visitor or address floods, another shop still works; proxy | AC-R5-02, 05 |
 | **W3 Messages** | `WidgetController`, `WidgetInbox` (in), `WidgetMessages` (out, seen), `DeliveryCheck`, `DeliveryText` | AC-R4-01 from the public endpoints with the AI turn; same message twice and at the same moment; lost answer, reload; takeover before the fetch; closed chat; queue down | AC-R5-01, 03, server part of 04 |
 | **W4 Confirm the total** | `TotalButton`, `TotalAgreement`, `OrderMessages`, `CustomerConversations`, `OrderApproval` with `OrderView` | Press, then approval; no press: `422`; old total, other chat, other shop, cancelled order; press twice; press and cancel at the same moment; Staff may approve after a press; Messenger unchanged | Owner decision of 2026-12-30 |
@@ -147,7 +147,8 @@ W6 may move before W5. **R5 ends here:** report, review, owner's test on a real 
 
 **W1 passes only when:**
 1. With `source_unavailable` and `handoff_requested` in one round, in either order, the chat goes to a person and no quote is sent or left open to send.
-2. A summary whose delivery is `unknown` is not sent again by the AI's side alone (next turn, `quoteOrder`, unpriced product, retried turn), and the next turn does not wipe the `delivery_unknown` mark (`TurnCommit`). Two resends stay: a member's, and the one that answers the customer's own typed yes (`OrderAcceptance`, R4 behaviour that `OldQuoteTest` needs).
+2. A summary whose delivery is `unknown` is not sent again by the AI's side alone (next turn, `quoteOrder`, unpriced product, retried turn). It goes again only for a person's act: a member's send, or the customer's own yes, typed (also with a question or "but"; sent by `OrderReplies`, so the new guard lets a yes of this turn through) or pressed on an older Confirm button (`OrderAcceptance`).
+2a. The chat keeps `delivery_unknown` until a member writes or sends, or proof of delivery arrives. It wins over every other waiting reason, `question_open` too (the question stays in its own list). One rule in one place; no caller overwrites or clears it.
 3. Each of the two has a test that fails without its change; R4's tests stay green unchanged.
 
 ### WhatsApp
@@ -229,7 +230,8 @@ Outside this plan, still open: AC-R3-06, AC-R4-10 and AC-R2-36 as release questi
 |---|---|---|
 | 1 | Outage, then handoff, in one round after `quoteOrder`; and the other order | chat with a person; summaries sent 0, left to send 0; orders 0 |
 | 2 | Summary `unknown`, then next turn, `quoteOrder`, unpriced product, retried turn | new summaries 0 in each; chat still marked `delivery_unknown` |
-| 2b | Summary `unknown`, then a typed yes | summary sent once more, orders 0 until the next yes |
+| 2b | Summary `unknown`, then a typed yes; a yes with a question; an older Confirm pressed | summary sent once more each, orders 0 until the next yes |
+| 2c | Summary `unknown`, then each of: unpriced product, AI outage, handoff, question answered, ordinary turn | reason stays `delivery_unknown` in all five; cleared by a member's message and by proof |
 | 3 | Same, then a member sends it once | summaries sent exactly 1 more |
 | 4 | R4 suites unchanged, both databases, v1, types | all pass |
 
