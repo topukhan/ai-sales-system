@@ -245,4 +245,16 @@ class ChatOrderTest extends ChatOrderTestCase
         $this->assertSame('large_order', $this->chat()['conversation']['handoff_reason']);
         $this->assertSame(0, OrderQuote::query()->count());
     }
+
+    public function test_a_summary_that_never_went_out_is_quoted_again_beside_an_unpriced_product(): void
+    {
+        $free = $this->product('Unpriced Cap', '0');
+        $this->says2('I want it', [[$this->item(), ...$this->details()], [['quoteOrder']]]);
+        OrderQuote::query()->sole()->update(['message_id' => null]);
+        $sent = count($this->meta->texts());
+
+        $this->says2('and the cap', [[$this->item((int) $free->id)]], 'I have asked about the price of the cap.');
+
+        $this->assertStringContainsString('Prod msg:', implode('', array_slice($this->meta->texts(), $sent)));
+    }
 }

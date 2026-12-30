@@ -29,6 +29,8 @@ class FalseChangeClaimTest extends TestCase
             'Apnar order ta toiri hoyeche.', 'Apnar order ready kora hoyeche.', 'Your order has been made.', 'I have prepared your order.',
             'আপনার অর্ডার তৈরি করে দিয়েছি।', 'আপনার অর্ডার রেডি।', 'Apnar order toiri kore diyechi.', 'Apnar order ready.',
             "I've created an order for you.", 'Your order is all set.', 'Your order is now ready.',
+            'Your order number 12 is ready.', 'Order ready.', 'Your order was ready.', 'Your order is complete.', 'Your order is registered.',
+            'Apnar order ta ready ache.', 'আপনার অর্ডার রেডি আছে।', 'আপনার অর্ডার করা হয়েছে।', 'অর্ডার করে দিয়েছি।',
         ];
 
         return array_combine($sentences, array_map(static fn (string $text): array => [$text], $sentences));
@@ -56,7 +58,8 @@ class FalseChangeClaimTest extends TestCase
             'Apnar order e change kora hoyni.', 'Apnar order update hoye gese ki?', 'Apnar order e ki change korte chan?',
             'অর্ডারটি তৈরি করতে আপনার ঠিকানা দিন।', 'Order toiri korte apnar phone number din.', 'To create your order I need your address.',
             'To get your order ready, send your phone number.', 'Shall I get your order ready?', "Once your order is ready, you'll see Confirm.",
-            'Order ready hole janabo.', 'আপনার অর্ডার তৈরি হয়েছে কি?',
+            'Order ready hole janabo.', 'আপনার অর্ডার তৈরি হয়েছে কি?', 'অর্ডার রেডি করে দিয়েছি কি?', 'আপনার অর্ডার তৈরি করে দিলাম কি?',
+            'We will confirm an order only after your yes.', 'Your order is ready for confirmation.',
         ];
 
         return array_combine($sentences, array_map(static fn (string $text): array => [$text], $sentences));

@@ -23,7 +23,7 @@ use App\Domain\Orders\Models\OrderQuote;
 /** Looks up what the order tools of a turn stored. The model carries no amount and no text of the server. */
 final class OrderReplies
 {
-    private const TOOLS = ['setOrderItem', 'quoteOrder', 'acceptQuote', 'startOrderChange', 'cancelPendingOrder'];
+    private const TOOLS = ['setOrderItem', 'quoteOrder', 'acceptQuote', 'startOrderChange', 'cancelPendingOrder', 'requestHumanHandoff'];
 
     /** What a tool answers when the customer has been told already what became of an order. */
     private const TOLD = ['order_received', 'order_cancelled', 'order_already_cancelled'];
@@ -50,8 +50,9 @@ final class OrderReplies
         $unpriced = $calls->pluck('product_ids')->flatten()->filter()->unique()->values()->all();
         // Not where the turn does something else: it broke off, cancels an order or goes to a person. Nor where the
         // customer already has the summary of the draft as it is: the unpriced product may be what they want instead.
+        $held = $unpriced === [] ? null : $this->openQuote($chat);
         $isOwed = $unpriced !== [] && $isAnswered && ! $isOrdered && ! $calls->contains('tool', 'cancelPendingOrder')
-            && ! $calls->contains('code', 'handoff_requested') && $this->openQuote($chat) === null;
+            && ! $calls->contains('code', 'handoff_requested') && ($held === null || ! $this->quotes->isOnItsWay($held));
         $isQuoted = $calls->contains('code', 'quote_will_be_sent') || ($isOwed && $this->quoteTheRest($turn));
         $quote = $isQuoted ? $this->openQuote($chat) : null;
         [$text, $metadata] = match (true) {
