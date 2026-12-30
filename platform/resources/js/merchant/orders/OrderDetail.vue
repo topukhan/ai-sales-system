@@ -64,7 +64,8 @@ onMounted(load);
         <dt>Still due</dt><dd class="text-right">{{ money(order.due_amount, currency) }}</dd>
         <template v-if="hasMoney(order.overpaid_amount)"><dt class="text-amber-800">Overpaid</dt><dd class="text-right text-amber-800">{{ money(order.overpaid_amount, currency) }}</dd></template>
       </dl>
-      <p v-if="order.total_told_at" class="text-sm">Total told by phone by {{ order.total_told_by }} ({{ new Date(order.total_told_at).toLocaleString() }}): {{ order.total_told_note }}</p>
+      <p v-if="order.total_told_at" class="text-sm">{{ order.total_sent?.needs_agreement ? 'Customer agreed to the total, recorded by' : 'Total told by phone by' }} {{ order.total_told_by }} ({{ new Date(order.total_told_at).toLocaleString() }}): {{ order.total_told_note }}</p>
+      <p v-else-if="order.total_sent?.needs_agreement" class="text-sm font-medium text-amber-800">{{ order.total_sent.label }}</p>
       <p v-else-if="order.total_sent" class="text-sm" :class="{ 'font-medium text-amber-800': !order.total_sent.arrived }">{{ order.total_sent.arrived ? 'Total sent' : 'Total not sent yet' }}: {{ order.total_sent.label }}</p>
       <ul v-if="order.warnings.length" class="space-y-1">
         <li v-for="warning in order.warnings" :key="warning.message" class="text-sm font-medium text-amber-800">{{ warning.message }}</li>

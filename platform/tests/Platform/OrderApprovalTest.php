@@ -187,6 +187,36 @@ class OrderApprovalTest extends ApprovalTestCase
         $this->assertNull(Order::query()->findOrFail($order->id)->total_told_at);
     }
 
+    public function test_on_a_website_the_saved_total_is_no_proof_and_an_owner_or_admin_writes_that_the_customer_agreed(): void
+    {
+        $this->customerChat->channel->update(['type' => 'website']);
+        $order = $this->order(['delivery_zone_id' => null]);
+        $this->setCharges($order, ['delivery_charge' => '80'])->assertOk();
+
+        $this->approve($order)->assertUnprocessable();
+        $this->approve($order, ['total_told_note' => '  '])->assertUnprocessable();
+        $this->getJson($this->orderUrl($order))->assertJsonPath('total_sent.needs_agreement', true);
+        $staff = $this->member($this->a['tenant']->id, 'staff', 'staff')->user;
+        $this->signIn($staff, $this->a['tenant']->id);
+        $this->approve($order)->assertUnprocessable();
+        $this->approve($order, ['total_told_note' => 'Agreed'])->assertForbidden();
+        $this->assertSame('pending', $order->fresh()->status);
+
+        // Within 24 hours too: a website has no such limit.
+        $admin = $this->member($this->a['tenant']->id, 'admin', 'admin')->user;
+        $this->signIn($admin, $this->a['tenant']->id);
+        $this->approve($order, ['total_told_note' => 'He agreed on the phone'])->assertOk()->assertJsonPath('status', 'confirmed')
+            ->assertJsonPath('total_told_note', 'He agreed on the phone')->assertJsonPath('total_told_by_user_id', $admin->id);
+    }
+
+    public function test_a_website_order_whose_total_the_customer_saw_in_the_quote_needs_no_note(): void
+    {
+        $this->customerChat->channel->update(['type' => 'website']);
+        $order = $this->order();
+
+        $this->approve($order)->assertOk()->assertJsonPath('total_told_at', null);
+    }
+
     public function test_charges_of_an_order_that_is_not_pending_are_not_touched(): void
     {
         $order = $this->order(['delivery_zone_id' => null]);

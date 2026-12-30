@@ -21,6 +21,7 @@ const isCancelling = ref(false);
 
 const needsCharge = computed(() => props.order.delivery_charge === null || props.order.cod_fee === null);
 const totalMissing = computed(() => props.order.total_sent !== null && !props.order.total_sent.arrived);
+const needsAgreement = computed(() => props.order.total_sent?.needs_agreement === true);
 
 function post(action: 'confirm' | 'cancel' | 'charges', body: Record<string, unknown>, done: string): Promise<void> {
   return submit(async () => {
@@ -56,13 +57,17 @@ const cancel = (): Promise<void> => post('cancel', { cancellation_reason: reason
       </FormField>
       <button type="submit" class="btn-primary min-h-11" :disabled="busy || (!delivery.trim() && !codFee.trim())">Save charges</button>
     </form>
-    <button v-if="status === 'pending' && !needsCharge && totalMissing" type="button" class="btn-ghost min-h-11" :disabled="busy" @click="post('charges', {}, 'The total is on its way.')">Send the total again</button>
+    <button v-if="status === 'pending' && !needsCharge && totalMissing && !needsAgreement" type="button" class="btn-ghost min-h-11" :disabled="busy" @click="post('charges', {}, 'The total is on its way.')">Send the total again</button>
 
     <form v-if="status === 'pending' && !needsCharge" class="space-y-2" @submit.prevent="approve">
       <FormField label="Note with the approval (optional)" :error="errors.note" v-slot="{ field }">
         <input v-bind="field" v-model="note" maxlength="500" class="input min-h-11 text-base">
       </FormField>
-      <FormField v-if="totalMissing && isOwnerOrAdmin" label="Total told by phone" hint="Only when Messenger takes no message any more: write when and how you told the total." :error="errors.total_told_note" v-slot="{ field }">
+      <FormField v-if="needsAgreement && isOwnerOrAdmin" label="The customer agreed to the total (required)" hint="The customer has not confirmed it on the website: write when and how they agreed." :error="errors.total_told_note" v-slot="{ field }">
+        <input v-bind="field" v-model="toldNote" maxlength="500" class="input min-h-11 text-base">
+      </FormField>
+      <p v-else-if="needsAgreement" class="text-sm font-medium text-amber-800">The customer has not confirmed the total. Only an Owner or Admin can approve this order.</p>
+      <FormField v-else-if="totalMissing && isOwnerOrAdmin" label="Total told by phone" hint="Only when Messenger takes no message any more: write when and how you told the total." :error="errors.total_told_note" v-slot="{ field }">
         <input v-bind="field" v-model="toldNote" maxlength="500" class="input min-h-11 text-base">
       </FormField>
       <button type="submit" class="btn-primary min-h-11" :disabled="busy">Approve order</button>

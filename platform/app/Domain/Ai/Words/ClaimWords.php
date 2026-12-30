@@ -125,14 +125,45 @@ final class ClaimWords
     {
         $number = '(?: ?(?:id|number|no\.?|নম্বর|নাম্বার))?(?: ?#? ?\d+)?(?: ?(?:টি|টা))?';
         $done = '(?:updated|changed|modified)(?![a-z])';
+        $detail = '(?:quantity|address|size|colou?r|items?|details|phone number|name)';
+        // What was changed: the order, or a detail of it.
+        $subject = '(?:order'.$number.'(?: '.$detail.')?|(?:your|the) (?:delivery |shipping )?'.$detail
+            .'(?: (?:in|on|of|for) (?:your |the )?order)?)';
+        $byUs = "(?<![a-z])(?:i|we)(?: have|'ve)?(?: just| now| already| successfully)? ";
+        $verb = '(?:updated|changed|modified) ';
+        $toOrder = '(?:in|on|of|for|to) (?:your |the |this )?order(?![a-z])';
+        $isNotAsked = '(?! ?(?:কি(?![\p{L}\p{M}])|ki(?![a-z])|\?))';
 
         return [
-            '(?<![a-z])order'.$number.' (?:is|has|have|was|been|got)(?: now| already)?(?: been)?(?: successfully)? '.$done.self::NOT_AFTER,
-            '(?<![a-z])order'.$number.' '.$done.'(?= ?(?:[.!।]|$))',
-            "(?<![a-z])(?:i|we)(?: have|'ve)?(?: just| now| already| successfully)? (?:updated|changed|modified) (?:your |the |this )?order",
-            self::ORDER.$number.' (?:amra )?(?:update|change|updated|changed|modify) ?(?:hoyeche|hoise|hoyese|holo|korechi|korsi|korlam|kora (?:hoyeche|holo)|hoye geche|kore (?:diyechi|dilam|disi|dewa hoyeche))'.self::NOT_AFTER,
-            self::ORDER.$number.' (?:আমরা )?(?:(?:আপডেট|চেঞ্জ|পরিবর্তন|update|change) ?(?:করেছি|করলাম|করা হয়েছে|করা হলো|হয়েছে|হলো|হয়ে গেছে|করে (?:দিয়েছি|দিলাম|দেওয়া হয়েছে|দেয়া হয়েছে))|বদলে (?:দিয়েছি|দিলাম|দেওয়া হয়েছে|দেয়া হয়েছে))'.self::NOT_AFTER,
+            self::unlessConditionOrQuestion().'(?<![a-z])'.$subject.' (?:is|has|have|was|been|got)(?: now| already)?(?: been)?(?: successfully)? '.$done.self::NOT_AFTER,
+            self::unlessConditionOrQuestion().'(?<![a-z])'.$subject.' '.$done.'(?= ?(?:[.!।]|$))',
+            $byUs.$verb.'(?:(?:your |the |this )?order(?![a-z])|your (?:delivery |shipping )?'.$detail.'(?![a-z])|(?:the |your )?'.$detail.' '.$toOrder.')',
+            $byUs.$verb.'(?:it|that|this|them|the '.$detail.') to (?:\d|one|two|three|four|five)',
+            $byUs.'made (?:the |that |this |a |your )?changes? '.$toOrder,
+            self::ORDER.$number.'(?: e(?![a-z])|ে)? (?:amra )?(?:update|change|updated|changed|modify) ?'
+                .'(?:hoyeche|hoise|hoyese|holo|korechi|korsi|korlam|kora (?:hoyeche|holo)|hoye (?:geche|gese|gelo|giyeche)|kore (?:diyechi|dilam|disi|(?:dewa|deya) (?:hoyeche|holo)))'
+                .self::NOT_AFTER.$isNotAsked,
+            self::ORDER.$number.'(?:ে)? (?:আমরা )?(?:(?:আপডেট|চেঞ্জ|পরিবর্তন|ঠিক|update|change) ?'
+                .'(?:করেছি|করলাম|করা হয়েছে|করা হলো|হয়েছে|হলো|হয়ে (?:গেছে|গিয়েছে|গেলো)|করে (?:দিয়েছি|দিলাম|দিছি|(?:দেওয়া|দেয়া) (?:হয়েছে|হলো)))'
+                .'|বদলে (?:দিয়েছি|দিলাম|(?:দেওয়া|দেয়া) হয়েছে))'.self::NOT_AFTER.$isNotAsked,
         ];
+    }
+
+    /** "Once your order is updated" and "Has your order been updated?" say nothing about what was done. */
+    private static function unlessConditionOrQuestion(): string
+    {
+        $lookbehinds = '';
+        foreach (['', 'your ', 'the '] as $of) {
+            foreach (['once', 'if', 'when', 'after', 'until'] as $word) {
+                $lookbehinds .= "(?<!(?<![a-z]){$word} {$of})";
+            }
+            foreach (['has', 'have', 'was', 'is'] as $word) {
+                // Only where a sentence begins: "the good news is your order ..." is a statement.
+                $lookbehinds .= "(?<!^{$word} {$of})(?<![.!?।] {$word} {$of})";
+            }
+        }
+
+        return $lookbehinds;
     }
 
     /** @return list<string> */

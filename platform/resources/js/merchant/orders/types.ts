@@ -70,7 +70,7 @@ export interface OrderDetail extends OrderRow {
     quote_delivery: string | null;
     total_was_unknown: boolean;
   } | null;
-  total_sent: { label: string; arrived: boolean } | null;
+  total_sent: { label: string; arrived: boolean; needs_agreement: boolean } | null;
   total_told_at: string | null;
   total_told_by: string | null;
   total_told_note: string | null;

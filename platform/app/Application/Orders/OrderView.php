@@ -60,17 +60,22 @@ final class OrderView
         ];
     }
 
-    /** @return ?array{label: string, arrived: bool} For a total that was filled in after the order. */
+    /** @return ?array{label: string, arrived: bool, needs_agreement: bool} For a total that was filled in after the order. */
     private function totalSent(Order $order): ?array
     {
         if ($order->charges_set_by_user_id === null || $order->grand_total === null) {
             return null;
         }
-        $delivery = Message::query()->with(['delivery', 'channel'])->where('tenant_id', $order->tenant_id)->find($order->total_message_id)?->delivery;
+        $message = Message::query()->with(['delivery', 'channel'])->where('tenant_id', $order->tenant_id)->find($order->total_message_id);
+        // In a website chat a saved message is no proof that the customer saw the total.
+        if ($message !== null && ! $message->channel->belongsToMeta()) {
+            return ['label' => 'Shown in the website chat, not confirmed by the customer', 'arrived' => false, 'needs_agreement' => true];
+        }
+        $delivery = $message?->delivery;
 
-        return $delivery === null
+        return ['needs_agreement' => false] + ($delivery === null
             ? ['label' => 'Not sent', 'arrived' => false]
-            : ['label' => DeliveryText::of($delivery, $delivery->channel)['label'], 'arrived' => $delivery->state->isSent()];
+            : ['label' => DeliveryText::of($delivery, $delivery->channel)['label'], 'arrived' => $delivery->state->isSent()]);
     }
 
     /** @return ?array{body: string, at: string} */

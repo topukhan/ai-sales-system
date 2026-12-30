@@ -17,6 +17,7 @@ use App\Domain\Orders\Exceptions\OrderDomainException;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderPaymentSubmission;
 use App\Domain\Orders\Models\OrderQuote;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -37,30 +38,32 @@ final class PaymentClaims
             return;
         }
         $orders = $this->ordersOf($chat);
-        $isAwaited = $orders->contains(OrderAdvance::isAwaited(...));
-        $isQuoted = ! $isAwaited && $this->quoteAsksForMoney($chat);
-        if (! $saysPaid && ! $isAwaited && ! $isQuoted) {
+        $isQuoted = $this->quoteAsksForMoney($chat);
+        if (! $saysPaid && ! $isQuoted && ! $orders->contains(OrderAdvance::isAwaited(...))) {
             return;
         }
-        // Money for a quote waits for its order, and is put on no older one that asks for none.
-        $isForQuote = $isQuoted && (! $saysPaid || $orders->where('status', '!=', OrderStatus::Cancelled->value)->isEmpty());
-        $this->create($chat, $message, $isForQuote ? new Collection : $orders, null);
+        // While a quote asks for money, no order is chosen here: the money waits for the new order, or for a person
+        // when an older one awaits money too.
+        $this->create($chat, $message, $isQuoted ? new Collection : $orders, null);
     }
 
     /**
-     * Gives a new order what its chat said about money before anyone knew the order. With another open order a person
-     * chooses. The new order is locked by having been written here.
+     * Gives a new order what its chat said about money before anyone knew the order. With another open order only what
+     * came after its quote asked for money, and only when no other order awaits money; else a person chooses. The new
+     * order is locked by having been written here.
      */
     public function attachTo(Conversation $chat, Order $order): void
     {
-        $hasOther = $this->ordersOf($chat)->contains(
+        $others = $this->ordersOf($chat)->filter(
             static fn (Order $other): bool => $other->id !== $order->id && $other->status !== OrderStatus::Cancelled->value,
         );
-        if ($hasOther) {
+        $since = $others->isEmpty() ? null : $this->moneyAskedSince($chat, $order);
+        if ($others->isNotEmpty() && ($since === null || $others->contains(OrderAdvance::isAwaited(...)))) {
             return;
         }
         $claims = OrderPaymentSubmission::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)
-            ->whereNull('order_id')->where('status', OrderPaymentSubmission::SUBMITTED)->lockForUpdate()->get();
+            ->whereNull('order_id')->where('status', OrderPaymentSubmission::SUBMITTED)
+            ->when($since !== null, static fn ($query) => $query->where('created_at', '>=', $since))->lockForUpdate()->get();
         foreach ($claims as $claim) {
             $claim->update(['order_id' => $order->id, 'flag' => null]);
         }
@@ -69,12 +72,30 @@ final class PaymentClaims
         }
     }
 
+    /** When the first quote that led to this order, and asks for money, was made; null when its own asks for none. */
+    private function moneyAskedSince(Conversation $chat, Order $order): ?CarbonInterface
+    {
+        $quotes = OrderQuote::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id);
+        $own = (clone $quotes)->whereKey($order->quote_id)->first();
+        if ($own === null || ! $this->asksForMoney($own)) {
+            return null;
+        }
+        $previous = (int) (clone $quotes)->where('id', '<', $own->id)->where('result', OrderQuote::ACCEPTED)->max('id');
+
+        return (clone $quotes)->where('id', '>', $previous)->where('id', '<=', $own->id)->orderBy('id')->get()
+            ->first($this->asksForMoney(...))->created_at;
+    }
+
     private function quoteAsksForMoney(Conversation $chat): bool
     {
         $quote = OrderQuote::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)->orderByDesc('id')->first();
 
-        return $quote?->result === OrderQuote::OPEN
-            && ($quote->facts['payment_method'] === 'prepaid' || $quote->facts['advance_amount'] !== null);
+        return $quote?->result === OrderQuote::OPEN && $this->asksForMoney($quote);
+    }
+
+    private function asksForMoney(OrderQuote $quote): bool
+    {
+        return $quote->facts['payment_method'] === 'prepaid' || $quote->facts['advance_amount'] !== null;
     }
 
     /**

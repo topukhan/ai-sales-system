@@ -16,8 +16,8 @@ use App\Domain\Orders\Models\Order;
 use App\Domain\Tenancy\Context\TenantContext;
 
 /**
- * A member approves a pending order. It needs the customer's yes, every amount, and a total the customer was sent or
- * told. Payment is not needed; what had arrived is kept. The yes is never written here.
+ * A member approves a pending order. It needs the customer's yes, every amount, and a total the customer was sent, told
+ * or agreed to. Payment is not needed; what had arrived is kept. The yes is never written here.
  */
 final class OrderApproval
 {
@@ -29,7 +29,7 @@ final class OrderApproval
         private readonly ReplaceableOrders $replaceable,
     ) {}
 
-    /** @param  ?string  $toldNote  How and that the customer was told the total, when no message can be sent. */
+    /** @param  ?string  $toldNote  How the customer was told the total or agreed to it, when no message proves it. */
     public function approve(ShopActor $actor, int $orderId, int $version, ?string $note = null, ?string $toldNote = null): Order
     {
         return $this->locked->run($actor, $orderId, function (Order $order, Conversation $chat, TenantContext $context) use ($actor, $version, $note, $toldNote): Order {
@@ -80,7 +80,8 @@ final class OrderApproval
 
     /**
      * A total that was filled in after the order must have reached the customer. Only when Messenger takes no message
-     * any more, an Owner or Admin may tell it by phone.
+     * any more, an Owner or Admin may tell it by phone. In a website chat a saved message is not seen by that, so an
+     * Owner or Admin writes that the customer agreed.
      *
      * @return array<string, mixed> Who told it, when and the note; empty when the message is the proof.
      */
@@ -89,19 +90,20 @@ final class OrderApproval
         if ($order->charges_set_by_user_id === null) {
             return [];
         }
-        $delivery = MessageDelivery::query()->where('message_id', $order->total_message_id)->first();
-        // A website shows what is in the chat.
-        if (! $chat->channel->belongsToMeta() || $delivery?->state->isSent() === true) {
+        $isSentByMeta = $chat->channel->belongsToMeta();
+        $delivery = $isSentByMeta ? MessageDelivery::query()->where('message_id', $order->total_message_id)->first() : null;
+        if ($delivery?->state->isSent() === true) {
             return [];
         }
         if ($note === '') {
-            $label = $delivery === null ? 'Not sent' : DeliveryText::of($delivery, $delivery->channel)['label'];
-            $this->refusals->reject($order, $actor, 'total_not_sent', "The customer has not got the total yet. {$label}");
+            $this->refusals->reject($order, $actor, 'total_not_sent', $isSentByMeta
+                ? 'The customer has not got the total yet. '.($delivery === null ? 'Not sent' : DeliveryText::of($delivery, $delivery->channel)['label'])
+                : 'The customer has not confirmed the total. Write down that the customer agreed to it.');
         }
         if (! $context->isOwnerOrAdmin()) {
-            $this->refusals->reject($order, $actor, 'total_told_needs_admin', 'Only an Owner or Admin can approve with a total told by phone.', 403);
+            $this->refusals->reject($order, $actor, 'total_told_needs_admin', 'Only an Owner or Admin can approve with a total agreed outside the chat.', 403);
         }
-        if ($this->check->channelRefusalFor($chat, $chat->channel) !== 'window_closed') {
+        if ($isSentByMeta && $this->check->channelRefusalFor($chat, $chat->channel) !== 'window_closed') {
             $this->refusals->reject($order, $actor, 'total_can_be_sent', 'A message can still be sent to this customer, so send the total.');
         }
 

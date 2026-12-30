@@ -4,6 +4,10 @@ Laravel 13 + Vue merchant platform. Repo rules: [AGENTS.md](../AGENTS.md). State
 
 Run: composer install, cp .env.example .env, php artisan key:generate, php artisan migrate, npm install, npm run build, php artisan serve.
 
+v1 is what `main` holds. v2 is **unreleased**.
+
+v2 also needs two processes beside the web server: `php artisan queue:work` (messages in and out, AI turns) and `php artisan schedule:work` (on a server: `php artisan schedule:run` from cron every minute).
+
 ## Two versions, one at a time
 
 `APP_LEGACY_V1` chooses the version. Each version needs its own database.

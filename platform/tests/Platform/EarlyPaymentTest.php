@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Platform;
 
 use App\Domain\Orders\Models\Order;
+use App\Domain\Tenancy\Models\ShopPolicy;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\FakeGemini;
@@ -51,6 +52,68 @@ class EarlyPaymentTest extends ClaimTestCase
         $this->press('confirm', $this->newestQuote()->id);
 
         $this->assertSame(Order::query()->whereKeyNot($old->id)->value('id'), $this->claimRow()->order_id);
+    }
+
+    /** @return array<string, array{bool, bool}> Is the older order approved, and is it a picture? */
+    public static function olderOrders(): array
+    {
+        return [
+            'confirmed, a picture' => [true, true], 'confirmed, words' => [true, false],
+            'pending, a picture' => [false, true], 'pending, words' => [false, false],
+        ];
+    }
+
+    #[DataProvider('olderOrders')]
+    public function test_money_for_a_new_quote_goes_to_the_new_order_and_not_to_an_older_one_that_awaits_nothing(bool $isApproved, bool $isPicture): void
+    {
+        ShopPolicy::query()->update(['advance_rule' => 'off', 'advance_amount' => null]);
+        $old = $this->placeOrder();
+        if ($isApproved) {
+            $this->approveByMember($old)->assertOk();
+        }
+        ShopPolicy::query()->update(['advance_rule' => 'required', 'advance_amount' => '200.00']);
+        $this->says2('one more', [[$this->item()], [['quoteOrder']]]);
+        $this->gemini->plan(FakeGemini::reply('Noted.'));
+
+        $isPicture ? $this->sendsPicture() : $this->says2('I have paid');
+        $this->assertNull($this->claimRow()->order_id);
+        $this->press('confirm', $this->newestQuote()->id);
+
+        $new = Order::query()->whereKeyNot($old->id)->sole();
+        $this->assertSame([$new->id, null], [$this->claimRow()->order_id, $this->claimRow()->flag]);
+        $this->assertSame('proof_submitted', $new->payment_status);
+        $this->assertNotSame('proof_submitted', $old->fresh()->payment_status);
+    }
+
+    #[DataProvider('how')]
+    public function test_money_that_could_be_for_an_unpaid_order_or_for_a_new_quote_is_left_to_a_person(bool $isPicture): void
+    {
+        $this->placeOrder();
+        $this->says2('one more', [[$this->item()], [['quoteOrder']]]);
+        $this->gemini->plan(FakeGemini::reply('Noted.'));
+
+        $isPicture ? $this->sendsPicture() : $this->says2('I have paid');
+        $this->assertNull($this->claimRow()->order_id);
+        $this->press('confirm', $this->newestQuote()->id);
+
+        $this->assertSame(2, Order::query()->count());
+        $this->assertNull($this->claimRow()->order_id);
+    }
+
+    public function test_money_that_nobody_could_place_before_the_quote_does_not_move_to_its_order(): void
+    {
+        ShopPolicy::query()->update(['advance_rule' => 'off', 'advance_amount' => null]);
+        $this->placeOrder();
+        $this->says2('one more', [[$this->item()], [['quoteOrder']]]);
+        $this->press('confirm', $this->newestQuote()->id);
+        $this->says2('I have paid');
+        ShopPolicy::query()->update(['advance_rule' => 'required', 'advance_amount' => '200.00']);
+        $this->says2('one more', [[$this->item()], [['quoteOrder']]]);
+
+        $this->press('confirm', $this->newestQuote()->id);
+
+        $this->assertSame(3, Order::query()->count());
+        $this->assertNull($this->claimRow()->order_id);
     }
 
     public function test_a_claim_of_the_chat_without_an_order_stops_the_customer_from_cancelling(): void
