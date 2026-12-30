@@ -449,3 +449,7 @@ AC-R4-10 closes a release blocker; with AC-R3-06 done, it also closes AC-R1-05.
 ## Decision added 2026-12-30 (Topu): website chats
 
 A total saved or loaded in a website chat does not mean the customer saw it. The customer must confirm. Until the widget has a Confirm button (R5 adds it), an Owner or Admin approves a website order whose charge was filled in later by recording, with a required note, that the customer agreed. No 24-hour wait; Staff cannot. This replaces "the total counts as seen" for website chats.
+
+## Added 2026-12-30: stage of a draft
+
+See [R4_STAGE_NOTE.md](R4_STAGE_NOTE.md).

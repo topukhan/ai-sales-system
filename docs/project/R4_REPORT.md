@@ -68,3 +68,7 @@ Topu accepted them (2026-12-30), with one change to number 2: for website chats 
 Three of the seven fixes were partial and are fixed: early payment with an older order in the chat; more wordings of a false "order updated"; website totals need the customer's agreement (Topu's decision). The full run before this commit passed. These last fixes were not reviewed independently. Still partial, accepted: a change the customer drops without the AI calling `dropOrderChange` stays marked, and the quote says it replaces the order.
 
 Real-model ordering run: [evidence/R4_ordering_run1.jsonl](evidence/R4_ordering_run1.jsonl), 15 of 27 judged (12 as expected), 12 stopped by the provider's limit, replies not yet read by anyone.
+
+## Added on Topu's request (2026-12-30)
+
+The stage of a draft and what is still missing, worked out by the server: [R4_STAGE_NOTE.md](R4_STAGE_NOTE.md). Not in the approved plan; review asked.
