@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Setup;
 
 use App\Application\Channels\ConnectionText;
+use App\Domain\Channels\Contracts\NumberAccess;
 use App\Domain\Channels\Contracts\PageAccess;
 use App\Domain\Channels\Enums\ChannelConnection;
 use App\Domain\Channels\Meta\PageCheck;
@@ -18,8 +19,8 @@ use Illuminate\Validation\ValidationException;
 use SensitiveParameter;
 
 /**
- * Channels and their access tokens. A page is only used after Meta said that the token belongs to it. Meta is asked
- * before the transaction, and the answer counts only for exactly the page and the token it was asked about.
+ * Channels and their access tokens. A page or number is only used after Meta said that the token controls it. Meta is
+ * asked before the transaction, and the answer counts only for exactly what it was asked about.
  */
 final class ShopChannels
 {
@@ -30,9 +31,13 @@ final class ShopChannels
 
     private const MAX_ADDRESSES = 10;
 
+    /** Refusals that are about one of the IDs. All others are about the token. */
+    private const REFUSED_FIELDS = ['number_of_other_account' => 'external_identifier', 'account_not_reachable' => 'account_id'];
+
     public function __construct(
         private readonly SetupChange $change,
         private readonly PageAccess $pages,
+        private readonly NumberAccess $numbers,
         private readonly WebsiteAddress $addresses,
     ) {}
 
@@ -74,31 +79,35 @@ final class ShopChannels
         }
         $allowed = ($data['type'] ?? $stored->type) === 'website' && isset($data['allowed_addresses'])
             ? $this->addressList($data['allowed_addresses']) : null;
+        $account = ($data['type'] ?? $stored->type) === 'whatsapp' && isset($data['account_id']) ? (string) $data['account_id'] : null;
         $this->keepIdentityOfUsedChannel($stored, $attributes['external_identifier'] ?? $stored->external_identifier);
-        $asked = $stored->fill($attributes);
-        $check = $this->needsCheck($asked) ? $this->pages->check($asked->external_identifier, (string) $asked->encrypted_credentials) : null;
+        $asked = $this->withAccount($stored->fill($attributes), $account);
+        $check = $this->needsCheck($asked) ? $this->ask($asked) : null;
         if ($check?->isRefused() && $this->isOtherConnection($asked)) {
-            throw ValidationException::withMessages(['access_token' => ConnectionText::reason((string) $check->reason, $check->code)]);
+            throw ValidationException::withMessages([self::REFUSED_FIELDS[$check->reason] ?? 'access_token' => ConnectionText::reason((string) $check->reason, $check->code, $asked->type)]);
         }
 
         try {
-            $channel = $this->change->run($actor, Permission::ManageSecretsAndChannels, function () use ($actor, $event, $attributes, $allowed, $data, $load, $asked, $check): Channel {
+            $channel = $this->change->run($actor, Permission::ManageSecretsAndChannels, function () use ($actor, $event, $attributes, $allowed, $account, $data, $load, $asked, $check): Channel {
                 $channel = $load();
                 // Again: the first customer may have written while Meta was asked.
                 $this->keepIdentityOfUsedChannel($channel, $attributes['external_identifier'] ?? $channel->external_identifier);
-                $channel->fill($attributes);
+                $this->withAccount($channel->fill($attributes), $account);
                 if ($allowed !== null) {
                     $channel->config_json = ['allowed_addresses' => $allowed] + ($channel->config_json ?? []);
                 }
                 $this->ensureSameQuestion($asked, $channel);
                 $this->applyConnection($channel, $check, $data['status'] ?? null);
-                $this->change->save($actor, $event, 'channel', $channel, self::FIELDS);
+                // The same column holds the addresses of a website and the account of a number.
+                $fields = $channel->type === 'whatsapp' ? ['config_json' => 'account_id'] + self::FIELDS : self::FIELDS;
+                $this->change->save($actor, $event, 'channel', $channel, $fields);
 
                 return $channel->fresh();
             });
         } catch (UniqueConstraintViolationException) {
-            // Only somebody with a valid token of the page can read this.
-            throw ValidationException::withMessages(['external_identifier' => 'This page is already connected to another shop. Switch it off there first.']);
+            // Only somebody with a valid token of the page or number can read this.
+            $what = $asked->type === 'whatsapp' ? 'number' : 'page';
+            throw ValidationException::withMessages(['external_identifier' => "This {$what} is already connected to another shop. Switch it off there first."]);
         }
 
         return $this->subscribe($channel, isAsked: $check !== null);
@@ -118,21 +127,46 @@ final class ShopChannels
             ?? throw ValidationException::withMessages(['allowed_addresses' => "\"{$address}\" is not a website address. Enter it like https://example.com, without a page after it."]), $entered)));
     }
 
+    private function withAccount(Channel $channel, ?string $account): Channel
+    {
+        if ($account !== null) {
+            $channel->config_json = ['account_id' => $account] + ($channel->config_json ?? []);
+        }
+
+        return $channel;
+    }
+
+    private function account(Channel $channel): string
+    {
+        return (string) ($channel->config_json['account_id'] ?? '');
+    }
+
     private function needsCheck(Channel $channel): bool
     {
-        return $channel->type === 'messenger' && (string) $channel->encrypted_credentials !== ''
+        return $channel->belongsToMeta() && (string) $channel->encrypted_credentials !== ''
+            && ($channel->type !== 'whatsapp' || $this->account($channel) !== '')
             && ($this->isOtherConnection($channel) || $channel->connection !== ChannelConnection::Confirmed);
     }
 
     private function isOtherConnection(Channel $channel): bool
     {
-        return ! $channel->exists || $channel->isDirty(['external_identifier', 'encrypted_credentials']);
+        return ! $channel->exists || $channel->isDirty(['external_identifier', 'encrypted_credentials'])
+            || $channel->type === 'whatsapp' && $channel->isDirty('config_json');
+    }
+
+    private function ask(Channel $channel): PageCheck
+    {
+        $token = (string) $channel->encrypted_credentials;
+
+        return $channel->type === 'whatsapp'
+            ? $this->numbers->check($channel->external_identifier, $this->account($channel), $token)
+            : $this->pages->check($channel->external_identifier, $token);
     }
 
     /** Somebody else may have changed the channel while Meta was asked. */
     private function ensureSameQuestion(Channel $asked, Channel $now): void
     {
-        if ($asked->external_identifier !== $now->external_identifier || ! hash_equals((string) $asked->encrypted_credentials, (string) $now->encrypted_credentials)
+        if ($asked->external_identifier !== $now->external_identifier || $this->account($asked) !== $this->account($now) || ! hash_equals((string) $asked->encrypted_credentials, (string) $now->encrypted_credentials)
             || $this->needsCheck($asked) !== $this->needsCheck($now)) {
             throw ValidationException::withMessages(['access_token' => 'Somebody changed this channel at the same moment. Load the page again.']);
         }
@@ -156,20 +190,29 @@ final class ShopChannels
         } elseif ($this->isOtherConnection($channel) || $channel->connection === ChannelConnection::Unconfirmed) {
             $channel->fill([
                 'connection' => ChannelConnection::Unconfirmed, 'status' => 'inactive',
-                'connection_reason' => $check->reason ?? 'no_token', 'connection_code' => $check?->code,
+                'connection_reason' => $check->reason ?? $this->missingPart($channel), 'connection_code' => $check?->code,
             ]);
         }
     }
 
-    /** Without this Meta tells us nothing about the page. When it fails, the setup page says so and saving again tries again. */
+    /** Why nothing could be asked. */
+    private function missingPart(Channel $channel): string
+    {
+        return $channel->type === 'whatsapp' && $this->account($channel) === '' ? 'no_account' : 'no_token';
+    }
+
+    /** Without this Meta tells us nothing about the page or number. When it fails, the setup page says so and saving again tries again. */
     private function subscribe(Channel $channel, bool $isAsked): Channel
     {
-        if ($channel->type !== 'messenger' || $channel->status !== 'active' || $channel->connection !== ChannelConnection::Confirmed
+        if (! $channel->belongsToMeta() || $channel->status !== 'active' || $channel->connection !== ChannelConnection::Confirmed
             || ! $isAsked && $channel->subscribed_at !== null) {
             return $channel;
         }
 
-        $code = $this->pages->subscribe($channel->external_identifier, (string) $channel->encrypted_credentials);
+        $token = (string) $channel->encrypted_credentials;
+        $code = $channel->type === 'whatsapp'
+            ? $this->numbers->subscribe($this->account($channel), $token)
+            : $this->pages->subscribe($channel->external_identifier, $token);
         $channel->update(['subscribed_at' => $code === null ? now() : null, 'subscription_code' => $code]);
 
         return $channel;

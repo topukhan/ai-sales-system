@@ -32,6 +32,7 @@ final class MetaErrors
         '613/2018338' => [SendOutcome::Refused, 'Meta warns that messages of this page annoy people.'],
         '1200' => [SendOutcome::TryLater, 'Meta could not send it at that moment.'],
         '80006' => [SendOutcome::TryLater, self::BUSY],
+        '80007' => [SendOutcome::TryLater, self::BUSY],
         '10' => [SendOutcome::Refused, 'The app has no permission to send messages for this page.'],
         '10/2018065' => [SendOutcome::WindowClosed, self::WINDOW],
         '10/2018278' => [SendOutcome::WindowClosed, self::WINDOW],

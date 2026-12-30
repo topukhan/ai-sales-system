@@ -13,6 +13,7 @@ use App\Application\Messaging\AutoReply;
 use App\Application\Messaging\MessagingSettings;
 use App\Domain\Catalog\Contracts\ProductSourceResolver;
 use App\Domain\Channels\Contracts\ChannelSender;
+use App\Domain\Channels\Contracts\NumberAccess;
 use App\Domain\Channels\Contracts\PageAccess;
 use App\Domain\Channels\Web\WebsiteAddress;
 use App\Domain\Conversations\Contracts\TurnResponder;
@@ -24,6 +25,7 @@ use App\Http\Limits\ChatWidgetLimits;
 use App\Infrastructure\Catalog\ProductSourceAdapterResolver;
 use App\Infrastructure\Meta\MessengerSender;
 use App\Infrastructure\Meta\MetaPages;
+use App\Infrastructure\Meta\WhatsAppNumbers;
 use App\Messenger\GraphMessengerClient;
 use App\Messenger\MessengerClient;
 use App\Models\User;
@@ -51,6 +53,7 @@ class AppServiceProvider extends ServiceProvider
         });
         $this->app->bind(ChannelSender::class, MessengerSender::class);
         $this->app->bind(PageAccess::class, MetaPages::class);
+        $this->app->bind(NumberAccess::class, WhatsAppNumbers::class);
         $this->app->bind(WebsiteAddress::class, fn ($app) => new WebsiteAddress($app->environment('local', 'testing')));
         // Shared, so that a change made inside another change knows it is not the outermost one.
         $this->app->scoped(AuditedTransaction::class);

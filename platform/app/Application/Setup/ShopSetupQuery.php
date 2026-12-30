@@ -58,7 +58,8 @@ final class ShopSetupQuery
             'connection' => $channel->connection->value,
             'connection_label' => ConnectionText::state($channel),
             'problem' => ConnectionText::problem($channel),
-        ] + ($channel->type === 'website' ? self::website($channel) : []);
+        ] + ($channel->type === 'website' ? self::website($channel) : [])
+            + ($channel->type === 'whatsapp' ? ['account_id' => $channel->config_json['account_id'] ?? null] : []);
     }
 
     /** @return array{allowed_addresses: list<string>, embed_code: string} */

@@ -38,6 +38,20 @@ final class FakeMeta
         file_put_contents("{$this->folder}/pages", json_encode($pages, JSON_THROW_ON_ERROR));
     }
 
+    /**
+     * The token of a WhatsApp account and the numbers in it.
+     *
+     * @param  list<string>  $numbers
+     * @param  array<string, mixed>  $facts  Also `per_page`: how many numbers one answer lists.
+     */
+    public function knowsAccount(string $account, array $numbers, string $token, array $facts = []): void
+    {
+        $this->knowsPage('', $token, $facts + [
+            'account' => $account, 'numbers' => $numbers, 'type' => 'SYSTEM_USER', 'per_page' => 100,
+            'scopes' => ['whatsapp_business_management', 'whatsapp_business_messaging'],
+        ]);
+    }
+
     /** @param  array<string, mixed>  ...$steps  What happens to the next messages. See fake-meta.php. */
     public function plan(array ...$steps): void
     {

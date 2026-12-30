@@ -25,7 +25,7 @@ class ShopCredentialsTest extends ShopSetupTestCase
         $channel->assertExactJson([
             'id' => $id, 'type' => 'whatsapp', 'name' => 'Sales', 'external_identifier' => '5551234567', 'status' => 'inactive',
             'access_token' => ['is_set' => true, 'last_four' => 'ab12'],
-            'connection' => 'unconfirmed', 'connection_label' => 'Not connected', 'problem' => 'WhatsApp cannot be connected yet. Nothing is received or sent.',
+            'connection' => 'unconfirmed', 'connection_label' => 'Not connected', 'problem' => 'Enter the WhatsApp account ID and the access token to connect this number.', 'account_id' => null,
         ]);
         $this->assertAudited('channel.created', 'channel', $id, ['type', 'name', 'external_identifier', 'access_token', 'status', 'connection', 'connection_reason']);
         $this->assertSame(self::SECRET, Channel::query()->findOrFail($id)->encrypted_credentials);

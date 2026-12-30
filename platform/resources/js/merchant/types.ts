@@ -32,6 +32,7 @@ export interface DeliveryZone { id: number; name: string; charge: string; is_act
 export interface Channel {
   id: number;
   type: 'website' | 'messenger' | 'whatsapp';
+  account_id?: string | null;
   name: string;
   external_identifier: string;
   status: 'active' | 'inactive';

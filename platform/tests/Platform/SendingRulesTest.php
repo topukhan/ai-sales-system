@@ -25,7 +25,7 @@ class SendingRulesTest extends PlatformTestCase
             'writing a message' => ['/\bMessage::(query\(\)->)?(create|insert|forceCreate|firstOrCreate|updateOrCreate)|new Message\b|->messages\(\)->(create|save)|table\(.messages.\)/', [$deliveries.'Outbox.php', 'Application/Channels/Inbound/CustomerConversations.php']],
             'writing a delivery' => ['/\bMessageDelivery::(query\(\)->)?(create|insert|forceCreate|firstOrCreate|updateOrCreate)|new MessageDelivery\b|->delivery\(\)->(create|save)|table\(.message_deliveries.\)/', [$deliveries.'Outbox.php']],
             'sending' => ['/\bChannelSender\b/', [$deliveries.'DeliverySender.php', 'Domain/Channels/Contracts/ChannelSender.php', 'Infrastructure/Meta/MessengerSender.php', 'Providers/AppServiceProvider.php']],
-            'requests to Meta' => ['/\bMetaGraph\b/', ['Infrastructure/Meta/MetaGraph.php', 'Infrastructure/Meta/MessengerSender.php', 'Infrastructure/Meta/MetaPages.php']],
+            'requests to Meta' => ['/\bMetaGraph\b/', ['Infrastructure/Meta/MetaGraph.php', 'Infrastructure/Meta/MessengerSender.php', 'Infrastructure/Meta/MetaPages.php', 'Infrastructure/Meta/WhatsAppNumbers.php']],
             'any HTTP request' => ['/\bHttp::|GuzzleHttp|curl_|fsockopen|stream_socket_client/', ['Infrastructure/Meta/MetaGraph.php', 'Infrastructure/Ai/HttpGeminiAiGateway.php', 'Infrastructure/Catalog/HttpExternalProductSourceAdapter.php', 'Infrastructure/Meta/MetaAttachment.php']],
             'the address of Meta' => ['/graph\.facebook\.com/', ['Infrastructure/Meta/MetaAddress.php']],
             'the older client' => ['/App\\\\Messenger\\\\/', ['Providers/AppServiceProvider.php']],

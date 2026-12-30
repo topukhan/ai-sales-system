@@ -32,7 +32,7 @@ final class ChannelController extends Controller
         $data = $this->validated($request, [
             'type' => ['required', 'in:website,messenger,whatsapp'],
             'name' => ['required', 'string', 'max:191'],
-        ] + ($isWebsite ? self::addressRules() : ['external_identifier' => ['required', ...self::META_ID]]));
+        ] + ($isWebsite ? self::addressRules() : ['external_identifier' => ['required', ...self::META_ID], 'account_id' => ['nullable', ...self::META_ID]]));
 
         return response()->json(ShopSetupQuery::channel($this->channels->create($actor, $data)), 201);
     }
@@ -46,7 +46,7 @@ final class ChannelController extends Controller
         $data = $this->validated($request, [
             'name' => ['sometimes', 'required', 'string', 'max:191'],
             'status' => ['sometimes', 'required', 'in:active,inactive'],
-        ] + ($stored->type === 'website' ? self::addressRules() : $identifier));
+        ] + ($stored->type === 'website' ? self::addressRules() : $identifier + ['account_id' => ['nullable', ...self::META_ID]]));
 
         return response()->json(ShopSetupQuery::channel($this->channels->update($actor, $channel, $data)));
     }
@@ -67,6 +67,7 @@ final class ChannelController extends Controller
     {
         return $request->validate($rules + SecretInput::rules('access_token'), SecretInput::messages('access_token') + [
             'external_identifier.regex' => 'Enter the ID that Meta shows, digits only. It is not the page address or the phone number.',
+            'account_id.regex' => 'Enter the WhatsApp account ID that Meta shows, digits only.',
         ]);
     }
 

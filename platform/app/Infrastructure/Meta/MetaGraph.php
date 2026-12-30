@@ -30,7 +30,8 @@ final class MetaGraph
     /** @param  array<string, mixed>  $body */
     public function post(string $path, #[SensitiveParameter] string $token, array $body): MetaAnswer
     {
-        return $this->request('POST', $path, $token, ['json' => $body]);
+        // An empty array would be sent as a list, not as nothing.
+        return $this->request('POST', $path, $token, $body === [] ? [] : ['json' => $body]);
     }
 
     /** @param  array<string, string>  $query */

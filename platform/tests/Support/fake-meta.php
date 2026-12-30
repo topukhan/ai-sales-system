@@ -36,15 +36,28 @@ $answer = static function (array $request) use ($folder, $read, $respond, $error
             return ['answer' => $error(400, 101)];
         }
 
-        return ['answer' => $respond(200, ['data' => $asked === null || $asked['is_expired'] ? ['is_valid' => false] : [
+        return ['answer' => $respond(200, ['data' => $asked === null || $asked['is_expired'] ? ['is_valid' => false] : array_filter([
             'is_valid' => true, 'type' => $asked['type'], 'app_id' => $asked['app_id'], 'profile_id' => $asked['page'], 'scopes' => $asked['scopes'],
-        ]])];
+        ])])];
     }
     if ($page === null || $page['is_expired']) {
         return ['answer' => $error(400, 190, 463, "The token {$request['token']} has expired.")];
     }
     if (isset($page['secret']) && ($request['query']['appsecret_proof'] ?? '') !== hash_hmac('sha256', $request['token'], $page['secret'])) {
         return ['answer' => $error(400, 100, null, 'Invalid appsecret_proof')];
+    }
+    if (isset($page['account'])) {
+        if ($request['path'] === "{$page['account']}/subscribed_apps") {
+            return ['answer' => $page['can_subscribe'] ? $respond(200, ['success' => true]) : $error(403, 200)];
+        }
+        if ($request['path'] !== "{$page['account']}/phone_numbers") {
+            return ['answer' => $error(400, 100, 33)];
+        }
+        $from = (int) ($request['query']['after'] ?? 0);
+        $to = $from + $page['per_page'];
+        $numbers = array_map(static fn (string $id): array => ['id' => $id], array_slice($page['numbers'], $from, $page['per_page']));
+
+        return ['answer' => $respond(200, ['data' => $numbers] + ($to < count($page['numbers']) ? ['paging' => ['cursors' => ['after' => (string) $to], 'next' => 'more']] : []))];
     }
     if ($request['path'] === 'me') {
         return ['answer' => $respond(200, ['id' => $page['page']])];

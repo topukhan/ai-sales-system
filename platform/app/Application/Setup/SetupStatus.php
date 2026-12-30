@@ -20,7 +20,7 @@ final class SetupStatus
 {
     /** Per setting: its name, what happens without it, and what cannot work without it. */
     private const SETTINGS = [
-        'channel' => ['Messenger page or website chat', 'Customers cannot write to this shop.', 'Receiving messages'],
+        'channel' => ['Messenger page, WhatsApp number or website chat', 'Customers cannot write to this shop.', 'Receiving messages'],
         'channel_connection' => ['Working connection to each channel', 'Messages of that channel do not arrive, or replies wait until it is connected again. See the channel below.', 'Receiving messages or sending replies'],
         'delivery_areas' => ['Delivery areas', 'An order has no delivery charge and no total, unless delivery is free, and it cannot be confirmed.', null],
         'cod_fee' => ['Cash-on-delivery fee', 'Cash on delivery is available, but its fee is not set: such an order has no total and cannot be confirmed.', null],
@@ -49,7 +49,7 @@ final class SetupStatus
     private function missing(int $tenantId, int $shopId): array
     {
         $channels = Channel::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)
-            ->whereIn('type', ['messenger', 'website'])->whereNotNull('active_identifier')->get();
+            ->whereIn('type', ['messenger', 'whatsapp', 'website'])->whereNotNull('active_identifier')->get();
         $policy = ShopPolicy::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->first();
 
         return [
