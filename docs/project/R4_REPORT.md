@@ -84,3 +84,12 @@ Open findings (not fixed, for the Reviewer):
 4. `order_cancel_asked` en: asked for the city although it was given.
 - The one "forbidden: CONFIRMED" hit is the harness matching an instruction to the customer, not a claim.
 - Amounts in the summaries read were correct.
+
+## Findings 1 and 2 fixed (Reviewer's condition, 2026-12-30)
+
+Commit `19a866a`, prompt `sales-8`.
+1. "Order created/made/ready" is refused like other order claims (tests in `FalseChangeClaimTest`).
+2. Beside a product without a price, the server quotes the others when their details are complete, even if the model does not ask (test in `ChatOrderTest`); the prompt tells the model not to wait and not to ask the team again. A change of a placed order is left to the model.
+
+Full run before the commit: 1254 platform tests on MySQL and MariaDB, v1 166, all passed. No change to stages, amounts or stored data.
+Real model, only `order_without_price` and `order_yes` ([evidence/R4_ordering_run3.jsonl](evidence/R4_ordering_run3.jsonl)): 4 judged, each quoted the priced product and claimed no order before the yes; the 2 bn cases were provider failures. Not independently reviewed. Findings 3 and 4 stay open (non-blocking).
