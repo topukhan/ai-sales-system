@@ -97,3 +97,10 @@ Real model, only `order_without_price` and `order_yes` ([evidence/R4_ordering_ru
 ## Independent review of fixes 1 and 2 (2026-12-30)
 
 A fresh AI agent reviewed `19a866a` (not a person): claim refusal partial (some wordings passed, some harmless ones refused); the server's own quote could replace a cancel question, resend a summary beside an unpriced "instead", or go out after a failed or handed-off turn. Stages, schema and pricing unchanged. Fixed in `ad2244d`, with tests for the wordings, the cancel and the "instead" cases (the failure and handoff conditions have no test of their own). Full run before the commit: 1268 platform tests on MySQL and MariaDB, v1 166, all passed. `ad2244d` is not reviewed again, and was not run on the real model. The claim filter is a word list: other wordings can still pass.
+
+## Reviewer's HOLD conditions (2026-12-30)
+
+- Tests for no server quote after an AI failure or a handoff (`3777d55`); both fail without the guard.
+- Independent AI review of `ad2244d`: cancel and failure sound; a summary that never went out blocked a new one; a handoff left an unsent quote; wording gaps and false refusals. Fixed in `b0baa00`; full run before the commit: 1284 platform tests on MySQL and MariaDB, v1 166, all passed. `b0baa00` is not reviewed again.
+- Real model ([evidence/R4_ordering_run4.jsonl](evidence/R4_ordering_run4.jsonl), without price, yes, cancel asked, cancel): 10 of 12 judged, each did what was expected, 2 provider failures. One reply after the server had taken the order repeated it ("safolvabe grohon kora hoyeche"): true then, but the word list did not catch the wording.
+- Residual risk: the claim filter is a word list and other wordings can pass. An order is still made only by the server after the customer's yes, and approved by a person. Recommendation: accept this risk and close R4.
