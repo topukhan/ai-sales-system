@@ -136,7 +136,7 @@ Tests first. 3–5 files each without tests; W4 has 6 small ones. Each batch: fu
 ### Website
 | Batch | Files | Tests | Meets |
 |---|---|---|---|
-| **W1 R4 residuals** | `AssistantLoop`, `OrderQuotes`, `OrderReplies`, one rule for the waiting reason used by `TurnCommit`, `AiOutage`, `ConversationTurns`, `Handoffs`, `QuestionAnswers` (two commits if above 5 files) | Handoff and catalog outage in one round, in both orders: first shown to fail, then the handoff wins and no quote goes out. Unknown summary: not repeated by the next turn or `quoteOrder`; the merchant is told; a person can send it again | Residuals 2, 3 |
+| **W1 R4 residuals** | `AssistantLoop`, `OrderQuotes`, `OrderReplies`, one rule for the waiting reason used by `TurnCommit`, `AiOutage`, `ConversationTurns`, `Handoffs`, `QuestionAnswers`, `DeliveryResults` (two commits if above 5 files) | Handoff and catalog outage in one round, in both orders: first shown to fail, then the handoff wins and no quote goes out. Unknown summary: not repeated by the next turn or `quoteOrder`; the merchant is told; a person can send it again | Residuals 2, 3 |
 | **W2 Entrance** | migration, `WebsiteAddress` (origin rules), `ResolveWidget` (origin, channel, headers), `WidgetSessions`, routes with limits | v1's origin and abuse cases; wrong origin, off, expired and foreign token: nothing written; one visitor or address floods, another shop still works; proxy | AC-R5-02, 05 |
 | **W3 Messages** | `WidgetController`, `WidgetInbox` (in), `WidgetMessages` (out, seen), `DeliveryCheck`, `DeliveryText` | AC-R4-01 from the public endpoints with the AI turn; same message twice and at the same moment; lost answer, reload; takeover before the fetch; closed chat; queue down | AC-R5-01, 03, server part of 04 |
 | **W4 Confirm the total** | `TotalButton`, `TotalAgreement`, `OrderMessages`, `CustomerConversations`, `OrderApproval` with `OrderView` | Press, then approval; no press: `422`; old total, other chat, other shop, cancelled order; press twice; press and cancel at the same moment; Staff may approve after a press; Messenger unchanged | Owner decision of 2026-12-30 |
@@ -148,7 +148,7 @@ W6 may move before W5. **R5 ends here:** report, review, owner's test on a real 
 **W1 passes only when:**
 1. With `source_unavailable` and `handoff_requested` in one round, in either order, the chat goes to a person and no quote is sent or left open to send.
 2. A summary whose delivery is `unknown` is not sent again by the AI's side alone (next turn, `quoteOrder`, unpriced product, retried turn). It goes again only for a person's act: a member's send, or the customer's own yes, typed (also with a question or "but"; sent by `OrderReplies`, so the new guard lets a yes of this turn through) or pressed on an older Confirm button (`OrderAcceptance`).
-2a. The chat keeps `delivery_unknown` until a member writes or sends, or proof of delivery arrives. It wins over every other waiting reason, `question_open` too (the question stays in its own list). One rule in one place; no caller overwrites or clears it.
+2a. An unknown summary sets `delivery_unknown`, also in a chat a person already handles. The chat keeps it until a person acts (a member writes or sends, also from outside our app (`OutsideAnswers`), gives the chat back to the AI, or closes it (`InboxActionService`)) or proof of delivery arrives. A later `delivery_failed` or `window_closed` does not replace it. It wins over every other waiting reason, `question_open` too (the question stays in its own list). One rule in one place; no caller overwrites or clears it.
 3. Each of the two has a test that fails without its change; R4's tests stay green unchanged.
 
 ### WhatsApp
@@ -157,7 +157,7 @@ W6 may move before W5. **R5 ends here:** report, review, owner's test on a real 
 | **A1 Receive** | `WhatsAppWebhook`, `InboundEvent`, `EventKind`, limiter | Signed webhooks: text, picture, button, no phone number, statuses, foreign payload; stored older events can still be read | Inbound part of AC-R6-02 |
 | **A2 Connect** | `WhatsAppNumbers`, `ShopChannels`, `ConnectionText`, `ChannelForm.vue` | Wrong token, number of another account, number used by another shop, Meta not reachable | Setup; AC-R2-32 for WhatsApp |
 | **A3 Send** | `WhatsAppSender`, `ChannelSenders`, `MetaErrors`, `DeliverySender`, `Channel` | Request to the Meta stand-in, each error, window, unclear answer, long quote, both sender types side by side | Sending part of AC-R6-02 |
-| **A4 Reports** | `ChannelEvidence`, `DeliveryResults`, `DeliveryState` | Reference proves an unknown send; failed after accepted; reports in any order; AC-R4-01 from a signed webhook | AC-R6-01, rest of 02 |
+| **A4 Reports** | `ChannelEvidence`, `DeliveryResults`, `DeliveryState` | Reference proves an unknown send; failed after accepted; failed while `SENDING`, then our accepted answer: stays failed; reports in any order; AC-R4-01 from a signed webhook | AC-R6-01, rest of 02 |
 | **A5 Pictures and three channels** | `MetaAttachment`, `ClaimImages` | Token goes only to Meta's hosts; expired; too large. One scenario on all three channels: same quote, order, handoff | AC-R6-03, AC-R4-19 |
 | **A6 Templates (optional)** | Own short plan first | Not designed here | Only if Topu wants it |
 
@@ -231,7 +231,7 @@ Outside this plan, still open: AC-R3-06, AC-R4-10 and AC-R2-36 as release questi
 | 1 | Outage, then handoff, in one round after `quoteOrder`; and the other order | chat with a person; summaries sent 0, left to send 0; orders 0 |
 | 2 | Summary `unknown`, then next turn, `quoteOrder`, unpriced product, retried turn | new summaries 0 in each; chat still marked `delivery_unknown` |
 | 2b | Summary `unknown`, then a typed yes; a yes with a question; an older Confirm pressed | summary sent once more each, orders 0 until the next yes |
-| 2c | Summary `unknown`, then each of: unpriced product, AI outage, handoff, question answered, ordinary turn | reason stays `delivery_unknown` in all five; cleared by a member's message and by proof |
+| 2c | Summary `unknown`, then each of: unpriced product, AI outage, handoff, question answered, ordinary turn | reason stays `delivery_unknown` in all five, and after a later failed or window-closed message; set in a human-handled chat too; cleared by a member's message, an outside answer, back to AI, close, and proof |
 | 3 | Same, then a member sends it once | summaries sent exactly 1 more |
 | 4 | R4 suites unchanged, both databases, v1, types | all pass |
 
