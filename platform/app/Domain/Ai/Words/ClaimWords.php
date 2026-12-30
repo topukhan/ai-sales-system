@@ -89,10 +89,15 @@ final class ClaimWords
     private static function order(): array
     {
         return [
-            '(?<![a-z])order(?: ?(?:id|number|no\.?) ?#?\w+)? (?:is |has been |was |been |got )?(?:now )?(?:successfully )?(?:placed|confirmed|received|booked|created|made|prepared|ready(?! to)|accepted|completed|done|processing|shipped|dispatched|on (?:the|its) way)',
-            "(?<![a-z])(?:i|we)(?: have|'ve| will|'ll)? (?:just )?(?:placed|confirmed|booked|received|taken|created|made|prepared|noted|got|place|confirm|book) (?:your |the |this )?order",
+            '(?<![a-z])order(?: ?(?:id|number|no\.?) ?#?\w+)? (?:is |has been |was |been |got )?(?:now )?(?:successfully )?(?:placed|confirmed|received|booked|created|made|prepared|accepted|completed|done|processing|shipped|dispatched|on (?:the|its) way)',
+            "(?<![a-z])(?:i|we)(?: have|'ve| will|'ll)? (?:just )?(?:placed|confirmed|booked|received|taken|created|made|prepared|noted|got|place|confirm|book) (?:your |the |this |an? (?:new )?)?order",
+            // "Ready" counts only as a statement: "to get your order ready" is none.
+            self::unlessConditionOrQuestion().'(?<![a-z])order(?: ?#? ?\d+)? (?:is|has been)(?: now| already)? (?:ready(?! to)|all set)(?![a-z])',
+            '(?<![a-z])apnar order(?: ?ta)? ready(?= ?(?:[.!।]|$))|(?<![\p{L}\p{M}])আপনার অর্ডার(?:টি|টা)? রেডি(?= ?(?:[.!।]|$))',
+            '(?<![a-z])(?:apnar )?order(?: ?(?:ta|ti))? (?:toiri|toyri|create|ready) kore (?:diyechi|dilam|disi)',
+            self::ORDER.' (?:আমরা )?(?:তৈরি|তৈরী|রেডি|ক্রিয়েট) করে (?:দিয়েছি|দিলাম|দিছি)',
             '(?<![a-z])(?:your order (?:will|is going to) (?:be )?(?:deliver|ship|reach|arriv|sent|dispatch)|you have (?:successfully )?ordered|thank you for (?:your |the )?order(?:ing)?)',
-            self::ORDER.' (?:আমরা )?(?:(?:তৈরি|তৈরী|রেডি|ক্রিয়েট|create|কনফার্ম|কনফার্মড|নিশ্চিত|বুক|গ্রহণ|রিসিভ|প্লেস|সম্পন্ন|প্রসেস|confirm|confirmed|book|place|receive) ?(?:করেছি|করলাম|করা হয়েছে|করা হলো|হয়েছে|হলো|হয়ে গেছে|ড(?![\p{L}\p{M}]))|(?:নেওয়া|নেয়া) হয়েছে|(?:নিয়ে )?(?:নিয়েছি|নিলাম|নিছি)|পেয়েছি|পেলাম|হয়ে গেছে|সম্পন্ন|পাঠানো হয়েছে|পাঠিয়ে দিয়েছি)'.self::NOT_AFTER,
+            self::ORDER.' (?:আমরা )?(?:(?:তৈরি|তৈরী|রেডি|ক্রিয়েট|create|কনফার্ম|কনফার্মড|নিশ্চিত|বুক|গ্রহণ|রিসিভ|প্লেস|সম্পন্ন|প্রসেস|confirm|confirmed|book|place|receive) ?(?:করেছি|করলাম|করা হয়েছে|করা হলো|হয়েছে|হলো|হয়ে গেছে|ড(?![\p{L}\p{M}]))|(?:নেওয়া|নেয়া) হয়েছে|(?:নিয়ে )?(?:নিয়েছি|নিলাম|নিছি)|পেয়েছি|পেলাম|হয়ে গেছে|সম্পন্ন|পাঠানো হয়েছে|পাঠিয়ে দিয়েছি)'.self::NOT_AFTER.'(?! ?কি(?![\p{L}\p{M}]))',
             self::ORDER.' (?:amra )?(?:(?:toiri|toyri|create|created|ready|confirm|confirmed|book|place|receive|received|done) ?(?:hoyeche|hoise|hoyese|holo|korechi|korsi|korlam|kora hoyeche|hoye geche)|confirm(?= ?(?:[.!।]|$))|(?:niye )?(?:nilam|niyechi|nisi)|peyechi|peyesi|hoye geche|hoyeche|hoise|confirmed|placed|done(?![a-z]))'.self::NOT_AFTER,
             '(?<![\p{L}\p{M}])(?:আপনার )অর্ডার(?:টি|টা)? [^।.?!]{0,30}(?:পৌঁছে যাবে|পৌছে যাবে|পাঠিয়ে দেব|পাঠিয়ে দিব|ডেলিভারি হবে)',
             '(?<![a-z])apnar order(?: ?ta)? [^.?!]{0,30}(?:pouche jabe|pathiye dibo|pathiye debo|delivery hobe)',

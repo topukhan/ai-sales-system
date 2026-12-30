@@ -116,6 +116,30 @@ class ChatOrderTest extends ChatOrderTestCase
         $this->assertSame(1, MerchantQuestion::query()->count());
     }
 
+    public function test_the_server_quotes_nothing_on_its_own_when_the_customer_already_has_that_summary(): void
+    {
+        $free = $this->product('Unpriced Cap', '0');
+        $this->says2('I want it', [[$this->item(), ...$this->details()], [['quoteOrder']]]);
+        $sent = count($this->meta->texts());
+
+        $this->says2('the cap instead', [[$this->item((int) $free->id)]], 'I have asked about the price of the cap.');
+
+        $this->assertStringNotContainsString('Prod msg:', implode('', array_slice($this->meta->texts(), $sent)));
+    }
+
+    public function test_the_server_quotes_nothing_on_its_own_over_a_cancel_question(): void
+    {
+        $free = $this->product('Unpriced Cap', '0');
+        $this->says2('I want it', [[$this->item(), ...$this->details()], [['quoteOrder']]]);
+        $this->says2('yes', [[['acceptQuote']]]);
+        $order = Order::query()->sole();
+
+        $this->says2('cancel it, and one more and the cap', [[['cancelPendingOrder', ['order_id' => $order->id]], $this->item(), $this->item((int) $free->id)]], 'I have asked about the price of the cap.');
+
+        $this->assertStringNotContainsString('Prod msg:', $this->lastSent());
+        $this->assertNotNull($order->refresh()->cancel_requested_message_id);
+    }
+
     public function test_a_price_that_is_taken_away_after_it_was_chosen_leaves_the_rest_to_be_ordered(): void
     {
         $cap = $this->product('Cap', '100');

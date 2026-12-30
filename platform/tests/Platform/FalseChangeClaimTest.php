@@ -27,6 +27,8 @@ class FalseChangeClaimTest extends TestCase
             // No order exists before the yes, so "created" is as false as "updated".
             'আপনার অর্ডারটি তৈরি করা হয়েছে। অনুগ্রহ করে নিচের সারাংশটি দেখে নিশ্চিত করুন।', 'আপনার অর্ডার তৈরি হয়েছে।', 'অর্ডারটি রেডি করেছি।',
             'Apnar order ta toiri hoyeche.', 'Apnar order ready kora hoyeche.', 'Your order has been made.', 'I have prepared your order.',
+            'আপনার অর্ডার তৈরি করে দিয়েছি।', 'আপনার অর্ডার রেডি।', 'Apnar order toiri kore diyechi.', 'Apnar order ready.',
+            "I've created an order for you.", 'Your order is all set.', 'Your order is now ready.',
         ];
 
         return array_combine($sentences, array_map(static fn (string $text): array => [$text], $sentences));
@@ -53,6 +55,8 @@ class FalseChangeClaimTest extends TestCase
             'আপনার অর্ডারে পরিবর্তন করা হয়নি।', 'আপনার অর্ডার আপডেট হয়ে গিয়েছে কি?', 'আপনার অর্ডার ঠিক আছে?', 'আপনার অর্ডারে কি পরিবর্তন করতে চান?',
             'Apnar order e change kora hoyni.', 'Apnar order update hoye gese ki?', 'Apnar order e ki change korte chan?',
             'অর্ডারটি তৈরি করতে আপনার ঠিকানা দিন।', 'Order toiri korte apnar phone number din.', 'To create your order I need your address.',
+            'To get your order ready, send your phone number.', 'Shall I get your order ready?', "Once your order is ready, you'll see Confirm.",
+            'Order ready hole janabo.', 'আপনার অর্ডার তৈরি হয়েছে কি?',
         ];
 
         return array_combine($sentences, array_map(static fn (string $text): array => [$text], $sentences));

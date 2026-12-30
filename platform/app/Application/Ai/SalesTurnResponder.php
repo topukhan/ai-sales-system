@@ -104,7 +104,7 @@ final class SalesTurnResponder implements TurnResponder
         } catch (AiFailedException $e) {
             $this->health->failed($turn->tenantId, $turn->shopId, $credentials, $e->reason);
 
-            return $this->orders->storedBy($turn)->orFailure($e->reason, $this->replies->metadata($policy, null));
+            return $this->orders->storedBy($turn, isAnswered: false)->orFailure($e->reason, $this->replies->metadata($policy, null));
         }
         $this->health->clear($turn->tenantId, $turn->shopId);
 

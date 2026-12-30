@@ -36,7 +36,7 @@ final class OrderReplies
         private readonly TurnQuote $turnQuote,
     ) {}
 
-    public function storedBy(Turn $turn): StoredOrderReply
+    public function storedBy(Turn $turn, bool $isAnswered = true): StoredOrderReply
     {
         $calls = ToolCallRecord::query()->where('tenant_id', $turn->tenantId)->where('conversation_id', $turn->conversationId)
             ->where('turn_message_id', $turn->throughMessageId)->where('caller', 'ai')->whereIn('tool', self::TOOLS)->get();
@@ -48,7 +48,11 @@ final class OrderReplies
         }
         $chat = Conversation::query()->where('tenant_id', $turn->tenantId)->findOrFail($turn->conversationId);
         $unpriced = $calls->pluck('product_ids')->flatten()->filter()->unique()->values()->all();
-        $isQuoted = $calls->contains('code', 'quote_will_be_sent') || ($unpriced !== [] && ! $isOrdered && $this->quoteTheRest($turn));
+        // Not where the turn does something else: it broke off, cancels an order or goes to a person. Nor where the
+        // customer already has the summary of the draft as it is: the unpriced product may be what they want instead.
+        $isOwed = $unpriced !== [] && $isAnswered && ! $isOrdered && ! $calls->contains('tool', 'cancelPendingOrder')
+            && ! $calls->contains('code', 'handoff_requested') && $this->openQuote($chat) === null;
+        $isQuoted = $calls->contains('code', 'quote_will_be_sent') || ($isOwed && $this->quoteTheRest($turn));
         $quote = $isQuoted ? $this->openQuote($chat) : null;
         [$text, $metadata] = match (true) {
             $quote !== null => $this->quotes->message($chat, $quote),
