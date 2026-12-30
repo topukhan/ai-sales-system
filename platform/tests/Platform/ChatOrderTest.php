@@ -222,4 +222,27 @@ class ChatOrderTest extends ChatOrderTestCase
         $this->assertStringStartsWith('Your order:', $this->lastSent());
         $this->assertNotEmpty($this->lastButtons());
     }
+
+    public function test_the_server_quotes_nothing_on_its_own_after_the_ai_failed(): void
+    {
+        $free = $this->product('Unpriced Cap', '0');
+        $this->travel(5)->seconds();
+        $this->gemini->plan(FakeGemini::calls($this->item(), $this->item((int) $free->id), ...$this->details()), FakeGemini::status(403));
+
+        $this->messenger(self::says('ann', 'mid.x', 'I want the cap and the other one'))->assertOk();
+
+        $this->assertStringNotContainsString('Prod msg:', implode('', $this->meta->texts()));
+        $this->assertSame(0, OrderQuote::query()->count());
+    }
+
+    public function test_the_server_quotes_nothing_on_its_own_when_the_chat_goes_to_a_person(): void
+    {
+        $free = $this->product('Unpriced Cap', '0');
+        $items = array_map(fn (int $n): array => $this->item((int) $this->product("Thing {$n}")->id), range(1, 11));
+
+        $this->says2('all of these', [[$this->item((int) $free->id), ...$this->details()], array_slice($items, 0, 8), array_slice($items, 8)]);
+
+        $this->assertSame('large_order', $this->chat()['conversation']['handoff_reason']);
+        $this->assertSame(0, OrderQuote::query()->count());
+    }
 }
