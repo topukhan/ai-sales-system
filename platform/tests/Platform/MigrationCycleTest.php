@@ -49,7 +49,8 @@ class MigrationCycleTest extends CommandLineTestCase
     public function test_an_order_confirmed_before_the_customers_yes_was_kept_stays_valid(): void
     {
         $this->assertSucceeded($this->database->artisan(false, ['migrate', '--force']));
-        $this->assertSucceeded($this->database->artisan(false, ['migrate:rollback', '--step=1', '--force']));
+        // Back to before the yes was kept: the two newest migrations.
+        $this->assertSucceeded($this->database->artisan(false, ['migrate:rollback', '--step=2', '--force']));
         $this->database->execute('SET FOREIGN_KEY_CHECKS=0');
         $this->database->execute('INSERT INTO orders (tenant_id, shop_id, conversation_id, idempotency_key, status, subtotal, grand_total, due_amount,'
             ." payment_method, customer_name, normalized_phone, delivery_address) VALUES (1, 1, 1, 'old', 'confirmed', 100, 100, 100, 'cod', 'Old', '+8801711000000', 'Dhaka')");

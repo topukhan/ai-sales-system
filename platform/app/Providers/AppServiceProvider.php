@@ -14,11 +14,13 @@ use App\Application\Messaging\MessagingSettings;
 use App\Domain\Catalog\Contracts\ProductSourceResolver;
 use App\Domain\Channels\Contracts\ChannelSender;
 use App\Domain\Channels\Contracts\PageAccess;
+use App\Domain\Channels\Web\WebsiteAddress;
 use App\Domain\Conversations\Contracts\TurnResponder;
 use App\Domain\Tenancy\Authorization\RoleScopeAuthorizer;
 use App\Domain\Tenancy\Context\ContextStore;
 use App\Domain\Tenancy\Enums\Permission;
 use App\Domain\Tenancy\Policies\AccessPolicy;
+use App\Http\Limits\ChatWidgetLimits;
 use App\Infrastructure\Catalog\ProductSourceAdapterResolver;
 use App\Infrastructure\Meta\MessengerSender;
 use App\Infrastructure\Meta\MetaPages;
@@ -49,6 +51,7 @@ class AppServiceProvider extends ServiceProvider
         });
         $this->app->bind(ChannelSender::class, MessengerSender::class);
         $this->app->bind(PageAccess::class, MetaPages::class);
+        $this->app->bind(WebsiteAddress::class, fn ($app) => new WebsiteAddress($app->environment('local', 'testing')));
         // Shared, so that a change made inside another change knows it is not the outermost one.
         $this->app->scoped(AuditedTransaction::class);
         $this->app->scoped(ContextStore::class, fn () => new ContextStore);
@@ -64,6 +67,8 @@ class AppServiceProvider extends ServiceProvider
         foreach (Permission::cases() as $action) {
             Gate::define($action->value, fn (User $user, ?int $shopId = null): bool => app(AccessPolicy::class)->allows($user, $action, $shopId));
         }
+
+        ChatWidgetLimits::register();
 
         // Widget limits keyed by IP + widget public_id (tenant-aware): one
         // widget exhausted from an IP does not block another merchant's

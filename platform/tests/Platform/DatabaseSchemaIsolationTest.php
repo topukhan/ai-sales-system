@@ -43,7 +43,7 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
 
     public function test_clean_rollback_and_remigrate_drops_and_recreates_all_32_tables(): void
     {
-        Artisan::call('migrate:rollback', ['--step' => 14, '--force' => true]);
+        Artisan::call('migrate:rollback', ['--step' => 15, '--force' => true]);
         $this->assertEqualsCanonicalizing(self::SHARED_TABLES, $this->currentTableNames());
 
         Artisan::call('migrate', ['--force' => true]);
@@ -109,6 +109,7 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
                 'payment_method' => 'cod', 'customer_name' => 'X', 'normalized_phone' => '+8801700000000',
                 'delivery_address' => 'Dhaka', 'created_at' => $now, 'updated_at' => $now,
             ]),
+            'orders(B agreed message)' => fn () => DB::table('orders')->where('id', $a['order']->id)->update(['total_agreed_message_id' => $messageOf($b)]),
             'order_items(B product)' => fn () => DB::table('order_items')->insert([
                 'tenant_id' => $a['tenant']->id, 'order_id' => $a['order']->id, 'product_id' => $b['product']->id,
                 'product_name_snapshot' => 'X', 'unit_price' => '10.00', 'quantity' => 1, 'line_total' => '10.00', 'created_at' => $now, 'updated_at' => $now,
@@ -231,7 +232,6 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
         $source = ProductSource::query()->findOrFail($a['source']->id);
         $source->update(['encrypted_api_token' => 'fake-test-api-token', 'encrypted_webhook_secret' => 'fake-test-hmac-secret']);
         $conv = Conversation::query()->findOrFail($a['conversation']->id);
-        $conv->update(['visitor_token_hash' => hash('sha256', 'fake-visitor')]);
 
         $rawAi = DB::table('ai_provider_configs')->where('id', $ai->id)->value('encrypted_api_key');
         $this->assertNotSame('fake-test-ai-key', $rawAi);
@@ -242,7 +242,6 @@ class DatabaseSchemaIsolationTest extends PlatformTestCase
         $this->assertStringNotContainsString('fake-test-page-token', (string) $serialized);
         $this->assertStringNotContainsString('fake-test-api-token', (string) $serialized);
         $this->assertStringNotContainsString('fake-test-hmac-secret', (string) $serialized);
-        $this->assertStringNotContainsString('visitor_token_hash', (string) $serialized);
 
         $log = AuditLog::query()->create(['tenant_id' => $a['tenant']->id, 'shop_id' => $a['shop']->id, 'actor_type' => 'system', 'event' => 'schema.verified']);
         $this->assertSame($a['tenant']->id, $log->tenant->id);

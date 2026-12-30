@@ -25,11 +25,11 @@ class VersionRouteListTest extends TestCase
         $this->assertEqualsCanonicalizing(self::IN_BOTH, $common);
 
         foreach ($platform as $route) {
-            $isPlatform = preg_match('#^((merchant|webhooks)/|invitation(/|$))#', $route['uri']) === 1;
+            $isPlatform = preg_match('#^((merchant|webhooks|widget)/|invitation(/|$))#', $route['uri']) === 1;
             $this->assertTrue($isPlatform || in_array($route['uri'], self::IN_BOTH, true), "v2 mode shows [{$route['uri']}].");
         }
         foreach ($legacy as $route) {
-            $this->assertDoesNotMatchRegularExpression('#^(merchant|webhooks|invitation)(/|$)#', $route['uri']);
+            $this->assertDoesNotMatchRegularExpression('#^(merchant|webhooks|widget|invitation)(/|$)#', $route['uri']);
             $this->assertStringNotContainsString('App\Http\Controllers\Merchant\\', $route['action']);
         }
 

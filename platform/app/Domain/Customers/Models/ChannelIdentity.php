@@ -22,7 +22,14 @@ class ChannelIdentity extends Model
         'delivered_through_ms',
         'read_through_ms',
         'link_status',
+        'expires_at',
     ];
+
+    /** @return array<string, string> Set for a website visitor only: when their token ends. */
+    protected function casts(): array
+    {
+        return ['expires_at' => 'datetime'];
+    }
 
     /** @return BelongsTo<Shop, $this> */
     public function shop(): BelongsTo

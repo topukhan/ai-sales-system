@@ -30,8 +30,6 @@ class Conversation extends Model
         'inbox_status',
         'handling_mode',
         'assigned_user_id',
-        'visitor_token_hash',
-        'visitor_token_expires_at',
         'last_read_message_id',
         'last_customer_message_at',
         'waiting_reason',
@@ -48,13 +46,12 @@ class Conversation extends Model
         'ai_outage_failures',
     ];
 
-    protected $hidden = ['visitor_token_hash', 'turn_claim', 'turn_claimed_until', 'turn_attempts', 'turn_next_check_at'];
+    protected $hidden = ['turn_claim', 'turn_claimed_until', 'turn_attempts', 'turn_next_check_at'];
 
     /** @return array<string, string> */
     protected function casts(): array
     {
         return [
-            'visitor_token_expires_at' => 'datetime',
             'last_customer_message_at' => 'datetime',
             'needs_reply_since' => 'datetime',
             'reply_due_at' => 'datetime',

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\ChatWidget\ChatWidgetController;
 use App\Http\Controllers\Merchant\CatalogImportController;
 use App\Http\Controllers\Merchant\ChannelController;
 use App\Http\Controllers\Merchant\ChatOrderController;
@@ -28,6 +29,7 @@ use App\Http\Middleware\Tenancy\ResolveTenantContext;
 use App\Http\Middleware\Webhooks\ThrottleWebhooks;
 use App\Http\Middleware\Webhooks\VerifyMerchantWebhookSignature;
 use App\Http\Middleware\Webhooks\VerifyMetaWebhookSignature;
+use App\Http\Middleware\Widget\ResolveWidget;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function (): void {
@@ -54,6 +56,13 @@ Route::prefix('webhooks')->withoutMiddleware('web')->middleware(ThrottleWebhooks
 
     Route::post('/merchant/{productSource}', [WebhookIngestionController::class, 'ingestMerchantSync'])
         ->middleware(VerifyMerchantWebhookSignature::class);
+});
+
+// The chat box on a shop's own website. No session, no cookies: the listed address and the visitor's token count.
+Route::prefix('widget/{publicId}')->withoutMiddleware('web')->group(function (): void {
+    Route::post('/sessions', [ChatWidgetController::class, 'start'])->middleware([ResolveWidget::class, 'throttle:chat-widget-sessions']);
+    Route::options('/{path}', [ChatWidgetController::class, 'preflight'])->where('path', '.*')
+        ->middleware([ResolveWidget::class, 'throttle:chat-widget-preflight']);
 });
 
 Route::middleware('auth')->prefix('merchant')->group(function (): void {
