@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\ChatWidget\ChatMessagesController;
 use App\Http\Controllers\ChatWidget\ChatWidgetController;
 use App\Http\Controllers\Merchant\CatalogImportController;
 use App\Http\Controllers\Merchant\ChannelController;
@@ -61,6 +62,9 @@ Route::prefix('webhooks')->withoutMiddleware('web')->middleware(ThrottleWebhooks
 // The chat box on a shop's own website. No session, no cookies: the listed address and the visitor's token count.
 Route::prefix('widget/{publicId}')->withoutMiddleware('web')->group(function (): void {
     Route::post('/sessions', [ChatWidgetController::class, 'start'])->middleware([ResolveWidget::class, 'throttle:chat-widget-sessions']);
+    Route::post('/messages', [ChatMessagesController::class, 'send'])->middleware('chat-visitor-send');
+    Route::get('/messages', [ChatMessagesController::class, 'index'])->middleware('chat-visitor-read');
+    Route::post('/seen', [ChatMessagesController::class, 'seen'])->middleware('chat-visitor-read');
     Route::options('/{path}', [ChatWidgetController::class, 'preflight'])->where('path', '.*')
         ->middleware([ResolveWidget::class, 'throttle:chat-widget-preflight']);
 });

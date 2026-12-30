@@ -21,6 +21,8 @@ final class ResolveWidget
     /** @param  Closure(Request): Response  $next */
     public function handle(Request $request, Closure $next): Response
     {
+        // A browser's fetch does not ask for JSON by itself, and a refusal must not be a redirect.
+        $request->headers->set('Accept', 'application/json');
         $channel = $this->channel((string) $request->route('publicId'));
         $origin = $request->headers->get('Origin');
         $listed = (array) ($channel->config_json['allowed_addresses'] ?? []);

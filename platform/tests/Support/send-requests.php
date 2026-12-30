@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /*
  * Runs one visitor's requests through the HTTP kernel in a process and database connection of its own.
- * Argument 1: JSON list of [method, uri, data], argument 2: where to die, or empty. Output: JSON list of {status, body}. Used by RequestProcess.
+ * Argument 1: JSON list of [method, uri, data, optional server values], argument 2: where to die, or empty. Output: JSON list of {status, body}. Used by RequestProcess.
  */
 
 use Illuminate\Contracts\Http\Kernel;
@@ -20,8 +20,9 @@ $kernel = $app->make(Kernel::class);
 $cookies = [];
 $answers = [];
 
-foreach (json_decode($argv[1], true, flags: JSON_THROW_ON_ERROR) as [$method, $uri, $data]) {
-    $request = Request::create($uri, $method, $data, $cookies, server: ['HTTP_ACCEPT' => 'application/json']);
+foreach (json_decode($argv[1], true, flags: JSON_THROW_ON_ERROR) as $sent) {
+    [$method, $uri, $data] = $sent;
+    $request = Request::create($uri, $method, $data, $cookies, server: ($sent[3] ?? []) + ['HTTP_ACCEPT' => 'application/json']);
     $response = $kernel->handle($request);
     $kernel->terminate($request, $response);
     foreach ($response->headers->getCookies() as $cookie) {

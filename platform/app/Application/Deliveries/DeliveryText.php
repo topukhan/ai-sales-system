@@ -50,8 +50,10 @@ final class DeliveryText
 
     private static function waiting(?Channel $channel): string
     {
-        return $channel !== null && $channel->belongsToMeta() && $channel->connection !== ChannelConnection::Confirmed
-            ? 'Not sent yet. It waits until the channel is connected again.'
-            : 'Not sent yet';
+        return match (true) {
+            $channel?->type === 'website' => 'Waiting until the customer opens the chat',
+            $channel !== null && $channel->belongsToMeta() && $channel->connection !== ChannelConnection::Confirmed => 'Not sent yet. It waits until the channel is connected again.',
+            default => 'Not sent yet',
+        };
     }
 }

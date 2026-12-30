@@ -31,17 +31,14 @@ final class DeliveryCheck
     /** @return ?string The reason why not. */
     public function refusal(Conversation $chat, MessageDelivery $delivery): ?string
     {
-        if (! $delivery->channel->belongsToMeta()) {
-            // A website shows what is in the chat. Nothing is sent to it.
-            return null;
-        }
         $outdated = match ($delivery->origin) {
             MessageOrigin::Ai => $this->outdated($chat, $delivery->message),
             MessageOrigin::System => $this->needless($chat, $delivery->message),
             MessageOrigin::Member => null,
         };
 
-        return $outdated ?? $this->channelRefusal($chat, $delivery->channel);
+        // A website has no rules of its own: its visitor asks for what is in the chat.
+        return $outdated ?? $this->channelRefusalFor($chat, $delivery->channel);
     }
 
     /** @return ?string Why the channel would not take a message of a person now. */

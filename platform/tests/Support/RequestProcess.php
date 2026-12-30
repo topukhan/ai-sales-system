@@ -15,14 +15,15 @@ final class RequestProcess
     private readonly Process $process;
 
     /**
-     * @param  list<array{string, string, array<string, mixed>}>  $requests  [method, uri, data], sent after logging in.
+     * @param  ?User  $user  Null: a visitor who is not logged in.
+     * @param  list<array{0: string, 1: string, 2: array<string, mixed>, 3?: array<string, string>}>  $requests  [method, uri, data, server values], sent after logging in.
      * @param  array<string, string>  $environment
      */
-    public function __construct(User $user, array $requests, ?string $dieAt = null, array $environment = [])
+    public function __construct(?User $user, array $requests, ?string $dieAt = null, array $environment = [])
     {
-        $login = ['POST', '/login', ['email' => $user->email, 'password' => 'secret1234']];
+        $login = $user === null ? [] : [['POST', '/login', ['email' => $user->email, 'password' => 'secret1234']]];
 
-        $this->process = new Process([PHP_BINARY, __DIR__.'/send-requests.php', json_encode([$login, ...$requests], JSON_THROW_ON_ERROR), (string) $dieAt], base_path(), [...AppProcess::environment(), ...$environment]);
+        $this->process = new Process([PHP_BINARY, __DIR__.'/send-requests.php', json_encode([...$login, ...$requests], JSON_THROW_ON_ERROR), (string) $dieAt], base_path(), [...AppProcess::environment(), ...$environment]);
         $this->process->setTimeout(60);
         $this->process->start();
     }
