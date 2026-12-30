@@ -237,8 +237,9 @@ Outside this plan, still open: AC-R3-06, AC-R4-10 and AC-R2-36 as release questi
 **Verified with a real account: nothing yet.** **Read in Meta's documentation through a summarising tool (§4.1 table):** to be re-read per batch. **Assumed:** everything under "Not confirmed" in §4.1.
 
 ### Visitor's chat after 30 days
-The token stops working: the browser can no longer read or continue that chat. **Deleting data is a different matter and is not in R5 or R6.** Messages and orders stay in the merchant's inbox like Messenger chats. A deletion period, if wanted, is an owner decision (proposed: decide before R8, for all channels alike).
+The token stops working: the browser can no longer read or continue that chat. **Deleting data is a different matter and is not in R5 or R6.** Messages and orders stay in the merchant's inbox like Messenger chats. **Owner decision (Topu, 2026-12-30):** deletion is the system's responsibility and runs by itself; order records stay; the period is decided before R8, for all channels alike. The visitor's 30 days only ends browser access.
 
 ### Not in R5 or R6
 Picture upload on the website; WhatsApp templates and any message after 24 hours; marketing or broadcast; email or SMS; data deletion; widget styling options; websockets; other AI providers; merge to `v2` or `main`; production.
 
+**Implementation:** the owner authorized R5 and R6 code on 2026-12-30, to be built without stopping between them, and requires the Reviewer's full agreement first.
