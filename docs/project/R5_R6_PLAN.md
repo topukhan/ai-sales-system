@@ -245,3 +245,5 @@ The token stops working: the browser can no longer read or continue that chat. *
 Picture upload on the website; WhatsApp templates and any message after 24 hours; marketing or broadcast; email or SMS; data deletion; widget styling options; websockets; other AI providers; merge to `v2` or `main`; production.
 
 **Implementation:** the owner authorized R5 and R6 code on 2026-12-30, to be built without stopping between them, and requires the Reviewer's full agreement first.
+
+**2026-12-30:** the owner confirmed in chat; coding started on `r5/channels`. No separate review for each batch (owner); evidence is the full test run for each commit and one review at the end.
