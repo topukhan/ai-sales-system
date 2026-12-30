@@ -1,0 +1,27 @@
+<!doctype html>
+<!--
+  A stand-in for a shop's website, with styles that try to break the chat box. To use it, put the address of the
+  application and the public ID of a website channel into the last line, serve this file from a website that is on
+  that channel's list (on a test server: http://localhost on another port) and open it.
+-->
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A shop's page</title>
+  <style>
+    html { font-size: 7px; }
+    body { font: 30px/3 "Comic Sans MS", cursive; color: lime; background: #222; text-align: right; direction: ltr;
+      text-transform: uppercase; letter-spacing: 6px; transform: translateZ(0); }
+    * { box-sizing: content-box !important; }
+    div, button, form, header { display: none !important; }
+    textarea, span, b { font-size: 60px !important; color: red !important; }
+    shop-chat { display: none !important; position: static !important; opacity: 0 !important; }
+    p { display: block; }
+  </style>
+</head>
+<body>
+  <p>দোকানের পাতা — our shop</p>
+  <script src="APP_ORIGIN/chat-widget.js" data-widget="PUBLIC_ID" async></script>
+</body>
+</html>
