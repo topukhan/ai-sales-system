@@ -51,12 +51,15 @@ Route::prefix('webhooks')->withoutMiddleware('web')->middleware(ThrottleWebhooks
     Route::post('/messenger', [WebhookIngestionController::class, 'ingestMessenger'])
         ->middleware(VerifyMetaWebhookSignature::class.':messenger');
 
+    Route::post('/merchant/{productSource}', [WebhookIngestionController::class, 'ingestMerchantSync'])
+        ->middleware(VerifyMerchantWebhookSignature::class);
+});
+
+// WhatsApp is limited apart from the others: its many reports must not use up their minute.
+Route::prefix('webhooks')->withoutMiddleware('web')->middleware(ThrottleWebhooks::class.':whatsapp-webhook')->group(function (): void {
     Route::get('/whatsapp', [WebhookIngestionController::class, 'verifyWhatsApp']);
     Route::post('/whatsapp', [WebhookIngestionController::class, 'ingestWhatsApp'])
         ->middleware(VerifyMetaWebhookSignature::class.':whatsapp');
-
-    Route::post('/merchant/{productSource}', [WebhookIngestionController::class, 'ingestMerchantSync'])
-        ->middleware(VerifyMerchantWebhookSignature::class);
 });
 
 // The chat box on a shop's own website. No session, no cookies: the listed address and the visitor's token count.

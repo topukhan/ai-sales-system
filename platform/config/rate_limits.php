@@ -23,6 +23,8 @@ return [
     'chat_widget_reads_address' => (int) env('RATE_CHAT_WIDGET_READS_ADDRESS_PER_MINUTE', 600),
     'chat_widget_reads_total' => (int) env('RATE_CHAT_WIDGET_READS_TOTAL_PER_MINUTE', 3000),
     'messenger_webhook' => (int) env('RATE_MESSENGER_WEBHOOK_PER_MINUTE', 300),
+    // Each reply brings several status reports.
+    'whatsapp_webhook' => (int) env('RATE_WHATSAPP_WEBHOOK_PER_MINUTE', 1200),
     'auth_login' => (int) env('RATE_AUTH_LOGIN_PER_MINUTE', 10),
     'auth_register' => (int) env('RATE_AUTH_REGISTER_PER_MINUTE', 5),
     'auth_forgot' => (int) env('RATE_AUTH_FORGOT_PER_MINUTE', 5),

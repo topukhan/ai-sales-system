@@ -16,12 +16,15 @@ enum EventKind: string
     /** Our messages have reached the customer's device, or were opened. */
     case Delivery = 'delivery';
     case Read = 'read';
+    /** The channel took our message, or could not deliver it. */
+    case Sent = 'sent';
+    case Failed = 'failed';
     case Other = 'other';
 
-    /** What we do not know is not kept, because nothing would use it. */
+    /** What nothing uses yet is not kept: the unknown, and the reports that only sending to WhatsApp needs. */
     public function isHandled(): bool
     {
-        return $this !== self::Other;
+        return ! in_array($this, [self::Sent, self::Failed, self::Other], true);
     }
 
     public function isAboutOurMessages(): bool

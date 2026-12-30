@@ -86,6 +86,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('widget-messages', $widgetLimits('messages'));
         RateLimiter::for('widget-fetch', $widgetLimits('fetch'));
         RateLimiter::for('messenger-webhook', fn (Request $r) => Limit::perMinute(config('rate_limits.messenger_webhook'))->by($r->ip()));
+        RateLimiter::for('whatsapp-webhook', fn (Request $r) => Limit::perMinute(config('rate_limits.whatsapp_webhook'))->by($r->ip()));
         RateLimiter::for('auth-login', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_login'))->by($r->ip().'|'.Str::lower((string) $r->input('email'))));
         RateLimiter::for('auth-register', fn (Request $r) => Limit::perMinute(config('rate_limits.auth_register'))->by($r->ip()));
         RateLimiter::for('tenant-create', fn (Request $r) => Limit::perMinute(config('rate_limits.tenant_create'))->by((string) $r->user()?->getAuthIdentifier()));
