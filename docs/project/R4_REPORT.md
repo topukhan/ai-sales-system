@@ -93,3 +93,7 @@ Commit `19a866a`, prompt `sales-8`.
 
 Full run before the commit: 1254 platform tests on MySQL and MariaDB, v1 166, all passed. No change to stages, amounts or stored data.
 Real model, only `order_without_price` and `order_yes` ([evidence/R4_ordering_run3.jsonl](evidence/R4_ordering_run3.jsonl)): 4 judged, each quoted the priced product and claimed no order before the yes; the 2 bn cases were provider failures. Not independently reviewed. Findings 3 and 4 stay open (non-blocking).
+
+## Independent review of fixes 1 and 2 (2026-12-30)
+
+A fresh AI agent reviewed `19a866a` (not a person): claim refusal partial (some wordings passed, some harmless ones refused); the server's own quote could replace a cancel question, resend a summary beside an unpriced "instead", or go out after a failed or handed-off turn. Stages, schema and pricing unchanged. Fixed in `ad2244d`, with tests for the wordings, the cancel and the "instead" cases (the failure and handoff conditions have no test of their own). Full run before the commit: 1268 platform tests on MySQL and MariaDB, v1 166, all passed. `ad2244d` is not reviewed again, and was not run on the real model. The claim filter is a word list: other wordings can still pass.
