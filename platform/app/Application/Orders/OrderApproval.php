@@ -27,6 +27,7 @@ final class OrderApproval
         private readonly OrderMessages $messages,
         private readonly DeliveryCheck $check,
         private readonly ReplaceableOrders $replaceable,
+        private readonly TotalAgreement $agreement,
     ) {}
 
     /** @param  ?string  $toldNote  How the customer was told the total or agreed to it, when no message proves it. */
@@ -80,14 +81,14 @@ final class OrderApproval
 
     /**
      * A total that was filled in after the order must have reached the customer. Only when Messenger takes no message
-     * any more, an Owner or Admin may tell it by phone. In a website chat a saved message is not seen by that, so an
-     * Owner or Admin writes that the customer agreed.
+     * any more, an Owner or Admin may tell it by phone. In a website chat a saved message is not seen by that, so the
+     * customer presses Confirm under it, or else an Owner or Admin writes that the customer agreed.
      *
      * @return array<string, mixed> Who told it, when and the note; empty when the message is the proof.
      */
     private function toldTotal(Order $order, Conversation $chat, TenantContext $context, ShopActor $actor, string $note): array
     {
-        if ($order->charges_set_by_user_id === null) {
+        if ($order->charges_set_by_user_id === null || $this->agreement->isGiven($order)) {
             return [];
         }
         $isSentByMeta = $chat->channel->belongsToMeta();

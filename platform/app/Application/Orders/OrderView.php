@@ -15,7 +15,11 @@ use Illuminate\Support\Carbon;
 /** What a member sees about one order besides its own columns: the yes, the total that was sent, and who did what. */
 final class OrderView
 {
-    public function __construct(private readonly OrderQuotes $quotes, private readonly ClaimViews $claims) {}
+    public function __construct(
+        private readonly OrderQuotes $quotes,
+        private readonly ClaimViews $claims,
+        private readonly TotalAgreement $agreement,
+    ) {}
 
     /** @return array<string, mixed> The order, with its items, and more for the screen. */
     public function of(Order $order): array
@@ -65,6 +69,9 @@ final class OrderView
     {
         if ($order->charges_set_by_user_id === null || $order->grand_total === null) {
             return null;
+        }
+        if ($this->agreement->isGiven($order)) {
+            return ['label' => 'Confirmed by the customer in the website chat', 'arrived' => true, 'needs_agreement' => false];
         }
         $message = Message::query()->with(['delivery', 'channel'])->where('tenant_id', $order->tenant_id)->find($order->total_message_id);
         // In a website chat a saved message is no proof that the customer saw the total.

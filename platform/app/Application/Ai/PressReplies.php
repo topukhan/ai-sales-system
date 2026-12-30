@@ -15,6 +15,7 @@ use App\Domain\Conversations\Turns\TurnResult;
 use App\Domain\Orders\CancelButton;
 use App\Domain\Orders\Models\OrderQuote;
 use App\Domain\Orders\QuoteButton;
+use App\Domain\Orders\TotalButton;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -84,7 +85,9 @@ final class PressReplies
     {
         return Message::query()->where('tenant_id', $turn->tenantId)->where('conversation_id', $turn->conversationId)->where('role', 'customer')
             ->where('id', '>', $turn->afterMessageId)->where('id', '<=', $turn->throughMessageId)
-            ->orderByDesc('sent_at_ms')->orderByDesc('id')->get();
+            ->orderByDesc('sent_at_ms')->orderByDesc('id')->get()
+            // A press under a total was handled when it arrived.
+            ->reject(static fn (Message $message): bool => TotalButton::pressedIn($message) !== null);
     }
 
     private function isOfThisChat(Turn $turn, QuoteButton $button): bool

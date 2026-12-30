@@ -38,7 +38,7 @@ class Order extends Model
         'due_amount',
         'cod_collectible',
         'charges_set_by_user_id',
-        'total_message_id',
+        'total_message_id', 'total_agreed_message_id',
         'total_told_by_user_id',
         'total_told_at',
         'total_told_note',

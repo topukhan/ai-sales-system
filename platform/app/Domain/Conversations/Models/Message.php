@@ -59,8 +59,11 @@ class Message extends Model
     /** The customer wrote again after this message. Hold the lock on the conversation. */
     public static function customerWroteAfter(Conversation $chat, int $messageId): bool
     {
+        // A press under a total asks for no answer, so it makes no reply outdated.
         return self::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)
-            ->where('role', 'customer')->where('id', '>', $messageId)->exists();
+            ->where('role', 'customer')->where('id', '>', $messageId)
+            ->where(static fn (Builder $q): Builder => $q->whereNull('metadata->button')->orWhere('metadata->button', 'not like', 'total:%'))
+            ->exists();
     }
 
     /**

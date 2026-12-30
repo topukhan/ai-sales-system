@@ -8,6 +8,7 @@ use App\Application\Conversations\ConversationAudit;
 use App\Application\Conversations\NewChats;
 use App\Application\Conversations\Turns\TurnQueue;
 use App\Application\Orders\PaymentClaims;
+use App\Application\Orders\TotalAgreement;
 use App\Domain\Channels\Inbound\InboundEvent;
 use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Enums\HandlingMode;
@@ -18,6 +19,7 @@ use App\Domain\Customers\Models\AdAttribution;
 use App\Domain\Customers\Models\ChannelIdentity;
 use App\Domain\Orders\CancelButton;
 use App\Domain\Orders\QuoteButton;
+use App\Domain\Orders\TotalButton;
 use Carbon\CarbonImmutable;
 
 /**
@@ -30,6 +32,7 @@ final class CustomerConversations
         private readonly TurnQueue $turns,
         private readonly NewChats $newChats,
         private readonly PaymentClaims $claims,
+        private readonly TotalAgreement $agreements,
     ) {}
 
     /**
@@ -68,8 +71,7 @@ final class CustomerConversations
     /** @return bool True when an automatic reply may follow. */
     public function addMessage(WebhookEvent $event, Conversation $conversation, InboundEvent $content): bool
     {
-        $payload = (string) $content->buttonPayload;
-        $button = QuoteButton::fromPayload($payload) ?? CancelButton::fromPayload($payload);
+        $button = $this->buttonOf($conversation, (string) $content->buttonPayload);
         $message = Message::query()->create([
             'tenant_id' => $event->tenant_id,
             'shop_id' => $event->shop_id,
@@ -86,6 +88,7 @@ final class CustomerConversations
 
         // Found by the server, with the AI or with a person.
         $this->claims->fromMessage($conversation, $message);
+        $this->agreements->fromPress($conversation, $message);
 
         $sentAt = CarbonImmutable::createFromTimestampMsUTC($content->sentAtMs);
         $conversation->last_customer_message_at = max($sentAt, $conversation->last_customer_message_at?->toImmutable() ?? $sentAt);
@@ -97,9 +100,23 @@ final class CustomerConversations
             return false;
         }
 
+        // Agreeing to a total asks for no answer.
+        if ($button instanceof TotalButton) {
+            $conversation->save();
+
+            return false;
+        }
+
         $this->turns->mark($conversation);
 
         return true;
+    }
+
+    /** Only a website shows a button under a total; from anywhere else such a payload is no button. */
+    private function buttonOf(Conversation $chat, string $payload): QuoteButton|CancelButton|TotalButton|null
+    {
+        return QuoteButton::fromPayload($payload) ?? CancelButton::fromPayload($payload)
+            ?? ($chat->channel->belongsToMeta() ? null : TotalButton::fromPayload($payload));
     }
 
     /** @param  ?array<string, string>  $referral */

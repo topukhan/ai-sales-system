@@ -8,10 +8,12 @@ use App\Application\Conversations\Handoffs;
 use App\Application\Conversations\ServerTexts;
 use App\Application\Deliveries\Outbox;
 use App\Application\Setup\ShopActor;
+use App\Domain\Conversations\CustomerLanguage;
 use App\Domain\Conversations\Enums\MessageOrigin;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Orders\Models\Order;
+use App\Domain\Orders\TotalButton;
 use App\Domain\Tenancy\Models\Shop;
 
 /**
@@ -39,10 +41,25 @@ final class OrderMessages
         $language = ServerTexts::languageOf((int) $chat->tenant_id, (int) $chat->id);
         $currency = (string) Shop::query()->where('tenant_id', $chat->tenant_id)->whereKey($chat->shop_id)->value('currency');
 
-        return $this->send($chat, $order, $actor, OrderTexts::TOTAL_KNOWN, [
+        $message = $this->send($chat, $order, $actor, OrderTexts::TOTAL_KNOWN, [
             ':delivery' => OrderTexts::money((string) $order->delivery_charge, $currency, $language),
             ':total' => OrderTexts::money((string) $order->grand_total, $currency, $language),
         ], 'order_total', "order_total:{$order->id}:".(int) $order->total_message_id);
+        $this->askToConfirm($chat, $order, $message, $language);
+
+        return $message;
+    }
+
+    /** A website cannot prove that a total was read, so the customer is asked to press Confirm under it. */
+    private function askToConfirm(Conversation $chat, Order $order, Message $total, CustomerLanguage $language): void
+    {
+        if ($chat->channel->belongsToMeta()) {
+            return;
+        }
+        $total->update(['metadata' => $total->metadata + ['quick_replies' => [[
+            'title' => OrderTexts::get(OrderTexts::BUTTON_CONFIRM, $language),
+            'payload' => TotalButton::of((int) $order->id, (int) $total->id)->payload(),
+        ]]]]);
     }
 
     /** @param  array<string, string>  $values */
