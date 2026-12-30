@@ -104,3 +104,14 @@ A fresh AI agent reviewed `19a866a` (not a person): claim refusal partial (some 
 - Independent AI review of `ad2244d`: cancel and failure sound; a summary that never went out blocked a new one; a handoff left an unsent quote; wording gaps and false refusals. Fixed in `b0baa00`; full run before the commit: 1284 platform tests on MySQL and MariaDB, v1 166, all passed. `b0baa00` is not reviewed again.
 - Real model ([evidence/R4_ordering_run4.jsonl](evidence/R4_ordering_run4.jsonl), without price, yes, cancel asked, cancel): 10 of 12 judged, each did what was expected, 2 provider failures. One reply after the server had taken the order repeated it ("safolvabe grohon kora hoyeche"): true then, but the word list did not catch the wording.
 - Residual risk: the claim filter is a word list and other wordings can pass. An order is still made only by the server after the customer's yes, and approved by a person. Recommendation: accept this risk and close R4.
+
+## Final independent review of `b0baa00` (2026-12-30): PASS
+
+A fresh AI agent, not a person; no blockers. It proved with the fake model that an AI failure after tool rounds creates no order without the customer's yes, sends no model success text and leaves approval in place. CI passed on `b0baa00`.
+
+Recorded residuals, not blocking:
+- A summary whose delivery is `unknown` is sent again on the next unpriced-product turn (`quoteOrder` can too).
+- By reading, older code: if `source_unavailable` and `handoff_requested` happen in one round after a `quoteOrder`, the quote goes out and the handoff is lost (`AssistantLoop`). No order is made.
+- Whether a typed message means yes rests on the model and `stopsYes`.
+- The claim filter is a word list (accepted by the Reviewer).
+- Findings 3 and 4 of model run 2.

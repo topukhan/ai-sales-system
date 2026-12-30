@@ -6,7 +6,7 @@
 - **Current milestone:** v2 rebuild plan, nodes R0–R8 ([ROADMAP](docs/project/ROADMAP.md))
 - **Current phase:** **R4 — orders in chat** is built and **conditionally approved** by the Reviewer; the conditions are open ([R4_REPORT.md](docs/project/R4_REPORT.md)). Not merged, not deployed, never tried with a real page.
 - **Active branch:** `r4/chat-orders` (from `r3/ai-catalog`), R4 code at `c4801ae`. `v2` holds R0–R2 (`e9f5e0d`). R3 is accepted, not merged. `main` is v1, untouched at `c5cfc0a`.
-- **Last verified commit:** `b0baa00` (full test run). HOLD conditions answered; waiting for the Reviewer ([R4_REPORT.md](docs/project/R4_REPORT.md)).
+- **Last verified commit:** `b0baa00` (full test run, CI, independent review PASS). Waiting for the Reviewer to close R4 ([R4_REPORT.md](docs/project/R4_REPORT.md)).
 - **UI changes:** Yes, merchant setup, inbox and order screens. **Production changes:** No
 
 ## Completed Work
