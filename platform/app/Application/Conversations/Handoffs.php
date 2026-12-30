@@ -11,6 +11,7 @@ use App\Domain\Conversations\Enums\HandlingMode;
 use App\Domain\Conversations\Enums\InboxStatus;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\HandoffEpisode;
+use App\Domain\Conversations\WaitingReason;
 use App\Domain\Tenancy\Models\ShopPolicy;
 use Illuminate\Support\Str;
 
@@ -37,8 +38,7 @@ final class Handoffs
             ...TurnQueue::none(),
             ...AiOutage::none(),
             'handling_mode' => HandlingMode::Human->value,
-            'inbox_status' => InboxStatus::WaitingMerchant->value,
-            'waiting_reason' => null,
+            ...WaitingReason::columns($conversation, InboxStatus::WaitingMerchant, null),
         ]);
 
         $this->questions->interrupt($conversation, 'human_takeover');

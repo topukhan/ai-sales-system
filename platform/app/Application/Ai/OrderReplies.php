@@ -19,6 +19,7 @@ use App\Domain\Conversations\Turns\Turn;
 use App\Domain\Orders\Enums\OrderStatus;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderQuote;
+use Illuminate\Database\Eloquent\Collection;
 
 /** Looks up what the order tools of a turn stored. The model carries no amount and no text of the server. */
 final class OrderReplies
@@ -55,6 +56,10 @@ final class OrderReplies
             && ! $calls->contains('code', 'handoff_requested') && ($held === null || ! $this->quotes->isOnItsWay($held));
         $isQuoted = $calls->contains('code', 'quote_will_be_sent') || ($isOwed && $this->quoteTheRest($turn));
         $quote = $isQuoted ? $this->openQuote($chat) : null;
+        // A summary that may have arrived goes again only for a yes of the customer, never because the AI asks for it.
+        if ($quote !== null && $this->quotes->isUnconfirmed($quote) && ! $this->saidYes($turn, $calls)) {
+            $quote = null;
+        }
         [$text, $metadata] = match (true) {
             $quote !== null => $this->quotes->message($chat, $quote),
             $calls->contains('code', 'cancel_question_will_be_sent') => $this->cancelQuestion($turn, $chat),
@@ -65,6 +70,17 @@ final class OrderReplies
             $this->questions($turn, $unpriced),
             $text, $metadata, $isOrdered || $calls->whereIn('code', self::TOLD)->isNotEmpty(),
         );
+    }
+
+    /**
+     * The model read a yes in what the customer wrote; a picture or a voice message alone is none.
+     *
+     * @param  Collection<int, ToolCallRecord>  $calls
+     */
+    private function saidYes(Turn $turn, Collection $calls): bool
+    {
+        return $calls->where('tool', 'acceptQuote')->contains('code', 'quote_will_be_sent')
+            && preg_grep('/^\[\w+\]$/', $turn->customerMessages, PREG_GREP_INVERT) !== [];
     }
 
     /**

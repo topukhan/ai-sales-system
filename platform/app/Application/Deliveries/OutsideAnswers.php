@@ -14,6 +14,7 @@ use App\Domain\Channels\Models\WebhookEvent;
 use App\Domain\Conversations\Enums\InboxStatus;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\Message;
+use App\Domain\Conversations\WaitingReason;
 use App\Domain\Customers\Models\ChannelIdentity;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -46,6 +47,9 @@ final class OutsideAnswers
                 'waiting_reason' => null,
             ]);
             $this->handoffs->answered($chat);
+        } elseif ($chat->waiting_reason === WaitingReason::UNCONFIRMED_SEND) {
+            // A person has acted, also where the customer has written more since.
+            $chat->update(WaitingReason::afterwards($chat, InboxStatus::Open));
         }
         $this->outbox->skipOutdated($chat);
     }

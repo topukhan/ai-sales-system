@@ -16,6 +16,7 @@ use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\HandoffEpisode;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Conversations\Models\MessageDelivery;
+use App\Domain\Conversations\WaitingReason;
 use App\Domain\Customers\Models\ChannelIdentity;
 
 /** Writes down what became of a message and tells the merchant when somebody has to act. The caller holds the lock on the chat. */
@@ -119,7 +120,7 @@ final class DeliveryResults
     public function stillUnknown(Conversation $chat, MessageDelivery $delivery): void
     {
         $delivery->update(['next_check_at' => null]);
-        $this->waitForPerson($chat, 'delivery_unknown');
+        $this->waitForPerson($chat, WaitingReason::UNCONFIRMED_SEND);
     }
 
     private function tryLater(Conversation $chat, MessageDelivery $delivery, ?string $code): void
@@ -141,21 +142,23 @@ final class DeliveryResults
         $this->waitForPerson($chat, 'delivery_failed');
     }
 
-    /** The AI stays switched on for the chat: one broken token must not lock every chat of the shop. A chat that waits for its person anyway keeps saying why. */
+    /**
+     * The AI stays switched on for the chat: one broken token must not lock every chat of the shop. A chat that waits for
+     * its person anyway keeps saying why, unless nobody knows whether a message arrived.
+     */
     private function waitForPerson(Conversation $chat, string $reason): void
     {
         $hasBetterReason = $chat->handling_mode === HandlingMode::Human->value && $chat->inbox_status === InboxStatus::WaitingMerchant->value;
-        if ($chat->inbox_status !== InboxStatus::Closed->value && ! $hasBetterReason) {
-            $chat->update(['inbox_status' => InboxStatus::WaitingMerchant->value, 'waiting_reason' => $reason]);
+        if ($chat->inbox_status !== InboxStatus::Closed->value && (! $hasBetterReason || $reason === WaitingReason::UNCONFIRMED_SEND)) {
+            $chat->update(WaitingReason::columns($chat, InboxStatus::WaitingMerchant, $reason));
         }
     }
 
     private function noLongerUnknown(Conversation $chat, MessageDelivery $delivery): void
     {
         $others = MessageDelivery::query()->where('conversation_id', $chat->id)->where('state', DeliveryState::Unknown)->exists();
-        if ($chat->waiting_reason === 'delivery_unknown' && ! $others) {
-            $status = $delivery->origin === MessageOrigin::Member ? InboxStatus::WaitingCustomer : InboxStatus::Open;
-            $chat->update(['inbox_status' => $status->value, 'waiting_reason' => null]);
+        if ($chat->waiting_reason === WaitingReason::UNCONFIRMED_SEND && ! $others) {
+            $chat->update(WaitingReason::afterwards($chat, $delivery->origin === MessageOrigin::Member ? InboxStatus::WaitingCustomer : InboxStatus::Open));
         }
     }
 

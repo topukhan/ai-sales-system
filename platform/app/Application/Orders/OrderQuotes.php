@@ -9,6 +9,7 @@ use App\Application\Conversations\ServerTexts;
 use App\Application\Deliveries\DeliveryCheck;
 use App\Application\Deliveries\Outbox;
 use App\Application\Setup\ShopActor;
+use App\Domain\Conversations\Enums\DeliveryState;
 use App\Domain\Conversations\Enums\InboxStatus;
 use App\Domain\Conversations\Enums\MessageOrigin;
 use App\Domain\Conversations\Models\Conversation;
@@ -122,6 +123,12 @@ final class OrderQuotes
     public function isStillToGo(OrderQuote $quote): bool
     {
         return $this->delivery($quote)?->state->isOnItsWay() === true;
+    }
+
+    /** Nobody knows whether the customer got it. */
+    public function isUnconfirmed(OrderQuote $quote): bool
+    {
+        return $this->delivery($quote)?->state === DeliveryState::Unknown;
     }
 
     public function delivery(OrderQuote $quote): ?MessageDelivery

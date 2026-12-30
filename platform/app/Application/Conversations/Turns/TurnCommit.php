@@ -18,6 +18,7 @@ use App\Domain\Conversations\Models\MerchantQuestion;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Conversations\Turns\Turn;
 use App\Domain\Conversations\Turns\TurnResult;
+use App\Domain\Conversations\WaitingReason;
 
 /** The last check and the saving of an automatic reply, both while the conversation is locked. */
 final class TurnCommit
@@ -68,8 +69,7 @@ final class TurnCommit
             ...TurnQueue::none(),
             ...($result->byAi ? AiOutage::none() : []),
             'answered_through_message_id' => $turn->throughMessageId,
-            'inbox_status' => ($waits ? InboxStatus::WaitingMerchant : InboxStatus::Open)->value,
-            'waiting_reason' => $waits ? 'question_open' : null,
+            ...WaitingReason::columns($conversation, $waits ? InboxStatus::WaitingMerchant : InboxStatus::Open, $waits ? 'question_open' : null),
         ]);
         if ($result->byAi) {
             // The notice of an outage that is over, if it still waits.

@@ -12,6 +12,7 @@ use App\Domain\Conversations\Enums\InboxStatus;
 use App\Domain\Conversations\Enums\MessageOrigin;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\Message;
+use App\Domain\Conversations\WaitingReason;
 use Illuminate\Support\Str;
 
 /**
@@ -53,7 +54,7 @@ final class AiOutage
             'turn_next_check_at' => now()->addSeconds($this->settings->retryDelaySeconds(max(1, $chat->turn_attempts))),
         ]);
         if ($isOver || $failures >= self::FAILURES_BEFORE_NOTICE) {
-            $chat->update(['inbox_status' => InboxStatus::WaitingMerchant->value, 'waiting_reason' => $reason->value]);
+            $chat->update(WaitingReason::columns($chat, InboxStatus::WaitingMerchant, $reason->value));
             $this->tellCustomer($chat);
         }
 

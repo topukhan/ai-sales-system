@@ -134,17 +134,21 @@ final class AssistantLoop
         ));
     }
 
-    /** @param  list<ToolExchange>  $exchanges */
+    /**
+     * A handover wins over a catalog that is down in the same round: a person gets the chat either way.
+     *
+     * @param  list<ToolExchange>  $exchanges
+     */
     private function handoff(array $exchanges): ?LoopAnswer
     {
         foreach ($exchanges as $exchange) {
-            if ($exchange->result->code === 'source_unavailable') {
-                throw new AiFailedException(AiFailure::CatalogUnavailable);
+            if ($exchange->result->code === 'handoff_requested') {
+                return LoopAnswer::handoff($exchange->result->data['reason']);
             }
         }
         foreach ($exchanges as $exchange) {
-            if ($exchange->result->code === 'handoff_requested') {
-                return LoopAnswer::handoff($exchange->result->data['reason']);
+            if ($exchange->result->code === 'source_unavailable') {
+                throw new AiFailedException(AiFailure::CatalogUnavailable);
             }
         }
 

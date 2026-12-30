@@ -17,6 +17,7 @@ use App\Domain\Conversations\Enums\InboxStatus;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Turns\Turn;
 use App\Domain\Conversations\Turns\TurnResult;
+use App\Domain\Conversations\WaitingReason;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -129,7 +130,7 @@ final class ConversationTurns
 
     private function leaveWaiting(Conversation $conversation, string $reason): string
     {
-        $conversation->update([...TurnQueue::none(), 'inbox_status' => InboxStatus::WaitingMerchant->value, 'waiting_reason' => $reason]);
+        $conversation->update([...TurnQueue::none(), ...WaitingReason::columns($conversation, InboxStatus::WaitingMerchant, $reason)]);
         ConversationAudit::write($conversation, 'conversation.waiting_for_person', ['reason' => $reason]);
 
         return "waiting_{$reason}";
