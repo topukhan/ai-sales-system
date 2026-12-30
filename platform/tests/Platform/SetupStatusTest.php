@@ -79,7 +79,7 @@ class SetupStatusTest extends ShopSetupTestCase
         $this->meta->knowsPage('page-setup', 'fake-token-setup', ['is_expired' => true]);
 
         $this->postJson("{$this->shop}/inbox/conversations/{$this->a['conversation']->id}/replies", ['body' => 'Hello'])->assertCreated();
-        $this->assertMissing('channel_connection', 'Messages of that page do not arrive, or replies wait until it is connected again. See the channel below.', 'Receiving messages or sending replies');
+        $this->assertMissing('channel_connection', 'Messages of that channel do not arrive, or replies wait until it is connected again. See the channel below.', 'Receiving messages or sending replies');
         $this->assertSame('pending', $this->getJson("{$this->shop}/inbox/conversations/{$this->a['conversation']->id}")->json('messages.0.delivery.state'));
 
         $this->patchJson("{$this->shop}/channels/{$this->a['channel']->id}", ['access_token' => 'fake-page-token-000001'])->assertOk();

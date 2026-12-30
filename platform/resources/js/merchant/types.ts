@@ -40,6 +40,9 @@ export interface Channel {
   connection_label: string;
   /** One or two sentences from the server. Null when it works. */
   problem: string | null;
+  /** Of a website only. */
+  allowed_addresses?: string[];
+  embed_code?: string;
 }
 
 export interface StatusRow { key: string; label: string; is_missing: boolean; default: string; blocks: string | null }

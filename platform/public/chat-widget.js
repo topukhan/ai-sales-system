@@ -17,7 +17,7 @@
   const read = () => {
     let saved = memory;
     try { saved = JSON.parse(localStorage.getItem(storageKey)) || memory; } catch (e) { /* memory */ }
-    return { token: null, outbox: [], shown: 0, ...saved };
+    return { token: null, outbox: [], shown: 0, pressed: null, ...saved };
   };
   const update = (change) => {
     const state = read();
@@ -80,18 +80,22 @@
   const draw = () => {
     const state = read();
     const newest = list[list.length - 1];
+    // A total keeps its Confirm under itself, also after more has been written.
+    const total = list.findLast((m) => m.from === 'shop' && m.buttons.some(isTotal));
     launcher.classList.toggle('unread', list.some((m) => m.from === 'shop' && m.id > state.shown));
     const now = JSON.stringify([state.token, state.outbox, lastId(), ended]);
     if (now === drawn) return;
     drawn = now;
     for (const node of messages.querySelectorAll('.choices')) node.remove();
-    if (newest && newest.from === 'shop' && !ended && newest.buttons.length) {
-      const choices = el('div', { className: 'choices' }, ...newest.buttons.map((choice) => {
+    for (const message of ended ? [] : new Set([total, newest])) {
+      if (!message || message.from !== 'shop') continue;
+      const open = message.buttons.filter((choice) => choice.payload !== state.pressed);
+      if (!open.length) continue;
+      messages.children[list.indexOf(message)].append(el('div', { className: 'choices' }, ...open.map((choice) => {
         const node = button(choice.title, 'primary', () => queue({ button: choice.payload, label: choice.title }));
         node.disabled = state.outbox.length > 0;
         return node;
-      }));
-      messages.lastChild.append(choices);
+      })));
     }
     outbox.replaceChildren(...state.outbox.map((entry) => row('customer', entry.text || entry.label,
       entry.key ? 'Received' : 'Sending…')));
@@ -100,6 +104,7 @@
     endedBar.hidden = !ended;
     endedText.textContent = ended === 'closed' ? 'This chat is closed.' : 'This chat has ended.';
   };
+  const isTotal = (choice) => choice.payload.startsWith('total:');
   const row = (from, text, note) => el('div', { className: `row ${from}` },
     el('div', { className: 'bubble', dir: 'auto', textContent: text }),
     ...(note ? [el('span', { className: 'note', textContent: note })] : []));
@@ -129,7 +134,7 @@
     messages.replaceChildren();
   };
   const forget = () => {
-    update((state) => { Object.assign(state, { token: null, outbox: [], shown: 0 }); });
+    update((state) => { Object.assign(state, { token: null, outbox: [], shown: 0, pressed: null }); });
     show(null);
     say('');
     endButton.textContent = 'End chat';
@@ -199,6 +204,7 @@
       // Not accepted: the words go back into the box, so that nothing the visitor wrote is lost.
       if (entry.text) input.value = [input.value, entry.text].filter(Boolean).join('\n');
       drop(entry.id);
+      if (entry.button) update((state) => { state.pressed = null; });
       if (!ended) say(answer.data.message || 'That message could not be sent.');
     } else {
       fail(answer.status);
@@ -268,7 +274,8 @@
     } catch (error) {
       failures += 1;
       say(error.status === 429 ? 'Too many messages just now. Trying again shortly…'
-        : 'Connection lost. Trying again…');
+        : error.status === 403 ? 'This chat is not available right now.'
+          : 'Connection lost. Trying again…');
       draw();
     }
     running = false;
@@ -287,7 +294,10 @@
 
   const queue = (message) => {
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
-    update((state) => { state.outbox.push({ id, seen_through: state.shown, ...message }); });
+    update((state) => {
+      state.outbox.push({ id, seen_through: state.shown, ...message });
+      if (message.button && isTotal({ payload: message.button })) state.pressed = message.button;
+    });
     say('');
     quietSince = Date.now();
     draw();

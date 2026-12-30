@@ -42,6 +42,7 @@ final class CheckMessaging extends Command
         $this->line("Quiet time before a reply: {$settings->quietSeconds()} seconds, at most {$settings->maxWaitSeconds()}.");
         $this->line("Webhook content is erased {$settings->keepProcessedDays()} days after processing, {$settings->keepFailedDays()} days after it failed.");
         $this->line('Address for the webhook settings of the Meta app: '.url('/webhooks/messenger').' (made from APP_URL)');
+        $this->line('Trusted proxies: '.((string) config('security.trusted_proxies') ?: 'none. Behind a proxy, set TRUSTED_PROXIES, or all website visitors share its limits.'));
         $silent = $this->listSignsOfLife($heartbeats);
         $this->listUnknownChannels();
         $this->listUnsentMessages();

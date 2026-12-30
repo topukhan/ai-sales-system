@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\Gate;
 
 final class ChannelController extends Controller
 {
+    private const META_ID = ['string', 'regex:/^\d{5,32}$/D'];
+
     public function __construct(
         private readonly ContextStore $contextStore,
         private readonly ShopChannels $channels,
@@ -26,11 +28,11 @@ final class ChannelController extends Controller
     public function store(Request $request): JsonResponse
     {
         $actor = $this->authorizedActor();
+        $isWebsite = $request->input('type') === 'website';
         $data = $this->validated($request, [
             'type' => ['required', 'in:website,messenger,whatsapp'],
             'name' => ['required', 'string', 'max:191'],
-            'external_identifier' => ['required', ...$this->identifierRules((string) $request->string('type'))],
-        ]);
+        ] + ($isWebsite ? self::addressRules() : ['external_identifier' => ['required', ...self::META_ID]]));
 
         return response()->json(ShopSetupQuery::channel($this->channels->create($actor, $data)), 201);
     }
@@ -40,11 +42,11 @@ final class ChannelController extends Controller
         $actor = $this->authorizedActor();
         $stored = Channel::query()->where('tenant_id', $actor->tenantId)->where('shop_id', $actor->shopId)->where('id', $channel)->firstOrFail();
         $isUnchanged = $request->input('external_identifier') === $stored->external_identifier;
+        $identifier = ['external_identifier' => ['sometimes', 'required', ...($isUnchanged ? [] : self::META_ID)]];
         $data = $this->validated($request, [
             'name' => ['sometimes', 'required', 'string', 'max:191'],
-            'external_identifier' => ['sometimes', 'required', ...($isUnchanged ? [] : $this->identifierRules($stored->type))],
             'status' => ['sometimes', 'required', 'in:active,inactive'],
-        ]);
+        ] + ($stored->type === 'website' ? self::addressRules() : $identifier));
 
         return response()->json(ShopSetupQuery::channel($this->channels->update($actor, $channel, $data)));
     }
@@ -68,9 +70,9 @@ final class ChannelController extends Controller
         ]);
     }
 
-    /** @return list<string> */
-    private function identifierRules(string $type): array
+    /** @return array<string, list<string>> What each address has to look like is checked where it is saved. */
+    private static function addressRules(): array
     {
-        return $type === 'website' ? ['string', 'max:191'] : ['string', 'regex:/^\d{5,32}$/D'];
+        return ['allowed_addresses' => ['sometimes', 'array'], 'allowed_addresses.*' => ['required', 'string', 'max:191']];
     }
 }

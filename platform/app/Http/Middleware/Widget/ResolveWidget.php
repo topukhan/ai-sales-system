@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The widget of a shop's website: an active channel, asked from a website on its list. Tenant and shop come from the
+ * The widget of a shop's website: a channel that is switched on, asked from a website on its list. Tenant and shop come from the
  * channel alone. Only a listed website may read an answer, and no cookie is involved.
  */
 final class ResolveWidget
@@ -28,6 +28,11 @@ final class ResolveWidget
         $listed = (array) ($channel->config_json['allowed_addresses'] ?? []);
         abort_unless($this->addresses->isListed($origin, $listed), 403, 'This website may not use this chat.');
 
+        // Only a listed website learns that the chat is off. A preflight must pass, or the browser hides the answer.
+        if ($channel->active_identifier === null && ! $request->isMethod('OPTIONS')) {
+            return response()->json(['message' => 'This chat is switched off.'], 403, $this->headers((string) $origin));
+        }
+
         $request->attributes->set('widget', $channel);
         $response = $next($request);
         $response->headers->add($this->headers((string) $origin));
@@ -38,13 +43,10 @@ final class ResolveWidget
     private function channel(string $publicId): Channel
     {
         $websites = Channel::query()->where('type', 'website');
-        $channel = (clone $websites)->where('active_identifier', $publicId)->first();
-        if ($channel === null) {
-            abort_if($websites->where('external_identifier', $publicId)->exists(), 403, 'This chat is switched off.');
-            abort(404, 'There is no such chat.');
-        }
 
-        return $channel;
+        return (clone $websites)->where('active_identifier', $publicId)->first()
+            ?? $websites->where('external_identifier', $publicId)->orderBy('id')->first()
+            ?? abort(404, 'There is no such chat.');
     }
 
     /** @return array<string, string> */

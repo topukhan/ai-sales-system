@@ -9,6 +9,7 @@ use App\Domain\Channels\Contracts\PageAccess;
 use App\Domain\Channels\Enums\ChannelConnection;
 use App\Domain\Channels\Meta\PageCheck;
 use App\Domain\Channels\Models\Channel;
+use App\Domain\Channels\Web\WebsiteAddress;
 use App\Domain\Customers\Models\ChannelIdentity;
 use App\Domain\Tenancy\Enums\Permission;
 use Closure;
@@ -24,14 +25,25 @@ final class ShopChannels
 {
     private const FIELDS = [
         'type' => 'type', 'name' => 'name', 'external_identifier' => 'external_identifier', 'status' => 'status',
-        'encrypted_credentials' => 'access_token', 'connection' => 'connection', 'connection_reason' => 'connection_reason',
+        'encrypted_credentials' => 'access_token', 'connection' => 'connection', 'connection_reason' => 'connection_reason', 'config_json' => 'allowed_addresses',
     ];
 
-    public function __construct(private readonly SetupChange $change, private readonly PageAccess $pages) {}
+    private const MAX_ADDRESSES = 10;
+
+    public function __construct(
+        private readonly SetupChange $change,
+        private readonly PageAccess $pages,
+        private readonly WebsiteAddress $addresses,
+    ) {}
 
     /** @param  array<string, mixed>  $data */
     public function create(ShopActor $actor, #[SensitiveParameter] array $data): Channel
     {
+        if ($data['type'] === 'website') {
+            // The public ID of a website chat is ours to choose, whatever the request says.
+            $data['external_identifier'] = bin2hex(random_bytes(16));
+        }
+
         return $this->write($actor, 'channel.created', $data, static fn (): Channel => new Channel([
             'tenant_id' => $actor->tenantId,
             'shop_id' => $actor->shopId,
@@ -57,6 +69,11 @@ final class ShopChannels
             + SecretInput::change($data, 'access_token', 'encrypted_credentials');
 
         $stored = $load();
+        if ($stored->exists && $stored->type === 'website') {
+            unset($attributes['external_identifier']);
+        }
+        $allowed = ($data['type'] ?? $stored->type) === 'website' && isset($data['allowed_addresses'])
+            ? $this->addressList($data['allowed_addresses']) : null;
         $this->keepIdentityOfUsedChannel($stored, $attributes['external_identifier'] ?? $stored->external_identifier);
         $asked = $stored->fill($attributes);
         $check = $this->needsCheck($asked) ? $this->pages->check($asked->external_identifier, (string) $asked->encrypted_credentials) : null;
@@ -65,11 +82,14 @@ final class ShopChannels
         }
 
         try {
-            $channel = $this->change->run($actor, Permission::ManageSecretsAndChannels, function () use ($actor, $event, $attributes, $data, $load, $asked, $check): Channel {
+            $channel = $this->change->run($actor, Permission::ManageSecretsAndChannels, function () use ($actor, $event, $attributes, $allowed, $data, $load, $asked, $check): Channel {
                 $channel = $load();
                 // Again: the first customer may have written while Meta was asked.
                 $this->keepIdentityOfUsedChannel($channel, $attributes['external_identifier'] ?? $channel->external_identifier);
                 $channel->fill($attributes);
+                if ($allowed !== null) {
+                    $channel->config_json = ['allowed_addresses' => $allowed] + ($channel->config_json ?? []);
+                }
                 $this->ensureSameQuestion($asked, $channel);
                 $this->applyConnection($channel, $check, $data['status'] ?? null);
                 $this->change->save($actor, $event, 'channel', $channel, self::FIELDS);
@@ -82,6 +102,20 @@ final class ShopChannels
         }
 
         return $this->subscribe($channel, isAsked: $check !== null);
+    }
+
+    /**
+     * @param  list<string>  $entered
+     * @return list<string> Each in the one spelling a browser uses.
+     */
+    private function addressList(array $entered): array
+    {
+        if (count($entered) > self::MAX_ADDRESSES) {
+            throw ValidationException::withMessages(['allowed_addresses' => 'Enter at most '.self::MAX_ADDRESSES.' addresses.']);
+        }
+
+        return array_values(array_unique(array_map(fn (string $address): string => $this->addresses->normalize($address)
+            ?? throw ValidationException::withMessages(['allowed_addresses' => "\"{$address}\" is not a website address. Enter it like https://example.com, without a page after it."]), $entered)));
     }
 
     private function needsCheck(Channel $channel): bool

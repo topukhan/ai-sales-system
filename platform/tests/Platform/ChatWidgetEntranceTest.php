@@ -180,6 +180,16 @@ class ChatWidgetEntranceTest extends PlatformTestCase
         $this->openSession('a', headers: ['X-Forwarded-For' => '203.0.113.4'])->assertTooManyRequests();
     }
 
+    public function test_a_switched_off_chat_says_so_to_a_listed_website_only(): void
+    {
+        $this->website('a')->update(['status' => 'inactive']);
+
+        $this->preflight('/widget/a/sessions', self::SITE)->assertNoContent()->assertHeader('Access-Control-Allow-Origin', self::SITE);
+        $this->openSession('a')->assertForbidden()->assertHeader('Access-Control-Allow-Origin', self::SITE);
+        $this->openSession('a', 'https://evil.example')->assertForbidden()->assertHeaderMissing('Access-Control-Allow-Origin');
+        $this->preflight('/widget/a/sessions', 'https://evil.example')->assertForbidden()->assertHeaderMissing('Access-Control-Allow-Origin');
+    }
+
     /** @param  list<string>  $allowed */
     private function website(string $publicId, array $allowed = [self::SITE]): Channel
     {

@@ -20,8 +20,8 @@ final class SetupStatus
 {
     /** Per setting: its name, what happens without it, and what cannot work without it. */
     private const SETTINGS = [
-        'channel' => ['Connected Messenger page', 'Customers cannot write to this shop.', 'Receiving messages'],
-        'channel_connection' => ['Working connection to each page', 'Messages of that page do not arrive, or replies wait until it is connected again. See the channel below.', 'Receiving messages or sending replies'],
+        'channel' => ['Messenger page or website chat', 'Customers cannot write to this shop.', 'Receiving messages'],
+        'channel_connection' => ['Working connection to each channel', 'Messages of that channel do not arrive, or replies wait until it is connected again. See the channel below.', 'Receiving messages or sending replies'],
         'delivery_areas' => ['Delivery areas', 'An order has no delivery charge and no total, unless delivery is free, and it cannot be confirmed.', null],
         'cod_fee' => ['Cash-on-delivery fee', 'Cash on delivery is available, but its fee is not set: such an order has no total and cannot be confirmed.', null],
         'free_delivery' => ['Free-delivery limit', 'No order gets free delivery, whatever its total.', null],
@@ -48,12 +48,13 @@ final class SetupStatus
     /** @return array<string, bool> */
     private function missing(int $tenantId, int $shopId): array
     {
-        $pages = Channel::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->where('type', 'messenger')->whereNotNull('active_identifier')->get();
+        $channels = Channel::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)
+            ->whereIn('type', ['messenger', 'website'])->whereNotNull('active_identifier')->get();
         $policy = ShopPolicy::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->first();
 
         return [
-            'channel' => $pages->isEmpty(),
-            'channel_connection' => $pages->isEmpty() || $pages->contains(static fn (Channel $page): bool => ConnectionText::problem($page) !== null),
+            'channel' => $channels->isEmpty(),
+            'channel_connection' => $channels->isEmpty() || $channels->contains(static fn (Channel $channel): bool => ConnectionText::problem($channel) !== null),
             'delivery_areas' => DeliveryZone::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->where('is_active', true)->doesntExist(),
             'cod_fee' => $policy?->cod_fee === null && ($policy?->cod_enabled ?? true),
             'free_delivery' => $policy?->free_delivery_enabled === null,

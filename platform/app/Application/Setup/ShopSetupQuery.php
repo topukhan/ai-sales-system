@@ -58,6 +58,15 @@ final class ShopSetupQuery
             'connection' => $channel->connection->value,
             'connection_label' => ConnectionText::state($channel),
             'problem' => ConnectionText::problem($channel),
+        ] + ($channel->type === 'website' ? self::website($channel) : []);
+    }
+
+    /** @return array{allowed_addresses: list<string>, embed_code: string} */
+    private static function website(Channel $channel): array
+    {
+        return [
+            'allowed_addresses' => array_values((array) ($channel->config_json['allowed_addresses'] ?? [])),
+            'embed_code' => '<script src="'.url('/chat-widget.js').'" data-widget="'.e($channel->external_identifier).'" async></script>',
         ];
     }
 

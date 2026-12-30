@@ -41,6 +41,7 @@ final class ConnectionText
         return match (true) {
             $channel->type === 'whatsapp' => self::WHATSAPP,
             $channel->connection !== ChannelConnection::Confirmed => self::reason((string) $channel->connection_reason, $channel->connection_code),
+            $channel->type === 'website' && $channel->status === 'active' && ($channel->config_json['allowed_addresses'] ?? []) === [] => 'No website may open this chat yet. Enter the address of your website.',
             $channel->type === 'messenger' && $channel->status === 'active' && $channel->subscribed_at === null => 'Meta does not send the messages of this page to this server.'
                 .($channel->subscription_code === null ? '' : ' '.MetaCodeText::of($channel->subscription_code))
                 .' Save the channel again, or add the page under Messenger > Webhooks in your Meta app.',
