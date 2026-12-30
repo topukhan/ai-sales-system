@@ -112,6 +112,7 @@ export interface Draft {
     replaces_order_id: number | null;
   };
   missing: string[];
+  stage: 'collecting_details' | 'ready_for_summary' | 'waiting_for_yes' | 'ordered';
   quote: Quote | null;
   products: (Choice & { price: string })[];
   zones: (Choice & { charge: string })[];

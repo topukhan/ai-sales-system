@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Application\Ai\Prompt;
 
+use App\Application\Orders\DraftStages;
 use App\Domain\Catalog\Models\Product;
 use App\Domain\Conversations\Models\Conversation;
+use App\Domain\Orders\Enums\DraftStage;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderDraft;
-use App\Domain\Orders\Models\OrderQuote;
 
 /** The order the customer is putting together, so that the model knows what is there and what is missing. */
 final class OrderFacts
@@ -17,6 +18,8 @@ final class OrderFacts
     private const ORDERS = 5;
 
     private const STATES = ['pending' => 'not approved yet', 'confirmed' => 'approved', 'cancelled' => 'cancelled'];
+
+    public function __construct(private readonly DraftStages $stages) {}
 
     /** @return array<string, mixed> Empty while nothing was ordered in this chat. */
     public function for(int $tenantId, int $shopId, int $conversationId): array
@@ -51,7 +54,7 @@ final class OrderFacts
         $quantities = array_column($draft->items ?? [], 'quantity', 'product_id');
         $names = Product::query()->where('tenant_id', $tenantId)->where('shop_id', $shopId)->whereKey(array_keys($quantities))->pluck('name', 'id');
         $items = array_map(static fn (int $id, int $quantity): array => ['product_id' => $id, 'name' => (string) $names->get($id), 'quantity' => $quantity], array_keys($quantities), $quantities);
-        $quote = OrderQuote::query()->where($chat)->orderByDesc('id')->first();
+        $stage = $this->stages->of($draft);
 
         return [
             'order_so_far' => array_filter([
@@ -63,7 +66,9 @@ final class OrderFacts
                 'area' => $draft->area,
                 'payment_method' => $draft->payment_method,
             ], static fn (mixed $value): bool => $value !== null && $value !== []),
-            'summary_waiting_for_a_yes' => $quote?->result === OrderQuote::OPEN && $quote->draft_version === $draft->version ? 'yes' : 'no',
+            'order_stage' => $stage->value,
+        ] + ($stage === DraftStage::Collecting ? ['still_missing' => $draft->missing()] : []) + [
+            'summary_waiting_for_a_yes' => $stage === DraftStage::AwaitingYes ? 'yes' : 'no',
         ];
     }
 }

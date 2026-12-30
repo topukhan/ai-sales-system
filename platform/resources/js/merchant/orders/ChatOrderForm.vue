@@ -86,6 +86,18 @@ async function refused(why: string): Promise<void> {
 
 watch([form, items], () => { isDirty.value = true; }, { deep: true });
 onMounted(load);
+
+const stages: Record<Draft['stage'], string> = {
+  collecting_details: 'Collecting details',
+  ready_for_summary: 'Ready for the summary',
+  waiting_for_yes: "Waiting for the customer's yes",
+  ordered: 'Ordered',
+};
+const fields: Record<string, string> = { items: 'a product', customer_name: 'customer name', phone: 'phone number', delivery_address: 'delivery address' };
+function stageText(draft: Draft): string {
+  const missing = draft.stage === 'collecting_details' ? draft.missing.map((field) => fields[field] ?? field).join(', ') : '';
+  return `${stages[draft.stage]}${missing ? `. Still missing: ${missing}` : ''}.`;
+}
 </script>
 
 <template>
@@ -99,6 +111,7 @@ onMounted(load);
         </li>
       </ul>
       <p v-if="!canWrite" class="text-sm font-medium text-amber-800">Take over this chat (or open it again) to order for the customer.</p>
+      <p role="status" class="text-sm text-slate-700">{{ stageText(loaded) }}</p>
       <p v-if="loaded.draft.replaces_order_id" class="flex flex-wrap items-center gap-2 text-sm font-medium">
         This order replaces #{{ loaded.draft.replaces_order_id }}.
         <button type="button" class="btn-ghost min-h-11" :disabled="!canWrite || busy" @click="dropChange">Drop the change</button>

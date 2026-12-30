@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Merchant;
 
 use App\Application\Deliveries\DeliveryText;
 use App\Application\Orders\ChatOrderChoices;
+use App\Application\Orders\DraftStages;
 use App\Application\Orders\OrderAcceptance;
 use App\Application\Orders\OrderDrafts;
 use App\Application\Orders\OrderQuotes;
@@ -142,6 +143,7 @@ final class ChatOrderController extends Controller
                 'replaces_order_id' => $draft->replaces_order_id,
             ],
             'missing' => $draft->missing(),
+            'stage' => app(DraftStages::class)->of($draft)->value,
         ];
     }
 
