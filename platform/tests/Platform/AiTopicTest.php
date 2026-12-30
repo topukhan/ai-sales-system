@@ -234,7 +234,7 @@ class AiTopicTest extends AiTestCase
 
         $records = $this->audit('ai.output_rejected_guard');
         $this->assertSame([$reason, $reason], array_column($records, 'reason'));
-        $this->assertSame(['product', 'sales-7'], [$records[0]['topic'], $records[0]['prompt_version']]);
+        $this->assertSame(['product', 'sales-8'], [$records[0]['topic'], $records[0]['prompt_version']]);
         $this->assertStringNotContainsString($text, (string) json_encode(AuditLog::query()->get()->toArray(), JSON_UNESCAPED_UNICODE));
     }
 

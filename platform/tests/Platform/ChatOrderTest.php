@@ -105,6 +105,17 @@ class ChatOrderTest extends ChatOrderTestCase
         $this->assertSame(['ai', 'waiting_merchant', 'question_open'], $this->summary());
     }
 
+    public function test_the_priced_products_are_quoted_even_when_the_model_does_not_ask_for_it(): void
+    {
+        $free = $this->product('Unpriced Cap', '0');
+
+        $this->says2('I want the cap and the other one', [[$this->item(), $this->item((int) $free->id), ...$this->details()]], 'I have asked about the price of the cap.');
+
+        $this->assertStringContainsString('Prod msg: 1 x 850 BDT', $this->lastSent());
+        $this->assertNotEmpty($this->lastButtons());
+        $this->assertSame(1, MerchantQuestion::query()->count());
+    }
+
     public function test_a_price_that_is_taken_away_after_it_was_chosen_leaves_the_rest_to_be_ordered(): void
     {
         $cap = $this->product('Cap', '100');

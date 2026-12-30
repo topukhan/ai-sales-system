@@ -40,7 +40,7 @@ class AiTurnTest extends AiTestCase
                 'product_id' => $this->a['product']->id, 'code' => 'no code', 'name' => 'Prod msg', 'price' => '850.00', 'availability' => 'in_stock',
             ]]]],
         ]], array_map(static fn (array $r): array => ['name' => $r['name'], 'response' => $r['response']], $this->gemini->results(1)));
-        $this->assertSame('sales-7', Message::query()->where('role', 'assistant')->sole()->metadata['prompt_version']);
+        $this->assertSame('sales-8', Message::query()->where('role', 'assistant')->sole()->metadata['prompt_version']);
     }
 
     public function test_the_fifty_first_product_and_later_ones_are_found(): void

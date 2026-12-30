@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace App\Application\Ai;
 
+use App\Application\Ai\Tools\TurnOrder;
+use App\Application\Ai\Tools\TurnQuote;
 use App\Application\Orders\CancelQuestions;
 use App\Application\Orders\OrderDrafts;
 use App\Application\Orders\OrderQuotes;
+use App\Domain\Ai\DTOs\ToolContext;
+use App\Domain\Ai\DTOs\ToolResult;
+use App\Domain\Ai\Enums\ToolCaller;
 use App\Domain\Ai\Models\ToolCallRecord;
 use App\Domain\Catalog\Models\Product;
 use App\Domain\Conversations\Models\Conversation;
@@ -27,6 +32,8 @@ final class OrderReplies
         private readonly OrderQuotes $quotes,
         private readonly OrderDrafts $drafts,
         private readonly CancelQuestions $cancelQuestions,
+        private readonly TurnOrder $turn,
+        private readonly TurnQuote $turnQuote,
     ) {}
 
     public function storedBy(Turn $turn): StoredOrderReply
@@ -40,7 +47,9 @@ final class OrderReplies
             return new StoredOrderReply(isTold: $isOrdered);
         }
         $chat = Conversation::query()->where('tenant_id', $turn->tenantId)->findOrFail($turn->conversationId);
-        $quote = $calls->contains('code', 'quote_will_be_sent') ? $this->openQuote($chat) : null;
+        $unpriced = $calls->pluck('product_ids')->flatten()->filter()->unique()->values()->all();
+        $isQuoted = $calls->contains('code', 'quote_will_be_sent') || ($unpriced !== [] && ! $isOrdered && $this->quoteTheRest($turn));
+        $quote = $isQuoted ? $this->openQuote($chat) : null;
         [$text, $metadata] = match (true) {
             $quote !== null => $this->quotes->message($chat, $quote),
             $calls->contains('code', 'cancel_question_will_be_sent') => $this->cancelQuestion($turn, $chat),
@@ -48,9 +57,21 @@ final class OrderReplies
         };
 
         return new StoredOrderReply(
-            $this->questions($turn, $calls->pluck('product_ids')->flatten()->filter()->unique()->values()->all()),
+            $this->questions($turn, $unpriced),
             $text, $metadata, $isOrdered || $calls->whereIn('code', self::TOLD)->isNotEmpty(),
         );
+    }
+
+    /**
+     * A product without a price never holds up the others: when their details are complete, they are quoted, whether
+     * or not the model asked for it. A change of a placed order is left to the model, which knows what was wanted.
+     */
+    private function quoteTheRest(Turn $turn): bool
+    {
+        $context = new ToolContext($turn->tenantId, $turn->shopId, $turn->conversationId, ToolCaller::Ai, $turn->throughMessageId);
+
+        return $this->turn->run($context, fn (Conversation $chat): ToolResult => $this->drafts->of($chat)->replaces_order_id === null
+            ? $this->turnQuote->make($chat, $turn->throughMessageId) : ToolResult::refused('change_of_an_order'))->code === 'quote_will_be_sent';
     }
 
     /** @return array{?string, array<string, mixed>} About the order this turn was asked to cancel. */
