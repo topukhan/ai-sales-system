@@ -209,3 +209,35 @@ Outside this plan, still open: AC-R3-06, AC-R4-10 and AC-R2-36 as release questi
 | Meta takes long to verify or refuses | Only WhatsApp waits |
 | The stand-in behaves unlike Meta | The report says "not tested with a real number" until it is |
 | R4 breaks through shared files (`OrderApproval`, `CustomerConversations`, `DeliveryCheck`) | R4's tests unchanged and green; each such batch is reviewed alone |
+
+## 9. Final review additions (2026-12-30)
+
+### Unknown delivery: manual recovery
+`unknown` means nobody knows whether the customer got it. The chat is marked `delivery_unknown`. A member opens the chat, takes it over and either writes to the customer or presses the order form's send button, which sends the same quote once more (`OrderQuotes::forMember`). The member is told it may arrive twice. No job, turn or tool does this.
+
+### Duplicate prevention
+| Where | Key or guard |
+|---|---|
+| Incoming (website) | Hash of visitor and `client_id` |
+| Incoming (WhatsApp) | Message ID of Meta, as for Messenger |
+| Outgoing | One delivery per message, claimed before sending; `unknown` never repeated by itself |
+| Summary | Not created or sent again by itself while one is sent, waiting or `unknown` |
+| Order | One order per accepted quote; a second press or yes changes nothing |
+
+### W1: measured by
+| # | Test | Expected count |
+|---|---|---|
+| 1 | Outage, then handoff, in one round after `quoteOrder`; and the other order | chat with a person; summaries sent 0, left to send 0; orders 0 |
+| 2 | Summary `unknown`, then next turn, `quoteOrder`, unpriced product, retried turn | new summaries 0 in each |
+| 3 | Same, then a member sends it once | summaries sent exactly 1 more |
+| 4 | R4 suites unchanged, both databases, v1, types | all pass |
+
+### Meta: verified and assumed
+**Verified with a real account: nothing yet.** **Read in Meta's documentation through a summarising tool (§4.1 table):** to be re-read per batch. **Assumed:** everything under "Not confirmed" in §4.1.
+
+### Visitor's chat after 30 days
+The token stops working: the browser can no longer read or continue that chat. **Deleting data is a different matter and is not in R5 or R6.** Messages and orders stay in the merchant's inbox like Messenger chats. A deletion period, if wanted, is an owner decision (proposed: decide before R8, for all channels alike).
+
+### Not in R5 or R6
+Picture upload on the website; WhatsApp templates and any message after 24 hours; marketing or broadcast; email or SMS; data deletion; widget styling options; websockets; other AI providers; merge to `v2` or `main`; production.
+
