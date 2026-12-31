@@ -4,9 +4,9 @@
 
 - **Last updated:** 2026-12-31
 - **Current milestone:** v2 rebuild plan, nodes R0–R8 ([ROADMAP](docs/project/ROADMAP.md))
-- **Current phase:** **R5 (website chat) and R6 (WhatsApp) are built** on `r5/channels` ([plan](docs/project/R5_R6_PLAN.md), [report](docs/project/R5_R6_REPORT.md)). Not reviewed by the Reviewer, not merged, not deployed, never tried on a real website or WhatsApp number.
-- **Active branch:** `r5/channels` (from `r4/chat-orders`), code at `2087f03`. `v2` holds R0–R2 (`e9f5e0d`). R3 is accepted and R4 closed (PASS), not merged. `main` is v1, untouched at `c5cfc0a`.
-- **Last verified commit:** `2087f03`: 1467 platform tests on MySQL and MariaDB, 166 v1 tests, type check, validator.
+- **Current phase:** **R5 (website chat) and R6 (WhatsApp) are built** on `r5/channels` ([plan](docs/project/R5_R6_PLAN.md), [report](docs/project/R5_R6_REPORT.md)). Reviewer: **not passed** (re-review and real-account evidence asked), not merged, not deployed, never tried on a real website or WhatsApp number.
+- **Active branch:** `r5/channels` (from `r4/chat-orders`), code at `0324c14`. `v2` holds R0–R2 (`e9f5e0d`). R3 is accepted and R4 closed (PASS), not merged. `main` is v1, untouched at `c5cfc0a`.
+- **Last verified commit:** `0324c14`: 1468 platform tests on MySQL and MariaDB, 166 v1 tests, type check, validator.
 - **UI changes:** Yes, merchant setup, inbox and order screens. **Production changes:** No
 
 ## Completed Work

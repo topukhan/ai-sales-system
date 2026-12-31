@@ -1,5 +1,5 @@
 # Handoff
-2026-12-31: R5 and R6 built on r5/channels (2087f03), full suites green, one final
+2026-12-31: R5 and R6 built on r5/channels (0324c14), full suites green, one final
 review, not merged or deployed, no real accounts. See R5_R6_REPORT.md and
 ../../CURRENT_STATE.md.
 
