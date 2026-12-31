@@ -2,11 +2,11 @@
 
 > Authoritative project state. Older history: [HANDOFF.md](docs/project/HANDOFF.md) and Git.
 
-- **Last updated:** 2026-12-30
+- **Last updated:** 2026-12-31
 - **Current milestone:** v2 rebuild plan, nodes R0–R8 ([ROADMAP](docs/project/ROADMAP.md))
-- **Current phase:** **R4 — orders in chat** is built and **conditionally approved** by the Reviewer; the conditions are open ([R4_REPORT.md](docs/project/R4_REPORT.md)). Not merged, not deployed, never tried with a real page.
-- **Active branch:** `r4/chat-orders` (from `r3/ai-catalog`), R4 code at `c4801ae`. `v2` holds R0–R2 (`e9f5e0d`). R3 is accepted, not merged. `main` is v1, untouched at `c5cfc0a`.
-- **Last verified commit:** `b0baa00`. **R4 closed (PASS)** by the Reviewer; not merged. Next: [R5_INTEGRATION_PREP.md](docs/project/R5_INTEGRATION_PREP.md).
+- **Current phase:** **R5 (website chat) and R6 (WhatsApp) are built** on `r5/channels` ([plan](docs/project/R5_R6_PLAN.md), [report](docs/project/R5_R6_REPORT.md)). Not reviewed by the Reviewer, not merged, not deployed, never tried on a real website or WhatsApp number.
+- **Active branch:** `r5/channels` (from `r4/chat-orders`), code at `2087f03`. `v2` holds R0–R2 (`e9f5e0d`). R3 is accepted and R4 closed (PASS), not merged. `main` is v1, untouched at `c5cfc0a`.
+- **Last verified commit:** `2087f03`: 1467 platform tests on MySQL and MariaDB, 166 v1 tests, type check, validator.
 - **UI changes:** Yes, merchant setup, inbox and order screens. **Production changes:** No
 
 ## Completed Work
@@ -18,6 +18,7 @@
 - R3 (B4 accepted by the Reviewer on 2026-12-29): products, CSV, AI with the merchant's own key and real tools, checks on what the AI says. [Results](docs/project/R3_B4_RESULTS.md).
 
 ## Active Work
+- R5/R6: waiting for the Reviewer. Owner test on a test site and, later, a real WhatsApp number.
 - R4, the Reviewer's conditions:
   1. A controlled real-model ordering validation with no real orders and recorded outputs. **Partly done:** 15 of 27 cases judged (12 expected, 3 not), 12 stopped by the provider's limit. To be completed later.
   2. An independent review of the seven fixes. A second review found three of them partial; fixed in `c4801ae`, not reviewed again.
@@ -25,7 +26,7 @@
 
 ## Pending Work
 - Rest of the ordering run; the fixes for the second review.
-- R5, R6, then R8. R7 comes after the first release.
+- R8 after R5/R6 are accepted. R7 comes after the first release.
 - Topu decides before R8, not blocking now: email (SMTP) provider, backup retention, alert destination, cutover window.
 - Decided by Topu on 2026-12-29: the order of the nodes stays. Screens built until then only have to work; all of them are redesigned in R8 (AC-R8-05, 06), with no compromise on UI or architecture. New screens stay separate from server logic.
 

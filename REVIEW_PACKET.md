@@ -1,38 +1,34 @@
-# Review Packet — R4: orders and payments in chat
+# Review Packet — R5 and R6: website chat and WhatsApp
 
 ## 1. Objective
-A customer orders by chat, the server states every amount, a person approves.
+A customer can order on a website chat and on WhatsApp, with the same rules as Messenger.
 
 ## 2. Business Context
-Topu's order decisions ([R4_PLAN §8](docs/project/R4_PLAN.md)). Topu accepted the ten choices of the [report](docs/project/R4_REPORT.md); in website chats the customer must confirm before a total counts as seen.
+Owner decisions in [R5_R6_PLAN §7](docs/project/R5_R6_PLAN.md). No WhatsApp templates at first; merchants pay Meta.
 
 ## 3. Requirements
-`AC-R4-01` to `AC-R4-31` in [V2_ACCEPTANCE_CRITERIA.md](docs/engineering/V2_ACCEPTANCE_CRITERIA.md), [R4_PLAN.md](docs/project/R4_PLAN.md), [ADR 0009](docs/decisions/0009-orders-identity-payments-and-external-sync.md), [ADR 0010](docs/decisions/0010-sales-turn-tools-and-order-authority.md).
+AC-R5-*, AC-R6-* and AC-R4-19 in [V2_ACCEPTANCE_CRITERIA.md](docs/engineering/V2_ACCEPTANCE_CRITERIA.md), [plan](docs/project/R5_R6_PLAN.md), [ADR 0011](docs/decisions/0011-reliable-inbound-and-outbound-messages.md) with its amendment.
 
 ## 4. Proposed Changes
-Branch `r4/chat-orders`, code `c4801ae`, batches B1–B9 and the fixes listed in [R4_REPORT.md](docs/project/R4_REPORT.md).
+Branch `r5/channels`, diff `e65c755..2087f03`, batches W1–W6 and A1–A5. [Report](docs/project/R5_R6_REPORT.md).
 
 ## 5. Affected Modules
-Orders, AI tools and replies, Conversations, merchant routes and screens, one new migration (`2026_12_29_000004`).
+Widget endpoints and script, WhatsApp webhook, sender and reports, channel setup screens, order agreement by button, one migration.
 
 ## 6. Architectural Implications
-The AI proposes, order services execute, the server writes every amount. No change in the turn or tool core (AC-R4-31).
+Both channels use the same turn, order and outbox services. ADR 0011: a WhatsApp failed report may override sent.
 
 ## 7. Risks
-High (orders and payments). Meta's quick replies and picture hosts are assumptions. A model can take or miss a yes.
+High: a public unauthenticated entrance and a second Meta channel. Meta rules are assumptions until a real number.
 
 ## 8. Research References
-R4_PLAN §10: Meta's rules are known only from search results.
+Meta pages on developers.facebook.com, read as summaries only.
 
 ## 9. Test Strategy
-Public entry points, same-moment tests with two processes, stand-ins for Meta and Gemini, an opt-in real-model run.
+Public entry points, stand-ins for Meta and Gemini, both databases, Chromium for the widget.
 
 ## 10. Implementation Evidence
-- **Implemented / tests written:** yes.
-- **Tests executed and passed:** platform 1242 on MySQL 8.4 and MariaDB 10.11, v1 166/166, type check (at `c4801ae`).
-- **Real model:** 15 of 27 ordering cases judged (12 expected, 3 not), 12 stopped by the provider's limit. [Raw results](docs/project/evidence/R4_ordering_run1.jsonl).
-- **Not tested:** real Facebook page, WhatsApp, `npm run build` locally.
-- **Independently reviewed:** by fresh AI agents, not a person. The second review found three of the seven fixes partial; fixed in `c4801ae`, not reviewed again. **Deployed:** No.
+1467 platform tests (MySQL and MariaDB), 166 v1, type check, validator at `2087f03`. One independent review at the end; two defects fixed, fixes not re-reviewed. Real accounts and devices not tested.
 
 ## 11. Open Questions
 The Reviewer's conditions: complete the ordering run; independent review of the seven fixes after the corrections.

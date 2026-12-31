@@ -1,4 +1,8 @@
 # Handoff
+2026-12-31: R5 and R6 built on r5/channels (2087f03), full suites green, one final
+review, not merged or deployed, no real accounts. See R5_R6_REPORT.md and
+../../CURRENT_STATE.md.
+
 2026-12-25: M1 reliability node Implemented+Tested in platform/ (on top of
 scaffold + auth/tenancy + website widget slice).
 Rate limiting (config/rate_limits.php, env-tunable, per minute): widget
