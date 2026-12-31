@@ -75,8 +75,9 @@ final class SubmitPaymentProof implements Tool
 
     private function wasWritten(Conversation $chat, string $key): bool
     {
-        return Message::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)->where('role', 'customer')
-            ->orderByDesc('id')->limit(self::LOOKED_AT)->pluck('body')
+        $written = Message::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)->where('role', 'customer');
+
+        return Message::withoutTotalPresses($written)->orderByDesc('id')->limit(self::LOOKED_AT)->pluck('body')
             ->contains(static fn (?string $body): bool => ClaimReference::isWrittenIn($key, (string) $body));
     }
 }

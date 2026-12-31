@@ -133,7 +133,8 @@ final class ServerTexts
 
     public static function languageOf(int $tenantId, int $conversationId): CustomerLanguage
     {
-        return CustomerLanguage::of(Message::query()->where('tenant_id', $tenantId)->where('conversation_id', $conversationId)
-            ->where('role', 'customer')->orderByDesc('sent_at_ms')->orderByDesc('id')->limit(self::READ)->pluck('body')->all());
+        $written = Message::query()->where('tenant_id', $tenantId)->where('conversation_id', $conversationId)->where('role', 'customer');
+
+        return CustomerLanguage::of(Message::withoutTotalPresses($written)->orderByDesc('sent_at_ms')->orderByDesc('id')->limit(self::READ)->pluck('body')->all());
     }
 }

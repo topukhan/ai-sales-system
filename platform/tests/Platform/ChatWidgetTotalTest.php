@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Platform;
 
 use App\Application\Ai\Prompt\ChatHistory;
+use App\Application\Conversations\ServerTexts;
 use App\Application\Conversations\Turns\TurnReader;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\Message;
@@ -69,6 +70,7 @@ class ChatWidgetTotalTest extends ChatWidgetTestCase
         $chat = Conversation::query()->sole();
         $unanswered = Message::query()->where('conversation_id', $chat->id)->where('role', 'customer')->orderBy('id')->firstOrFail();
         $chat->forceFill(['answered_through_message_id' => $unanswered->id - 1])->save();
+        $language = ServerTexts::languageOf((int) $chat->tenant_id, (int) $chat->id);
         $before = app(TurnReader::class)->read($chat->fresh());
         $this->assertNotNull($before);
         $told = app(ChatHistory::class)->for($before);
@@ -80,6 +82,7 @@ class ChatWidgetTotalTest extends ChatWidgetTestCase
 
         $this->assertEquals($before, $turn);
         $this->assertEquals($told, app(ChatHistory::class)->for($turn));
+        $this->assertSame($language, ServerTexts::languageOf((int) $chat->tenant_id, (int) $chat->id));
     }
 
     public function test_staff_may_approve_after_a_press(): void
