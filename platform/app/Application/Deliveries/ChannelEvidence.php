@@ -28,6 +28,8 @@ final class ChannelEvidence
             // Reports about a customer we have never written to.
             $identity === null => true,
             $content->kind === EventKind::Echo => $this->echo($event, $identity, $content),
+            // It is about one message, not about everything until a moment.
+            $content->throughMs === null => $this->report($identity, $content),
             default => $this->seen($identity, $content),
         };
     }
@@ -38,13 +40,12 @@ final class ChannelEvidence
         $delivery = $this->deliveries($identity)->where('reference', (string) $echo->reference)->first()
             ?? $this->deliveries($identity)->where('provider_message_id', $echo->messageId)->first();
         if ($delivery !== null) {
-            $chat = Conversation::query()->whereKey($delivery->conversation_id)->lockForUpdate()->firstOrFail();
-            $locked = MessageDelivery::query()->whereKey($delivery->id)->lockForUpdate()->firstOrFail();
+            [$chat, $locked] = $this->lock($delivery);
             $this->results->proven($chat, $identity, $locked, (string) $echo->messageId, $echo->sentAtMs);
 
             return true;
         }
-        if ($this->deliveries($identity)->where('state', DeliveryState::Sending)->exists()) {
+        if ($this->isSendingTo($identity)) {
             // It may be the message we are sending right now, seen before the answer to our request is saved.
             return false;
         }
@@ -52,6 +53,46 @@ final class ChannelEvidence
         $this->outside->record($event, $identity, $echo);
 
         return true;
+    }
+
+    /** A status of one message, with our reference or the ID the channel gave it. */
+    private function report(ChannelIdentity $identity, InboundEvent $report): bool
+    {
+        $delivery = $this->deliveries($identity)->where('reference', (string) $report->reference)->first()
+            ?? $this->deliveries($identity)->whereIn('provider_message_id', $report->messageIds)->first();
+        if ($delivery === null) {
+            // It may mean the message we are sending right now.
+            return ! $this->isSendingTo($identity);
+        }
+
+        [$chat, $locked] = $this->lock($delivery);
+        $messageId = (string) ($report->messageIds[0] ?? $locked->provider_message_id);
+        match ($report->kind) {
+            EventKind::Failed => $this->results->reportedFailed($chat, $locked, $messageId, $report->errorCode),
+            EventKind::Sent => $this->results->proven($chat, $identity, $locked, $messageId, $report->sentAtMs),
+            default => $this->results->proven($chat, $identity, $locked, $messageId, state: $this->reached($report)),
+        };
+
+        return true;
+    }
+
+    private function reached(InboundEvent $report): DeliveryState
+    {
+        return $report->kind === EventKind::Read ? DeliveryState::Read : DeliveryState::Delivered;
+    }
+
+    /** @return array{Conversation, MessageDelivery} */
+    private function lock(MessageDelivery $delivery): array
+    {
+        return [
+            Conversation::query()->whereKey($delivery->conversation_id)->lockForUpdate()->firstOrFail(),
+            MessageDelivery::query()->whereKey($delivery->id)->lockForUpdate()->firstOrFail(),
+        ];
+    }
+
+    private function isSendingTo(ChannelIdentity $identity): bool
+    {
+        return $this->deliveries($identity)->where('state', DeliveryState::Sending)->exists();
     }
 
     private function seen(ChannelIdentity $identity, InboundEvent $content): bool
@@ -65,7 +106,7 @@ final class ChannelEvidence
                 ->orWhereIn('provider_message_id', $content->messageIds));
         foreach ($open->orderBy('id')->lockForUpdate()->get() as $delivery) {
             if (in_array($delivery->provider_message_id, $content->messageIds, true)) {
-                $delivery->moveTo($content->kind === EventKind::Read ? DeliveryState::Read : DeliveryState::Delivered);
+                $delivery->moveTo($this->reached($content));
             }
             $this->results->seenThrough($identity, $delivery);
         }

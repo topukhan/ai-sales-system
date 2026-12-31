@@ -21,15 +21,15 @@ enum EventKind: string
     case Failed = 'failed';
     case Other = 'other';
 
-    /** What nothing uses yet is not kept: the unknown, and the reports that only sending to WhatsApp needs. */
+    /** What nothing uses is not kept. */
     public function isHandled(): bool
     {
-        return ! in_array($this, [self::Sent, self::Failed, self::Other], true);
+        return $this !== self::Other;
     }
 
     public function isAboutOurMessages(): bool
     {
-        return in_array($this, [self::Echo, self::Delivery, self::Read], true);
+        return in_array($this, [self::Echo, self::Delivery, self::Read, self::Sent, self::Failed], true);
     }
 
     /** The customer said something, so somebody has to answer. */

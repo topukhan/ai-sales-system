@@ -198,7 +198,7 @@ class WebhookSignatureAndRoutingTest extends PlatformTestCase
             ],
         ]]]]]]);
         $this->postRaw('/webhooks/whatsapp', $waStatusBody, ['HTTP_X_HUB_SIGNATURE_256' => $this->sign($waStatusBody, $secret)])
-            ->assertOk()->assertJsonPath('saved', 2)->assertJsonPath('ignored', 1);
+            ->assertOk()->assertJsonPath('saved', 3);
 
         // The later, older report does not take "read" back.
         $this->assertSame([DeliveryState::Delivered, DeliveryState::Read], [$messenger->fresh()->state, $whatsApp->fresh()->state]);

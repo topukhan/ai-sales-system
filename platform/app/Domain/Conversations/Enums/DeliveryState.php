@@ -38,13 +38,21 @@ enum DeliveryState: string
         return $this->evidence() > 0;
     }
 
+    /** A channel that only accepts a message may report its failure later. Proof of delivery is never taken back. */
+    public function mayFailByReport(): bool
+    {
+        return in_array($this, [self::Sending, self::Sent, self::Unknown], true);
+    }
+
     /**
      * Evidence always wins and never goes back. Everything else can only happen to a message that is not decided yet.
+     *
+     * @param  bool  $failureReported  The channel said that it failed: "sent" is no evidence against that any more.
      */
-    public function mayBecome(self $next): bool
+    public function mayBecome(self $next, bool $failureReported = false): bool
     {
         if ($next->isSent()) {
-            return $next->evidence() > $this->evidence();
+            return $next->evidence() > max($this->evidence(), $failureReported ? self::Sent->evidence() : 0);
         }
 
         return match ($this) {

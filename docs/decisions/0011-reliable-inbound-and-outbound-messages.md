@@ -84,7 +84,7 @@ Without them nothing is sent. Each records a heartbeat. The dashboard warns when
 ## Revisit trigger
 Load that makes the one-minute sweeper slow, a channel that offers its own idempotent send, or a legal rule on retention.
 
-## Proposed amendment (2026-12-30, for WhatsApp; not approved)
+## Amendment (2026-12-30, for WhatsApp; approved conditionally by the Reviewer; implemented)
 WhatsApp answers a send with "accepted" and may report "failed" later. For a channel that does this:
 This is an exception to §3 "never moves a delivery backwards", for such a channel only:
 - `SENDING`, `SENT` (accepted only) or `UNKNOWN` may become `FAILED_PERMANENT` on the channel's own "failed" report for that message.
@@ -92,4 +92,4 @@ This is an exception to §3 "never moves a delivery backwards", for such a chann
 - `DELIVERED` and `READ` never go back.
 - The chat is marked waiting for the merchant (`delivery_failed`); nothing is resent automatically.
 - Messenger and website are unchanged.
-Needed before batch A3 ([R5_R6_PLAN](../project/R5_R6_PLAN.md)).
+Implemented in batch A4 ([R5_R6_PLAN](../project/R5_R6_PLAN.md)).

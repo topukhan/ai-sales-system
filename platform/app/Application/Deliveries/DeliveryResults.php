@@ -52,15 +52,21 @@ final class DeliveryResults
      * There is evidence that the channel has the message, whatever we believed before.
      *
      * @param  ?int  $sentAtMs  By the clock of the channel, when it told us.
+     * @param  DeliveryState  $state  How far it is known to have come.
      */
-    public function proven(Conversation $chat, ChannelIdentity $identity, MessageDelivery $delivery, string $providerMessageId, ?int $sentAtMs = null): void
-    {
+    public function proven(
+        Conversation $chat, ChannelIdentity $identity, MessageDelivery $delivery, string $providerMessageId, ?int $sentAtMs = null,
+        DeliveryState $state = DeliveryState::Sent,
+    ): void {
         $wasUnknown = $delivery->state === DeliveryState::Unknown;
-        $isNew = $delivery->moveTo(DeliveryState::Sent, ['provider_message_id' => $providerMessageId, 'sent_at_ms' => $sentAtMs ?? now()->getTimestampMs()]);
+        // A message that was accepted once keeps that time, also after a failure the channel reported.
+        $wasSent = $delivery->sent_at_ms !== null;
+        $time = $wasSent ? [] : ['sent_at_ms' => $sentAtMs ?? now()->getTimestampMs()];
+        $isNew = $delivery->moveTo($state, ['provider_message_id' => $providerMessageId] + $time) && ! $wasSent;
         if ($isNew) {
             ConversationAudit::write($chat, 'message.sent', $this->facts($delivery) + ['provider_message_id' => $providerMessageId]);
             $this->noteApology($chat, $delivery->message);
-        } elseif ($sentAtMs !== null) {
+        } elseif ($sentAtMs !== null && $delivery->state->isSent()) {
             // Its reports use its own clock, so that time replaces ours.
             $delivery->update(['sent_at_ms' => $sentAtMs]);
         }
@@ -70,6 +76,18 @@ final class DeliveryResults
         if ($isNew && $wasUnknown) {
             $this->noLongerUnknown($chat, $delivery);
         }
+    }
+
+    /** The channel took the message and says afterwards that it could not deliver it. Nothing is sent again. */
+    public function reportedFailed(Conversation $chat, MessageDelivery $delivery, string $providerMessageId, ?int $code): void
+    {
+        $code = $code === null ? null : (string) $code;
+        if (! $delivery->failByReport(['provider_message_id' => $providerMessageId, 'provider_code' => $code])) {
+            return;
+        }
+
+        ConversationAudit::write($chat, 'message.send_failed', $this->facts($delivery) + ['reason' => MessageDelivery::REPORTED_FAILED, 'code' => $code]);
+        $this->waitForPerson($chat, 'delivery_failed');
     }
 
     private function noteApology(Conversation $chat, Message $message): void

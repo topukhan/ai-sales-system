@@ -87,11 +87,11 @@ class WhatsAppReceiveTest extends MessagingTestCase
         $this->assertSame('Button pressed', self::read(['messages' => [$press]])[0]->text);
     }
 
-    public function test_delivered_and_read_are_saved_and_sent_and_failed_are_not_kept_yet(): void
+    public function test_statuses_are_saved_and_unknown_ones_are_not_kept(): void
     {
         $statuses = array_map(self::report(...), ['sent', 'delivered', 'read', 'failed', 'played']);
 
-        $this->deliver(['statuses' => $statuses])->assertOk()->assertJsonPath('saved', 2)->assertJsonPath('ignored', 3);
+        $this->deliver(['statuses' => $statuses])->assertOk()->assertJsonPath('saved', 4)->assertJsonPath('ignored', 1);
         $this->assertSame(0, Message::query()->count());
     }
 

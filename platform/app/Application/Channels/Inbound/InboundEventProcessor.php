@@ -45,7 +45,8 @@ final class InboundEventProcessor
 
         try {
             $content = InboundEvent::fromJson((string) $event->encrypted_content);
-            if ($content->kind !== EventKind::Delivery && $content->kind !== EventKind::Read) {
+            // A report about a customer we have never written to creates none.
+            if ($content->kind === EventKind::Echo || ! $content->kind->isAboutOurMessages()) {
                 $this->conversations->ensureIdentity($event, $content->customerId);
             }
             $waiting = DB::transaction(fn (): ?Conversation => $this->store($event, $content), 3);
