@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
+use App\Application\Ai\Prompt\ChatHistory;
 use App\Application\Conversations\Turns\TurnReader;
 use App\Domain\Conversations\Models\Conversation;
+use App\Domain\Conversations\Models\Message;
 use App\Domain\Conversations\Models\MessageDelivery;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Orders\Models\OrderQuote;
@@ -57,6 +59,27 @@ class ChatWidgetTotalTest extends ChatWidgetTestCase
         $chat = Conversation::query()->sole();
 
         $this->assertNull(app(TurnReader::class)->read($chat));
+    }
+
+    public function test_the_press_is_not_told_to_the_model_and_hides_no_older_message(): void
+    {
+        $this->orderWithTotalFilledIn();
+        $total = $this->newest();
+        $this->seen($total['id']);
+        $chat = Conversation::query()->sole();
+        $unanswered = Message::query()->where('conversation_id', $chat->id)->where('role', 'customer')->orderBy('id')->firstOrFail();
+        $chat->forceFill(['answered_through_message_id' => $unanswered->id - 1])->save();
+        $before = app(TurnReader::class)->read($chat->fresh());
+        $this->assertNotNull($before);
+        $told = app(ChatHistory::class)->for($before);
+        foreach (range(1, 20) as $n) {
+            $this->pressUnder($total);
+        }
+
+        $turn = app(TurnReader::class)->read($chat->fresh());
+
+        $this->assertEquals($before, $turn);
+        $this->assertEquals($told, app(ChatHistory::class)->for($turn));
     }
 
     public function test_staff_may_approve_after_a_press(): void

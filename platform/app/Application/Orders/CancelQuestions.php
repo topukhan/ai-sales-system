@@ -55,8 +55,9 @@ final class CancelQuestions
         $delivery = Message::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)
             ->where('read_through_message_id', $order->cancel_requested_message_id)->where('metadata->kind', self::KIND)
             ->where('metadata->cancel_order_id', (int) $order->id)->orderByDesc('id')->first()?->delivery;
-        $turn = Message::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)->where('role', 'customer')
-            ->where('id', '>', (int) $chat->answered_through_message_id)->where('id', '<=', $turnMessageId)->get(['body', 'sent_at_ms']);
+        $turn = Message::withoutTotalPresses(Message::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)
+            ->where('role', 'customer')->where('id', '>', (int) $chat->answered_through_message_id)->where('id', '<=', $turnMessageId))
+            ->get(['body', 'sent_at_ms']);
 
         return $delivery !== null && $delivery->state->isSent() && $delivery->sent_at_ms !== null && $turn->isNotEmpty()
             && $turn->min('sent_at_ms') > $delivery->sent_at_ms

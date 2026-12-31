@@ -19,12 +19,12 @@ final class ChatHistory
     /** @return list<AiMessage> */
     public function for(Turn $turn): array
     {
-        $earlier = Message::query()->where('tenant_id', $turn->tenantId)->where('shop_id', $turn->shopId)
+        $said = Message::query()->where('tenant_id', $turn->tenantId)->where('shop_id', $turn->shopId)
             ->where('conversation_id', $turn->conversationId)->where('id', '<=', $turn->throughMessageId)
             ->where(static fn (Builder $q): Builder => $q->where('role', '!=', 'customer')->orWhere('id', '<=', $turn->afterMessageId))
             // What never reached the customer was not said.
-            ->whereDoesntHave('delivery', static fn (Builder $q): Builder => $q->whereIn('state', [DeliveryState::Skipped, DeliveryState::FailedPermanent]))
-            ->orderByDesc('sent_at_ms')->orderByDesc('id')->limit(self::EARLIER)->get()->reverse()->values()
+            ->whereDoesntHave('delivery', static fn (Builder $q): Builder => $q->whereIn('state', [DeliveryState::Skipped, DeliveryState::FailedPermanent]));
+        $earlier = Message::withoutTotalPresses($said)->orderByDesc('sent_at_ms')->orderByDesc('id')->limit(self::EARLIER)->get()->reverse()->values()
             ->map(static fn (Message $message): AiMessage => new AiMessage(self::author($message), TurnReader::asText($message)))->all();
 
         return [...$earlier, ...array_map(static fn (string $text): AiMessage => new AiMessage(AiMessage::CUSTOMER, $text), $turn->customerMessages)];

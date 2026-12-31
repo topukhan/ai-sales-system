@@ -56,14 +56,24 @@ class Message extends Model
         });
     }
 
+    /**
+     * Leaves out presses under a total that was filled in later. Such a press agrees to that total only: it is nothing
+     * the customer said about anything else.
+     *
+     * @param  Builder<Message>  $query
+     * @return Builder<Message>
+     */
+    public static function withoutTotalPresses(Builder $query): Builder
+    {
+        return $query->where(static fn (Builder $q): Builder => $q->whereNull('metadata->button')->orWhere('metadata->button', 'not like', 'total:%'));
+    }
+
     /** The customer wrote again after this message. Hold the lock on the conversation. */
     public static function customerWroteAfter(Conversation $chat, int $messageId): bool
     {
         // A press under a total asks for no answer, so it makes no reply outdated.
-        return self::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)
-            ->where('role', 'customer')->where('id', '>', $messageId)
-            ->where(static fn (Builder $q): Builder => $q->whereNull('metadata->button')->orWhere('metadata->button', 'not like', 'total:%'))
-            ->exists();
+        return self::withoutTotalPresses(self::query()->where('tenant_id', $chat->tenant_id)->where('conversation_id', $chat->id)
+            ->where('role', 'customer')->where('id', '>', $messageId))->exists();
     }
 
     /**

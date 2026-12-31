@@ -66,7 +66,7 @@ final class OrderAcceptance
     public function byMessage(int $tenantId, int $shopId, int $conversationId, int $afterId, int $throughId, bool $sends = true): Acceptance
     {
         return $this->lock->run($tenantId, $shopId, $conversationId, function (Conversation $chat) use ($afterId, $throughId, $sends): Acceptance {
-            $turn = $this->customerMessages($chat)->where('id', '>', $afterId)->where('id', '<=', $throughId);
+            $turn = Message::withoutTotalPresses($this->customerMessages($chat)->where('id', '>', $afterId)->where('id', '<=', $throughId));
             $quote = $this->quotes->newest($chat);
             if ($quote === null || ! (clone $turn)->exists()) {
                 return Acceptance::refused('no_evidence');
