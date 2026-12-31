@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Platform;
 
+use App\Application\Conversations\Turns\TurnReader;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\MessageDelivery;
 use App\Domain\Orders\Models\Order;
@@ -45,6 +46,17 @@ class ChatWidgetTotalTest extends ChatWidgetTestCase
 
         $this->approve($order)->assertOk()->assertJsonPath('status', 'confirmed')->assertJsonPath('total_told_at', null);
         $this->assertSame([], $this->meta->texts());
+    }
+
+    public function test_the_press_is_not_read_with_the_next_message(): void
+    {
+        $this->orderWithTotalFilledIn();
+        $total = $this->newest();
+        $this->seen($total['id']);
+        $this->pressUnder($total);
+        $chat = Conversation::query()->sole();
+
+        $this->assertNull(app(TurnReader::class)->read($chat));
     }
 
     public function test_staff_may_approve_after_a_press(): void

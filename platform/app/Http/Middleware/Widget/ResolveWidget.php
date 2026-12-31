@@ -44,9 +44,11 @@ final class ResolveWidget
     {
         $websites = Channel::query()->where('type', 'website');
 
-        return (clone $websites)->where('active_identifier', $publicId)->first()
-            ?? $websites->where('external_identifier', $publicId)->orderBy('id')->first()
-            ?? abort(404, 'There is no such chat.');
+        $channel = (clone $websites)->where('active_identifier', $publicId)->first()
+            ?? $websites->where('external_identifier', $publicId)->orderBy('id')->first();
+
+        // The database ignores case and trailing spaces. The limits do not, so only the exact ID counts.
+        return $channel?->external_identifier === $publicId ? $channel : abort(404, 'There is no such chat.');
     }
 
     /** @return array<string, string> */

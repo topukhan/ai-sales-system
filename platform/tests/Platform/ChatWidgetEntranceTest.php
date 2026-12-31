@@ -61,6 +61,16 @@ class ChatWidgetEntranceTest extends PlatformTestCase
         $this->assertSame($before, $this->databaseChecksum());
     }
 
+    public function test_another_spelling_of_the_id_is_no_widget_and_gets_no_fresh_limit(): void
+    {
+        $channel = $this->website('a');
+
+        $this->openSession('A')->assertNotFound();
+        $this->openSession('a ')->assertNotFound();
+        $this->openSession('a')->assertCreated();
+        $this->assertSame(1, ChannelIdentity::query()->where('channel_id', $channel->id)->count());
+    }
+
     public function test_a_wrong_or_missing_address_is_refused_and_nothing_is_written(): void
     {
         $this->website('a');

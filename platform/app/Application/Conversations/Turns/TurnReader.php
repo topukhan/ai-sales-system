@@ -7,6 +7,7 @@ namespace App\Application\Conversations\Turns;
 use App\Domain\Conversations\Models\Conversation;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Conversations\Turns\Turn;
+use App\Domain\Orders\TotalButton;
 
 /** Collects what a turn answers. Call it while the conversation is locked, so that no message is missed. */
 final class TurnReader
@@ -18,7 +19,9 @@ final class TurnReader
     {
         $messages = Message::query()->where('tenant_id', $conversation->tenant_id)->where('conversation_id', $conversation->id)
             ->where('role', 'customer')->where('id', '>', (int) $conversation->answered_through_message_id)
-            ->orderByDesc('sent_at_ms')->orderByDesc('id')->limit(self::MAX_MESSAGES)->get()->reverse();
+            ->orderByDesc('sent_at_ms')->orderByDesc('id')->limit(self::MAX_MESSAGES)->get()->reverse()
+            // Confirming a total is no word of the customer's about anything else.
+            ->reject(static fn (Message $message): bool => TotalButton::pressedIn($message) !== null);
 
         return $messages->isEmpty() ? null : new Turn(
             tenantId: (int) $conversation->tenant_id,
