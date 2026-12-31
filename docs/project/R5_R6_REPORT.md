@@ -23,8 +23,11 @@ Branch `r5/channels`, code at `0324c14`. Plan: [R5_R6_PLAN.md](R5_R6_PLAN.md). N
 Full suite at `0324c14`: 1468 platform tests on MySQL and MariaDB, 166 v1, type check, validator: passed.
 In a chat handled by a person, a press marks the chat as waiting for the shop. This is kept: the shop has to approve.
 
+## Real model run (2026-12-31, commit d0ee0ed)
+`gemini-3.5-flash-lite`, prompt sales-8, the existing sales cases (not website or WhatsApp delivery): 114 runs, 98 judged, 16 stopped by the provider, 92 of 98 as expected, 0 missing facts, 1 reply in the wrong script, 5 flagged for forbidden words. The 5 were read: a request to confirm, "our team will confirm", or a refusal that repeats "1 taka"; no claim that an order is confirmed. The 75 AI texts were not all read for false statements, and the 6 unexpected outcomes are not analysed.
+
 ## Not tested
-Real WhatsApp number or Meta account, real shop website, real phones, iOS Safari, Firefox, HTTPS deployment, queue worker with the widget, real AI model for these changes. The setup form was not viewed in a browser.
+Real WhatsApp number or Meta account, real shop website, real phones, iOS Safari, Firefox, HTTPS deployment, queue worker with the widget, website and WhatsApp with a real AI model. The setup form was not viewed in a browser.
 
 ## Known limits
 - Meta's documentation was read only as summaries; the media download hosts are an assumption.
