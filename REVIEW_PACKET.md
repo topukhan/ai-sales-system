@@ -31,8 +31,8 @@ Public entry points, stand-ins for Meta and Gemini, both databases, Chromium for
 1467 platform tests (MySQL and MariaDB), 166 v1, type check, validator at `2087f03`. One independent review at the end; two defects fixed, fixes not re-reviewed. Real accounts and devices not tested.
 
 ## 11. Open Questions
-The Reviewer's conditions: complete the ordering run; independent review of the seven fixes after the corrections.
+Known limits in [R5_R6_REPORT.md](docs/project/R5_R6_REPORT.md). The R4 ordering run is still incomplete.
 
 ## 12. Required Approvals
-- **Reviewer:** conditionally approved; confirms the conditions.
+- **Reviewer:** review of R5 and R6 is requested; not yet done.
 - **Topu:** merge to `v2` or `main` and any deploy are not authorized.
