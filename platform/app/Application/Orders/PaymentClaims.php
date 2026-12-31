@@ -146,17 +146,19 @@ final class PaymentClaims
             default => null,
         };
         $picture = $this->pictureIn($message);
+        // Messenger gives an address, WhatsApp an ID.
+        $canFetch = isset($picture['url']) || isset($picture['media_id']);
         $claim = OrderPaymentSubmission::query()->create([
             'tenant_id' => $chat->tenant_id, 'shop_id' => $chat->shop_id, 'conversation_id' => $chat->id, 'message_id' => $message->id,
             'order_id' => $order?->id, 'method' => 'unknown', 'status' => OrderPaymentSubmission::SUBMITTED,
             'flag' => OrderPaymentSubmission::flagFor($order),
             'image_state' => match (true) {
                 $picture === null => null,
-                isset($picture['url']) => OrderPaymentSubmission::PICTURE_PENDING,
+                $canFetch => OrderPaymentSubmission::PICTURE_PENDING,
                 default => OrderPaymentSubmission::PICTURE_UNAVAILABLE,
             },
             // The scheduler looks only if the job below did not get to it.
-            'image_check_at' => isset($picture['url']) ? now()->addMinute() : null,
+            'image_check_at' => $canFetch ? now()->addMinute() : null,
         ]);
         $this->follow($claim, $order, $memberId);
         if ($claim->image_state === OrderPaymentSubmission::PICTURE_PENDING) {

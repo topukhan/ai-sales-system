@@ -14,8 +14,9 @@ use SensitiveParameter;
 use Throwable;
 
 /**
- * Fetches a picture whose address came in a webhook. The address is not trusted: only HTTPS to Meta's hosts, no
- * redirects, no token, at most 5 MB, and the content must be an image. Nothing of the address is logged.
+ * Fetches the picture of an attachment. Its address is not trusted: only HTTPS to Meta's hosts, no redirects, at most
+ * 5 MB, and the content must be an image. A token goes with it only on WhatsApp, which requires one. Nothing of the
+ * address or the token is logged.
  */
 final class MetaAttachment
 {
@@ -27,7 +28,32 @@ final class MetaAttachment
 
     private const TYPES = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif', IMAGETYPE_WEBP => 'webp'];
 
+    public function __construct(private readonly MetaGraph $graph) {}
+
+    /** Messenger names the address in the webhook. */
     public function picture(#[SensitiveParameter] string $url): FetchedPicture
+    {
+        return $this->download($url, null);
+    }
+
+    /** WhatsApp names an ID. Its address lasts 5 minutes, so it is asked for at every attempt. */
+    public function whatsAppPicture(string $mediaId, string $phoneNumberId, #[SensitiveParameter] string $token): FetchedPicture
+    {
+        // The ID came from outside and becomes part of a path.
+        if (preg_match('/^\d{1,64}$/D', $mediaId) !== 1) {
+            return FetchedPicture::refused();
+        }
+        $answer = $this->graph->get($mediaId, $token, ['phone_number_id' => $phoneNumberId]);
+        $url = is_string($answer->data['url'] ?? null) ? $answer->data['url'] : '';
+        if ($url !== '') {
+            return $this->download($url, $token);
+        }
+        $mayWorkLater = $answer->trouble !== null || in_array($answer->status, [401, 408, 429], true) || $answer->status >= 500;
+
+        return $mayWorkLater ? FetchedPicture::tryLater() : FetchedPicture::refused();
+    }
+
+    private function download(#[SensitiveParameter] string $url, #[SensitiveParameter] ?string $token): FetchedPicture
     {
         if (DB::transactionLevel() > 0) {
             throw new LogicException('A request to Meta must not hold database locks.');
@@ -44,7 +70,8 @@ final class MetaAttachment
         };
 
         try {
-            $response = Http::withoutRedirecting()->connectTimeout(self::CONNECT_SECONDS)->timeout(self::SECONDS)->withOptions([
+            $request = $token === null ? Http::withoutRedirecting() : Http::withoutRedirecting()->withToken($token);
+            $response = $request->connectTimeout(self::CONNECT_SECONDS)->timeout(self::SECONDS)->withOptions([
                 // Stops the transfer itself, whether the length is announced or not.
                 'on_headers' => static fn (ResponseInterface $head) => $limit((int) $head->getHeaderLine('Content-Length')),
                 'progress' => static fn (int $total, int $received) => $limit(max($total, $received)),
@@ -53,7 +80,9 @@ final class MetaAttachment
             return $isTooLarge ? FetchedPicture::refused() : FetchedPicture::tryLater();
         }
 
-        if (in_array($response->status(), [408, 429], true) || $response->serverError()) {
+        // WhatsApp answers 404 when the address has expired; the next attempt asks for a new one.
+        $hasExpired = $token !== null && $response->status() === 404;
+        if ($hasExpired || in_array($response->status(), [408, 429], true) || $response->serverError()) {
             return FetchedPicture::tryLater();
         }
 

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Application\Orders;
 
 use App\Application\Messaging\MessagingSettings;
+use App\Domain\Channels\Meta\FetchedPicture;
+use App\Domain\Channels\Models\Channel;
 use App\Domain\Conversations\Models\Message;
 use App\Domain\Orders\Models\OrderPaymentSubmission;
 use App\Infrastructure\Meta\MetaAttachment;
@@ -23,8 +25,7 @@ final class ClaimImages
             return;
         }
         $message = Message::query()->where('tenant_id', $claim->tenant_id)->findOrFail($claim->message_id);
-        $url = (string) (collect($message->attachments ?? [])->firstWhere('type', 'image')['url'] ?? '');
-        $picture = $this->attachments->picture($url);
+        $picture = $this->ask($message);
 
         if ($picture->bytes !== null) {
             $path = "claims/{$claim->tenant_id}/{$claim->shop_id}/{$claim->id}.{$picture->extension}";
@@ -33,6 +34,21 @@ final class ClaimImages
         } elseif (! $picture->mayWorkLater || $claim->image_attempts >= $this->settings->maxAttempts()) {
             $this->giveUp($claimId);
         }
+    }
+
+    private function ask(Message $message): FetchedPicture
+    {
+        $image = collect($message->attachments ?? [])->firstWhere('type', 'image');
+        if (! isset($image['media_id'])) {
+            return $this->attachments->picture((string) ($image['url'] ?? ''));
+        }
+        // Only the token of the number that received it, and of this tenant and shop.
+        $number = Channel::query()->where('tenant_id', $message->tenant_id)->where('shop_id', $message->shop_id)
+            ->where('type', 'whatsapp')->find($message->channel_id);
+        $token = (string) $number?->encrypted_credentials;
+
+        return $token === '' ? FetchedPicture::refused()
+            : $this->attachments->whatsAppPicture((string) $image['media_id'], (string) $number->external_identifier, $token);
     }
 
     public function giveUp(int $claimId): void
